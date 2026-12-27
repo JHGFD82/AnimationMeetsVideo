@@ -38,7 +38,8 @@ enum ShapeDrawing {
             made = (found.layer.id, found.clip.id, effectID)
         } else if let added = project.addNewObject(
                       kind, to: id, from: timeline.frameAligned(setting.time, .down),
-                      beside: setting.selection.flatMap { $0.timelineID == id ? $0.timelineClipID : nil }, leastSeconds: setting.leastSeconds
+                      beside: setting.selection.flatMap { $0.timelineID == id ? $0.timelineClipID : nil },
+                      onLayer: setting.currentLayerID, leastSeconds: setting.leastSeconds
                   ),
                   let effectID = project.clipAndLayer(added.clipID, in: id)?.clip.effects.first?.id {
             made = (added.layerID, added.clipID, effectID)

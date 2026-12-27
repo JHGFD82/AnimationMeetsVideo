@@ -196,6 +196,47 @@ import Testing
         #expect(far.made.isOnNewLayer)
     }
 
+    /// Layers from the top: one free, one that masks the next, one hidden,
+    /// one busy under the playhead, and the footage's.
+    @Test func withNoRoomItGoesOnTheNextLayerUpThatHasSome() throws {
+        var (project, footageLayer, clipID) = footage()
+        let t = project.rootTimelineID
+        func add(_ at: Double, to project: inout EditingProject) throws -> UUID {
+            let made = project.addShapeLayer(.star, to: t, from: second(at))
+            return try #require(made).layerID
+        }
+        let busy = try add(4, to: &project)
+        let hidden = try add(30, to: &project)
+        project.setLayerHidden(true, hidden, in: t)
+        let masked = try add(30, to: &project)
+        let mask = try add(30, to: &project)
+        project.setMaskSource(.layer(mask), ofLayer: masked, in: t)
+        #expect(project.timeline(id: t)?.maskLayer(of: masked)?.id == mask)
+        let free = try add(30, to: &project)
+
+        let added = project.addNewObject(.text, to: t, from: second(5), beside: clipID)
+        let made = try #require(added)
+        #expect(made.layerID == free && !made.isOnNewLayer)
+        #expect(![footageLayer, busy, hidden, masked, mask].contains(made.layerID))
+
+        // Every layer up from it taken there: a new one, at the top.
+        let again = project.addNewObject(.text, to: t, from: second(5), beside: clipID)
+        #expect(again?.isOnNewLayer == true)
+        #expect(project.timeline(id: t)?.layers.first?.id == again?.layerID)
+
+        // Never one below the layer it starts from.
+        var below = project
+        let lone = below.addNewObject(.text, to: t, from: second(20), beside: try #require(again).clipID)
+        #expect(lone?.layerID == again?.layerID)
+    }
+
+    @Test func aLayerSelectedByItsNameIsTheCurrentOne() throws {
+        var (project, footageLayer, _) = footage()
+        let t = project.rootTimelineID
+        let added = project.addNewObject(.text, to: t, from: second(12), beside: nil, onLayer: footageLayer)
+        #expect(added?.layerID == footageLayer)
+    }
+
     @Test func itNeverGoesOnALayerThatCantTakeIt() throws {
         var project = EditingProject.empty
         let t = project.rootTimelineID

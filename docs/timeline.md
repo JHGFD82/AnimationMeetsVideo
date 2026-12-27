@@ -143,6 +143,12 @@ layer with its name, kind, height and sound. Clear Layer asks nothing,
 and is held back on an empty layer and on one with a clip open in the
 Motion Designer. See [bar-colors.md](bar-colors.md).
 
+**Remove Unused Video Layers** (or Sound, or Music) deletes the empty
+layers of one area as one edit, the area right-clicked: its title bar, a
+layer's name or the empty space of its tracks. An empty layer that masks
+another, or that an adjustment clip reaches down to, is kept, since the
+picture would change without it (`Timeline.unusedLayers`).
+
 Dragging a layer's header (its number and name) up or down reorders the
 layers of its area; a line (`InsertionLine`) shows where it will land, and
 it goes there on release (`moveLayer(_:in:toPositionInKind:)`). With
@@ -228,8 +234,11 @@ song does not.
   fitted view would rescale with it (enormously, for a crawling clip). A
   time edit instead pins the zoom the view had; **Fit to Window** fits it
   again.
-- **The names column widening or narrowing** (from 150 to 300 points
-  while a layer's volume or parameter rows show, and back) leaves every
+- **The names column** is resized by dragging its right edge
+  (`NamesColumnHandle`): one width for the names alone (150 points to
+  begin with) and one for while a layer's volume or parameter rows show
+  (300), both kept between launches (`NamesColumnWidths`). Its widening
+  or narrowing, by a drag or by rows showing, leaves every
   moment where it was in the window: the tracks scroll by as much as the
   column moves, and a fitted timeline keeps its scale as a zoom while the
   column is wide, so narrowing brings back the fit
@@ -241,6 +250,10 @@ song does not.
   It shrinks as the tracks are scrolled right and is gone once they pass
   the start; fitting, switching timelines and zooming out to the fit
   clear it. The scrollbar counts it as part of the span while it lasts.
+  A timeline fitted beside a wide column that narrows is left smaller
+  than the fit in the same way. A drag of the edge sets the column's width and
+  the tracks' scroll in one step (`TimelineViewportModel.namesColumnMoved`),
+  so no frame shows one moved without the other.
   Presses and drags are measured from the column's right edge
   (`TimelineGeometryStore.namesColumn`), whose width is noted apart from
   the areas' frame: the frame isn't reported again when only the column
@@ -593,12 +606,43 @@ keyframe snaps to them; so do the effects panel's lanes, which the Mask
 Designer shows, and the Motion Designer
 ([motion-designer.md](motion-designer.md#beat-markers-and-snapping)).
 There they are only shown: they are put, moved and named on the timeline.
+The other designers show them too ([In the designers](#in-the-designers)).
 Beat Match works on a song, not on the timeline, and shows none.
 
 Markers play and draw nothing, so changing one doesn't rebuild playback
 (`CompositionKey` leaves them out). They're saved as `markers` (`id`,
 `time`, and `name` when there is one) under the timeline, section or clip
 they are on, left out while there are none.
+
+## In the designers
+
+A designer shows its stretch of the timeline as the timeline does, with
+the timeline's own parts (`UI/EffectDesigners`): the ruler with its
+timecodes, the loop bar, the markers, the beats and the playhead, which
+is the same yellow line and tab and runs on the player's clock too.
+
+- **Text, Shape, Waveform, Color and Mask**: a strip under the bar with
+  the clip along it, and a little of the timeline either side
+  (`DesignerTimeStrip`).
+- **Transition**: the same over the curve, which is drawn along it, with
+  at least half a second either side (`TransitionCurveChart`).
+- **Keyframe, and the graph editors**: over the graph's own time row,
+  which may be bent by a retimed clip, so there the playhead is placed on
+  each display frame rather than by one animation (`PlacedPlayheadRail`,
+  `GraphBeats`). The effects panel's lanes, which the Mask and Text
+  Designers show, have it the same way.
+- **Motion** has lanes of its own
+  ([motion-designer.md](motion-designer.md#the-panel)).
+
+A click or a drag along the ruler moves the playhead. With it clicked, the
+left and right arrows move it a frame, ten with Shift, and VoiceOver
+adjusts it as the playhead.
+
+The beats are those of the music the timeline is cut to: at each moment,
+of the song playing then (`EditingProject.musicBeats`), whatever layer's
+beats the timeline shows. The Beats button turns them on or off in every
+designer at once (`Preferences.designersShowBeats`). Markers and beats are
+only shown there, and moved on the timeline.
 
 ## Loop region
 
@@ -607,7 +651,7 @@ groove, holds the timeline's **loop region**, a stretch that playback repeats, a
 range (`LoopBar`, `PlaybackLoop`; the whole design is in
 [loop-region.md](loop-region.md)). There is at most one per timeline,
 the same in every window that shows the timeline (a timeline window,
-the external display's own editor), the Motion Designer and the graph
+the external display's own editor), the designers and the graph
 editors: changed in one, it changes in all. It
 is drawn in cyan with the loop glyph and its length, and greyed while
 off.
@@ -679,8 +723,12 @@ is being edited.
 - **Retime (R)**: dragging a clip's edge changes how fast it plays
   instead of how much footage it plays, as Premiere's Rate Stretch does
   (`retimeClip` / `resolvedRetime`); see [Retiming with the Retime
-  tool](#retiming-with-the-retime-tool). Dragging its middle moves it, as
-  the Arrow does; its transitions' sides aren't handles with it.
+  tool](#retiming-with-the-retime-tool). Dragging its middle does nothing:
+  a move pushes the clips after it along, and a retime moves no other clip.
+  Transitions aren't handles with it, so the edges under one that joins
+  two clips are in reach (`reachesUnderTransitions`; with Loop too). While
+  they weren't, a drag begun beside the transition moved the clip, and
+  everything to its right.
 - **Loop (O)**: dragging a clip's edge repeats the part of its footage it
   plays, more or fewer times, as one clip (`loopClip` /
   `resolvedLoopEdge`, `Model/ClipLooping.swift`); see
@@ -938,8 +986,11 @@ functions commit what they return.
 - An edit let go of that the project **refuses** springs back at once,
   with the block's rim flashing in the warning colour and the alert
   sound, rather than sitting in the wrong place until it gives up.
-- The pointer over a clip is an open hand with the Arrow, Retime and Loop, closed while
-  the clip is carried, and the resize arrows with Slip.
+- The pointer over a clip is an open hand with the Arrow and Loop, closed while
+  the clip is carried, and the resize arrows with Slip. Over a clip's edge
+  it is the system's resize arrows; over a transition's side, which
+  changes the transition's length, a small transition between two
+  arrowheads (`PointerStyle.transitionLength`).
 - While a clip is carried or trimmed its pictures and sound aren't read:
   the tiles keep what they show, and what is new comes in once let go.
 

@@ -158,13 +158,8 @@ struct MotionDesignLanes: View {
         .background(Design.Surface.raised.color)
         .contentShape(Rectangle())
         .gesture(scrubGesture)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Playhead")
-        .accessibilityValue(session.timecode(seconds: session.playhead))
-        .accessibilityAdjustableAction { direction in
-            let frame = session.timeline.frameDuration.seconds
-            session.seek(to: session.playhead + (direction == .increment ? frame : -frame))
-        }
+        .accessibilityHidden(true)
+        .overlay { MotionPlayheadElement(session: session) }
     }
 
     private var scrubGesture: some Gesture {
@@ -253,6 +248,12 @@ struct MotionDesignLanes: View {
     }
 
     private func drawGraph(in context: inout GraphicsContext, size: CGSize, stack: Stack) {
+        // Shaded where the layer's other clips are, as far as these can go.
+        for clip in session.neighbours {
+            let x0 = max(0, session.x(of: clip.startOffset.seconds)), x1 = min(size.width, session.x(of: clip.endOffset.seconds))
+            guard x1 > x0 else { continue }
+            context.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: size.height)), with: .color(.black.opacity(0.22)))
+        }
         // A faint band for each clip's footage, up the graph.
         for (index, piece) in session.run.pieces.enumerated() where index % 2 == 1 {
             let top = stack.y(piece: index, source: piece.map.trimEnd)
@@ -922,26 +923,7 @@ struct MotionDesignLanes: View {
                     }
                 }
             }
-            // The timeline's own playhead, its head at the top of the
-            // ruler, and its snap line; while playing it runs on the
-            // player's clock.
-            let x = session.x(of: session.playhead)
-            PlayheadRail(
-                playheadX: x,
-                isPlayheadVisible: (-1...(width + 1)).contains(x),
-                snapX: (snapTime ?? session.dragSnapTime).map { session.x(of: $0) },
-                height: height,
-                following: session.isPlaying
-                    ? PlayheadRail.Following(
-                        player: session.playback.player,
-                        pixelsPerSecond: CGFloat(1 / session.secondsPerPoint),
-                        originX: session.x(of: 0),
-                        seconds: session.window.end,
-                        generation: session.playback.followGeneration
-                    )
-                    : nil
-            )
-            .frame(width: width, height: height)
+            MotionPlayhead(session: session, snapTime: snapTime, width: width, height: height)
             MotionSkimLine(session: session, height: height)
         }
         .frame(width: width, height: height, alignment: .topLeading)
@@ -988,6 +970,59 @@ private struct MotionLoopLane: View {
         )
         .frame(width: width, height: LoopBar.height)
         .background(Design.Surface.raised.color)
+    }
+}
+
+/// The timeline's own playhead, its head at the top of the ruler, and its
+/// snap line; while playing it runs on the player's clock. A view of its
+/// own: `MotionDesignSession.playhead` changes 30 times a second while
+/// playing, and read by the lanes it had them all drawn again each time,
+/// graph, footage and music, which left a loop's turn waiting its turn on
+/// the main thread.
+private struct MotionPlayhead: View {
+    let session: MotionDesignSession
+    let snapTime: Double?
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let playing = session.isPlaying
+        // Following, the rail doesn't use it.
+        let x = playing ? 0 : session.x(of: session.playhead)
+        PlayheadRail(
+            playheadX: x,
+            isPlayheadVisible: playing || (-1...(width + 1)).contains(x),
+            snapX: (snapTime ?? session.dragSnapTime).map { session.x(of: $0) },
+            height: height,
+            following: playing
+                ? PlayheadRail.Following(
+                    player: session.playback.player,
+                    pixelsPerSecond: CGFloat(1 / session.secondsPerPoint),
+                    originX: session.x(of: 0),
+                    seconds: session.window.end,
+                    generation: session.playback.followGeneration
+                )
+                : nil
+        )
+        .frame(width: width, height: height)
+    }
+}
+
+/// The ruler as VoiceOver reaches it: the playhead, which adjusting moves
+/// a frame. A view of its own, since it alone follows playing.
+private struct MotionPlayheadElement: View {
+    let session: MotionDesignSession
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Playhead")
+            .accessibilityValue(session.timecode(seconds: session.playhead))
+            .accessibilityAdjustableAction { direction in
+                let frame = session.timeline.frameDuration.seconds
+                session.seek(to: session.playhead + (direction == .increment ? frame : -frame))
+            }
     }
 }
 

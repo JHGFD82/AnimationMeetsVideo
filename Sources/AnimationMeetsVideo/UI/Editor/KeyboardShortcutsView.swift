@@ -115,6 +115,10 @@ struct KeyboardShortcutsView: View {
             Shortcut(keys: "⌃⌥H", does: "Hold the keyframes at the playhead"),
             Shortcut(keys: "← →", does: "Graph's time row, once clicked: move the playhead a frame; ten with ⇧"),
         ]),
+        Group(title: "Effects panel", shortcuts: [
+            Shortcut(keys: "↑ ↓", does: "Go through the effects and their controls; ⇧ extends the selection"),
+            Shortcut(keys: "← →", does: "Close and open an effect, or go out of it and in; move the keyframes picked in its lanes"),
+        ]),
         Group(title: "Clips list", shortcuts: [
             Shortcut(keys: "↑ ↓", does: "Move the selection by row, headings included; ⇧ extends it"),
             Shortcut(keys: "← →", does: "Go along a row; close and open a heading, or go out of it and in"),

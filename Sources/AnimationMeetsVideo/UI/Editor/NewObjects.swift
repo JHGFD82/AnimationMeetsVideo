@@ -14,7 +14,11 @@ final class NewObjects {
     /// The timeline's scale, which the timeline shown keeps up to date.
     @ObservationIgnored var pixelsPerSecond: () -> CGFloat? = { nil }
 
-    /// How long a new clip lasts at least to go on the selected clip's layer.
+    /// The layer selected by its name in the timeline, which is where a new
+    /// object goes with no clip selected.
+    @ObservationIgnored var currentLayerID: UUID?
+
+    /// How long a new clip lasts at least to go on a layer that has others.
     var leastSeconds: Double {
         guard let scale = pixelsPerSecond(), scale > 0 else { return 0 }
         return Double(Self.leastWidth / scale)

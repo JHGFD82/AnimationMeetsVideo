@@ -612,7 +612,8 @@ dragged onto a clip or the stack were refused.
 The Effects tab is the selected clip's **stack**, framed by pinned rows that can't be
 moved: Time and the anchor point above it, the clip's transitions (if any)
 and Shutter below it, in the order they are drawn. Clicking a transition
-row selects it, as clicking it on the timeline does.
+row selects it, as clicking it on the timeline does; the button on the
+row also turns the side panel to the inspector, where its settings are.
 
 - Each **effect** row has a drag handle, a disclosure arrow, an
   enable checkbox, its name and a **⋯** menu: Duplicate (Cmd-D), Reset,
@@ -662,7 +663,9 @@ row selects it, as clicking it on the timeline does.
   is, since every drag here travels as a URL and a target per row would
   take drags meant for its neighbours; the panel notes what is being
   dragged as it starts (`EffectsDragSession`).
-- The Delete key deletes the selected effect or control.
+- The Delete key deletes the selected effect or control. The **arrow
+  keys** go through the rows and open and close effects while the panel is
+  the active one ([accessibility.md](accessibility.md)).
 - **Several rows** are picked as clips are on the timeline (see
   [timeline.md](timeline.md#selecting-several-clips)): **Command-click**
   an effect's or a control's row to add it or take it out, **Shift-click**
@@ -743,8 +746,8 @@ retime, right-click for ease presets (Hold among them, see
 [hold keyframes](motion-designer.md#hold-keyframes)) and Delete Keyframe. The panel's
 playhead is the timeline's: scrubbing either moves both. The ruler reads in
 the timeline's time too, its ticks on frames, so the label under the
-playhead is what the transport shows, and the playhead's head is on it, as
-in the graph editors' time row (`PanelRuler`, `LanePlayheadHead`).
+playhead is what the transport shows, and the playhead is drawn over it
+and the lanes as the timeline draws it (`PanelRuler`, `LanePlayhead`).
 
 The lanes go one frame past the clip, to the **next clip's first frame**
 (`ClipSpanMarks`), so a move that carries on into the next clip can be

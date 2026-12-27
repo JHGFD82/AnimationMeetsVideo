@@ -289,9 +289,10 @@ final class KeyframeGraphHUDs {
         let design = MaskDesign(clipID: key.clipID, maskID: mask)
         maskDesign = design
         present(
-            session, tone: .maskDesigner, defaultHeight: 420, minimumHeight: 300, heightKey: Preferences.maskDesignerCardHeight,
+            session, tone: .maskDesigner, defaultHeight: 490, minimumHeight: 370, heightKey: Preferences.maskDesignerCardHeight,
             content: content(design, session)
         )
+        watchSpace()
         return true
     }
 
@@ -344,7 +345,7 @@ final class KeyframeGraphHUDs {
         let session = beginSession(key, opened: .init(of: clip, withTransitions: true))
         transitionDesign = TransitionDesign(clipID: key.clipID, edge: edge)
         present(
-            session, tone: .transitionDesigner, defaultHeight: 400, minimumHeight: 280, heightKey: Preferences.transitionDesignerCardHeight,
+            session, tone: .transitionDesigner, defaultHeight: 440, minimumHeight: 330, heightKey: Preferences.transitionDesignerCardHeight,
             content: content(session)
         )
         watchSpace()

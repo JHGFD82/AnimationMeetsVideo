@@ -1,3 +1,4 @@
+import CoreMedia
 import SwiftUI
 
 /// The viewer: the picture, its notices, and the transport under it.
@@ -25,6 +26,8 @@ struct ViewerPanel: View {
     /// What the viewer's handles edit (see `ViewerCanvas`); nil in a viewer
     /// that edits nothing.
     var handles: ViewerHandlesSource?
+    /// Moves the playhead, for a time typed under the picture.
+    var onSeek: ((CMTime) -> Void)?
     /// A clip skimmed in the browser, shown in place of the timeline;
     /// absent in windows without a browser.
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
@@ -121,7 +124,8 @@ struct ViewerPanel: View {
 
             ViewerControls(
                 playback: playback, hasContent: hasContent, frameRate: frameRate, handles: handles,
-                tape: tapeScrubber.map { (playback, $0.isMainTimeline) }, skim: skim, onPlay: { _ = togglePlay() }
+                tape: tapeScrubber.map { (playback, $0.isMainTimeline) }, skim: skim, onPlay: { _ = togglePlay() },
+                onGo: handles.flatMap { handles in onSeek.map { seek in { handles.go(toFrame: $0, by: seek) } } }
             )
             .padding(.horizontal, Design.Space.rail)
             .padding(.vertical, Design.Space.close)

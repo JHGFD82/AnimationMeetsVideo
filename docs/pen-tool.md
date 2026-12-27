@@ -297,8 +297,8 @@ locked, refuses the pen's presses with the notices those give today.
   selected, so the next click in the viewer starts its path. A chip in
   the well says so until the first point: "Click in the viewer to draw
   the mask".
-- **Path** is in the browser's Generators tab and the New Shape Layer
-  menu with the other shapes. Made from there it has no path yet, and
+- **Path** is among the shapes of the browser's Generators tab and the
+  timeline's New menu. Made from there it has no path yet, and
   picks the pen the same way. Its controls: Path, Position, Fill,
   Stroke, Stroke Width, Edge, Join, Cap and Dash.
 - The **Path control's row** in the panel says what it holds ("No path",

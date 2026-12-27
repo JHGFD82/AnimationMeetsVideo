@@ -100,7 +100,7 @@ extension ClipBlockView {
                         transitionDraft = nil
                     }
             )
-            .pointerStyle(.columnResize)
+            .pointerStyle(.transitionLength)
             .help("Drag to change the transition's length")
     }
 }

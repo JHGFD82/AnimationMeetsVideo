@@ -44,13 +44,31 @@ struct PanelKeysTests {
         }
     }
 
-    @Test func theEffectsPanelMovesThePlayheadButEditsNoClip() throws {
-        #expect(try takes(124, "\u{F703}", [.shift, .function, .numericPad], in: .sidePanel))
+    @Test func theEffectsPanelEasesKeyframesButLeavesThePlayheadAndTheClips() throws {
+        for code in [123, 124, 125, 126, 115, 119] as [UInt16] {
+            #expect(try !takes(code, "\u{F703}", [.function, .numericPad], in: .sidePanel))
+            #expect(try !takes(code, "\u{F703}", [.shift, .function, .numericPad], in: .sidePanel))
+        }
         #expect(try takes(101, "\u{F70C}", .function, in: .sidePanel))
         #expect(try takes(4, "h", [.control, .option], in: .sidePanel))
         #expect(try !takes(126, "\u{F700}", [.option, .function], in: .sidePanel))
         #expect(try !takes(51, "\u{7F}", in: .sidePanel))
         #expect(try !takes(43, ",", in: .sidePanel))
+    }
+
+    /// A click where a hidden panel was is in what is there now, and the
+    /// keys don't stay with a panel out of sight.
+    @Test func aHiddenPanelTakesNoClicksNorKeys() {
+        let panels = ActivePanel()
+        panels.frames = [
+            .viewer: CGRect(x: 0, y: 0, width: 1000, height: 500), .browser: CGRect(x: 0, y: 0, width: 300, height: 500),
+        ]
+        panels.click(at: CGPoint(x: 100, y: 100))
+        #expect(panels.current == .browser)
+        panels.closed(.browser)
+        #expect(panels.current == .timeline)
+        panels.click(at: CGPoint(x: 100, y: 100))
+        #expect(panels.current == .viewer)
     }
 
     /// The menus' own shortcuts for the timeline (`fromTimeline`): Return on

@@ -9,7 +9,9 @@ the header button that shows or hides it, C and the Playback menu's
 items (`UI/Timeline/TimelineLoop.swift`); in the Motion Designer the
 bar, its loop button and C (`UI/MotionDesigner/MotionDesignLoop.swift`);
 in the graph editors and the Keyframe Designer the bar, its toggle, C
-and Delete (`UI/Keyframes/GraphLoopBar.swift`); and one region per
+and Delete (`UI/Keyframes/GraphLoopBar.swift`); in the designers of an
+effect or a transition the bar, C and Delete
+(`UI/EffectDesigners/DesignerTimeRail.swift`); and one region per
 timeline in every window of the project (`Playback/LoopRegions.swift`).
 The region's color is built with the other bar colors
 ([bar-colors.md](bar-colors.md)): its right-click menu's Color, kept in
@@ -22,8 +24,8 @@ request didn't settle are listed under
 
 A **loop region** is a stretch of a timeline that playback repeats, as
 the cycle range in Logic Pro does. It is drawn in a slim bar of its own,
-the **loop bar**, in the main timeline, the Motion Designer, the Keyframe
-Designer and the graph editors. Every one of them shows the same region
+the **loop bar**, in the main timeline, the graph editors and every
+designer that shows the timeline's time. Every one of them shows the same region
 of the same timeline, because they all play through the same player.
 
 Colors for the region (its right-click **Color** menu) are described in
@@ -200,6 +202,12 @@ has a Create loop region action for VoiceOver.
 | Motion Designer | Under its ruler, above the filmstrip | `MotionDesignSession.snaps` (N) | `MotionDesignSession.snapped`: beats while shown, playhead, the layer's clip edges | The run (`run.span`) |
 | Graph editor panel | Under the time row (`GraphTimeRow`) | `Preferences.snapping` | The timeline's start, clip and section edges, the playhead, and the keyframes of the panel's graphs | The parameter's clip, or the whole timeline for a layer's parameter |
 | Keyframe Designer | Same: it embeds `KeyframeGraphView` | Same | Same | Same |
+| Text, Shape, Waveform, Color and Mask Designers | Under the ruler of the clip's time (`DesignerTimeStrip`) | `Preferences.snapping` | The timeline's targets: start, clip and section edges, markers, playhead, beats drawn | The clip |
+| Transition Designer | Under the ruler over its curve (`TransitionCurveChart`) | Same | Same | The clip |
+
+These last two always show the bar, whatever the timeline's loop button
+says, since there is always room for it; drawing in it shows the
+timeline's too.
 
 Not given a loop bar, on purpose:
 
@@ -676,6 +684,16 @@ Built (`GraphLoopBar.swift`, `KeyframeGraphView`, `KeyframeGraphHUDs`).
   which otherwise goes on to the graph's keyframes. Same guards: no
   modifiers, not while a text view has the keyboard, not for a focused
   control.
+
+### Designers of an effect or a transition
+
+`DesignerTimeRail` has the ruler, the bar and the playhead over what the
+designer shows along time, and `DesignerLoopRow` in it hosts the bar, as
+`GraphLoopBar` does for a graph. The limits are the clip, or in the
+Transition Designer what shows of the timeline, so that Loop Transition's
+half second either side can be drawn and dragged. The region is
+`KeyframeGraphHUDs.isLoopSelected` while selected, which
+`KeyframeGraphHUDs.watchSpace` reads for Delete and Escape.
 
 ## Accessibility
 

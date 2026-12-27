@@ -10,9 +10,22 @@ struct EffectDesignerBar<Controls: View>: View {
     let key: KeyframeDesignerKey
     /// Nil in a picture of the designer.
     var session: KeyframeDesignSession?
+    /// Whether the clip's stretch of the timeline is under the bar
+    /// (`DesignerTimeStrip`): not for a designer that shows time itself.
+    var showsTime = true
     @ViewBuilder let controls: () -> Controls
 
     var body: some View {
+        VStack(spacing: 0) {
+            bar
+            if showsTime {
+                DesignerTimeStrip(hud: hud, key: key)
+                Groove(axis: .horizontal)
+            }
+        }
+    }
+
+    private var bar: some View {
         HStack(spacing: Design.Space.step) {
             ToolGlyph(tone: tone)
             PlayControls(hud: hud, frameRate: hud.project.timeline(id: key.timelineID)?.frameRate ?? 24)
@@ -22,6 +35,7 @@ struct EffectDesignerBar<Controls: View>: View {
             .toggleStyle(.icon)
             .help(hud.loops(key) ? "Stop looping the clip" : "Play the clip round and round while you adjust it")
             .accessibilityLabel("Loop Clip")
+            DesignerBeatsToggle()
             Groove(axis: .vertical).frame(height: 18)
             controls()
             Spacer(minLength: 0)

@@ -21,6 +21,9 @@ struct ViewerControls: View {
     /// A clip skimmed in this viewer, played in place of the timeline.
     var skim: BrowserSkim?
     let onPlay: () -> Void
+    /// Goes to a frame typed over the timecode (`ViewerTimecode`); nil
+    /// where there is no playhead to move.
+    var onGo: ((Int) -> Bool)?
 
     @AppStorage(Preferences.viewerHandles) private var showsHandles = false
     @AppStorage(Preferences.snapping) private var snapping = true
@@ -56,7 +59,7 @@ struct ViewerControls: View {
         let memory = sizeForMemory
         HStack(spacing: Design.Space.group) {
             playButton
-            ViewerTimecode(playback: playback, frameRate: frameRate)
+            ViewerTimecode(playback: playback, frameRate: frameRate, onGo: onGo)
                 .layoutPriority(1)
             SteppedWidth(steps: Step.allCases, key: key, alignment: .trailing) { step, isMeasured in
                 HStack(spacing: Design.Space.group) { collected(step, isMeasured: isMeasured, memory: memory) }
@@ -183,23 +186,6 @@ struct ViewerControls: View {
                     .padding(Design.Space.group)
                     .preferredColorScheme(.dark)
             }
-    }
-}
-
-/// The playhead's timecode under the picture: the one number meant to be
-/// read from across the desk. A view of its own so following the time
-/// rebuilds only this. It keeps its width and its one line whatever is
-/// beside it.
-private struct ViewerTimecode: View {
-    let playback: PlaybackModel
-    let frameRate: Double
-
-    var body: some View {
-        Text(playback.currentTime.timecode(frameRate: frameRate))
-            .font(Design.Typeface.timecode)
-            .foregroundStyle(Design.textPrimary)
-            .lineLimit(1)
-            .fixedSize()
     }
 }
 

@@ -108,7 +108,8 @@ struct MaskDesignerInteractionTests {
         #expect(!rig.undoManager.canUndo)
     }
 
-    /// The second picture of the strip, under the card's grip and bar.
+    /// The second picture of the strip, under the card's grip, its bar and
+    /// the clip's time.
     @Test func aClickOnTheStripGoesToThatDrawing() async throws {
         let rig = try await Rig()
         defer { rig.close() }
@@ -120,7 +121,7 @@ struct MaskDesignerInteractionTests {
         try await harness.settle(200)
         let tile = MaskDrawingStrip.tileSize(of: CGSize(width: InkFigure.width, height: InkFigure.height)).width
         let x = card.frame.minX + Design.Space.step + tile + Design.Space.tight + tile / 2
-        try await harness.click(at: CGPoint(x: x, y: card.frame.minY + 80 + MaskDrawingStrip.height / 2))
+        try await harness.click(at: CGPoint(x: x, y: card.frame.minY + 80 + DesignerTimeStrip.height + 2 + MaskDrawingStrip.height / 2))
         try await waitUntil("the playhead to go there") { drawings.current == CMTime(value: 3, timescale: 24) }
     }
 

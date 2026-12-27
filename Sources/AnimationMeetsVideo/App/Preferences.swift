@@ -60,9 +60,10 @@ enum Preferences {
     static let clickOnBeats = "clickOnBeats"
     /// A `BeatMarkerChoices`: whose beats each timeline shows.
     static let beatMarkerLayers = "beatMarkerLayers"
-    /// Whether the motion designer shows the song's beats and snaps to
-    /// them. On unless turned off.
-    static let motionDesignerShowsBeats = "motionDesignerShowsBeats"
+    /// Whether the designers show the music's beats, which the Motion
+    /// Designer snaps to as well. On unless turned off. Named for the
+    /// Motion Designer, which had it first.
+    static let designersShowBeats = "motionDesignerShowsBeats"
     /// Whether the motion designer's monitor shows the frame under the
     /// pointer as it moves over the lanes. On unless turned off, as on the
     /// timeline.
@@ -99,6 +100,11 @@ enum Preferences {
     static let browserWidth = "browserWidth"
     static let inspectorPanelWidth = "inspectorPanelWidth"
     static let effectsPanelWidth = "effectsPanelWidth"
+    static let effectsLibraryWidth = "effectsLibraryWidth"
+    /// How wide the timeline's column of layer names is, alone and while
+    /// volume or parameter rows show (`NamesColumnWidths`).
+    static let timelineNamesWidth = "timelineNamesWidth"
+    static let timelineRowNamesWidth = "timelineRowNamesWidth"
     static let showsSidePanel = "showsSidePanel"
     static let sidePanelTab = "sidePanelTab"
     static let showsEffectsLibrary = "showsEffectsLibrary"
@@ -231,6 +237,7 @@ enum Preferences {
         showsSidePanel, sidePanelTab, showsEffectsLibrary, effectsLibraryTab,
         showsAudioMeter, browserTab, timelineAreaLayout, effectsPanelShowsKeyframeLanes,
         beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight, patternDesignerSettingsWidth,
+        effectsLibraryWidth, timelineNamesWidth, timelineRowNamesWidth,
     ]
 
     /// Puts the panels back as a first launch has them. Views read these

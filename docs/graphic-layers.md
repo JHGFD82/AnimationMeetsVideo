@@ -199,8 +199,9 @@ and saving all work on shapes as they are.
   own: it starts from transparency, so its picture is what its shapes
   draw. Like an adjustment clip it has no length to run out of. The
   shape button in the timeline's header makes one at the playhead (New
-  Shape Layer: Rectangle, Ellipse, Polygon, Star or Text; see "Where a
-  new one goes"), five seconds long, holding one shape sized to the frame; so
+  at Playhead: Text, a shape, a Waveform or a Solid; see "Where a
+  new one goes"), five seconds long, holding one shape sized to the frame,
+  and opens it in its designer; so
   does the browser's Generators tab, and a shape added to a shape clip
   is sized the same way. It is drawn in its own tone.
 - **Generators, not effects.** Shapes and text make clips of their own
@@ -213,16 +214,20 @@ and saving all work on shapes as they are.
   new one (`addGenerator`); dropped on footage it goes on a new layer
   just above; dropped on a shape or text clip, it joins its stack, below
   what is there, which is how text comes to follow a shape's path.
-  Double-clicked, it makes a clip at the playhead. A lower third over
-  footage is a shape layer above it.
+  Clicked, it makes a clip at the playhead. Made either way it opens in
+  its designer, which is where these objects are made; a Solid has none.
+  A lower third over footage is a shape layer above it.
 - **Where a new one goes** (`EditingProject.addNewObject`). One made at
   the playhead, from the shape button, the Generators tab, an SVG file
-  imported or drawn on the picture, goes on the layer of the clip selected
-  in the timeline, unless the playhead is on a clip of that layer. It
-  lasts five seconds, or up to the next clip there, which doesn't move.
-  With nothing selected, with the playhead on a clip, on a layer that
-  can't take it, or where its bar would be under 50 points wide as the
-  timeline is zoomed (`NewObjects`), it goes on a new layer at the top,
+  imported or drawn on the picture, goes on the current layer: that of
+  the clip selected in the timeline, or the layer selected by its name.
+  It lasts five seconds, or up to the next clip there, which doesn't move.
+  A layer has no room for it with the playhead on a clip there, when it
+  can't take one (an adjustment layer), or where its bar would be under
+  50 points wide as the timeline is zoomed (`NewObjects`): then it goes
+  on the next layer up with room, passing over those that are hidden,
+  masked or only mask others, where it would be out of sight or cut.
+  With none, or with nothing selected, it goes on a new layer at the top,
   at its whole length, and the timeline scrolls to that layer. In a
   pattern it always has a layer of its own.
 - **The clip's drawing in the effects panel.** On a shape or text clip,
@@ -416,8 +421,8 @@ outline is a block of text, laid out with Core Text and drawn as glyph
 paths through the same code as the other shapes (`ShapeStep`'s `.text`
 outline), so it has a fill and a stroke, takes a Stroke below it, and
 stays sharp through moves the same way. A text layer is a shape clip
-holding one: New Shape Layer → Text, or Text from the browser's
-Generators tab, dragged onto the timeline or double-clicked.
+holding one: Text from the timeline's New button or the browser's
+Generators tab, clicked or dragged onto the timeline.
 
 Built (step 3a):
 

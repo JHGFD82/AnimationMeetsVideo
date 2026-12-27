@@ -27,6 +27,7 @@ struct KeyframeDesignerTransport: View {
             Groove(axis: .vertical).frame(height: 18)
             GraphSkimToggle(hud: hud)
             GraphLoopToggle()
+            DesignerBeatsToggle()
             Spacer()
         }
         .controlSize(.small)

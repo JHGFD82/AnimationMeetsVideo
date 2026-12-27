@@ -86,8 +86,9 @@ struct ShapeDesignerInteractionTests {
         }
     }
 
-    /// The bar over the columns, its footer's buttons 12 clear of it.
-    private static let bar = 49.0
+    /// The bar over the columns, its footer's buttons 12 clear of it, with
+    /// the clip's time under it and a groove.
+    private static let bar = 49.0 + Double(DesignerTimeStrip.height) + 2
 
     /// The rows are under the bar, 4 down, 32 high, back to front.
     private func row(_ index: Int) -> CGPoint { CGPoint(x: 90, y: Self.bar + 4 + 16 + 32 * Double(index)) }

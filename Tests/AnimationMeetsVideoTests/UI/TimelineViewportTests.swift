@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreMedia
 import Testing
 @testable import AnimationMeetsVideo
 
@@ -21,6 +22,23 @@ import Testing
         let zoomed = viewport(pixelsPerSecond: 100, scrollX: 99_999)
         #expect(abs(zoomed.scrollX - (6300 - 600)) < 0.001)
         #expect(viewport(pixelsPerSecond: 100, scrollX: -50).scrollX == 0)
+    }
+
+    /// A designer's stretch goes right across, from before 0:00 or past the
+    /// end too, and one too short for the closest zoom is in the middle.
+    @Test func showsAStretchRightAcross() {
+        var timeline = EditingProject.empty.timelines[0]
+        let clip = TimelineClip(source: .adjustment, startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 10, timescale: 1))
+        timeline.layers = [TimelineLayer(customName: nil, kind: .video, clips: [clip])]
+        for window in [1.5...4.5, -0.5...1.5, 9.5...10.5] {
+            let shown = TimelineViewport(showing: window, of: timeline, width: 600)
+            #expect(abs(shown.x(atSeconds: window.lowerBound)) < 0.001, "\(window)")
+            #expect(abs(shown.x(atSeconds: window.upperBound) - 600) < 0.001, "\(window)")
+        }
+        let frame = 1 / timeline.frameRate
+        let tight = TimelineViewport(showing: 1...(1 + frame), of: timeline, width: 600)
+        #expect(tight.pixelsPerSecond == CGFloat(timeline.frameRate) * TimelineViewport.maximumFrameWidth)
+        #expect(abs(tight.x(atSeconds: 1 + frame / 2) - 300) < 0.001)
     }
 
     @Test func zoomKeepsTheAnchorInPlace() {
@@ -118,6 +136,66 @@ import Testing
         let back = widened.keepingPlace(asLeftEdgeMovesBy: -150)
         #expect(back.pixelsPerSecond == nil)
         #expect(back.scrollX == 0)
+    }
+
+    /// Fitted beside a wide column, which narrows: the scale is then less
+    /// than what would fit the wider tracks, and nothing moves.
+    @Test func aTimelineFittedBesideAWideColumnKeepsItsPlaceAsItNarrows() {
+        let fitted = narrowed(to: (nil, 0, 0))
+        let seconds = fitted.seconds(atX: 200)
+        let kept = widened(to: fitted.keepingPlace(asLeftEdgeMovesBy: -150))
+        #expect(abs((150 + kept.x(atSeconds: seconds)) - (300 + 200)) < 0.001)
+        let back = kept.keepingPlace(asLeftEdgeMovesBy: 150)
+        #expect(back.pixelsPerSecond == nil)
+    }
+
+    /// The names column's edge dragged there and back, a few points a step,
+    /// each told of twice, as the drag and the layout after it do.
+    @MainActor @Test(arguments: [(nil, 0), (nil, 0.5), (50, 0), (50, 400), (50, 2_550)] as [(CGFloat?, CGFloat)])
+    func draggingTheNamesColumnLeavesThePlayheadWhereItIs(zoom: CGFloat?, scroll: CGFloat) {
+        let total: CGFloat = 750
+        let model = TimelineViewportModel()
+        model.zoomedPixelsPerSecond = zoom
+        model.scrollX = scroll
+        func window(_ seconds: Double, _ column: CGFloat) -> CGFloat {
+            column + model.viewport(durationSeconds: 60, frameRate: 24, width: total - column).x(atSeconds: seconds)
+        }
+        model.namesColumnMoved(to: 150, in: total, durationSeconds: 60, frameRate: 24)
+        let playhead = model.viewport(durationSeconds: 60, frameRate: 24, width: total - 150).seconds(atX: 260)
+        let before = window(playhead, 150)
+        for column: CGFloat in [157, 180, 240, 400, 310, 150, 131, 120, 150] {
+            for _ in 0..<2 { model.namesColumnMoved(to: column, in: total, durationSeconds: 60, frameRate: 24) }
+            #expect(abs(window(playhead, column) - before) < 0.001, "column \(column)")
+        }
+    }
+
+    @MainActor @Test func anotherTimelinesColumnMovesNothing() {
+        let model = TimelineViewportModel()
+        model.namesColumnMoved(to: 150, in: 750, durationSeconds: 60, frameRate: 24)
+        model.zoomedPixelsPerSecond = 50
+        model.scrollX = 400
+        model.namesColumnShown(at: 300)
+        model.namesColumnMoved(to: 300, in: 750, durationSeconds: 60, frameRate: 24)
+        #expect(model.scrollX == 400)
+    }
+
+    @Test func theNamesColumnKeepsAWidthForNamesAndOneForRows() {
+        var widths = NamesColumnWidths()
+        #expect(widths.shown(withRows: false) == 150)
+        #expect(widths.shown(withRows: true) == 300)
+        widths.resize(to: 220, withRows: false, in: 1_200)
+        #expect(widths.shown(withRows: false) == 220)
+        #expect(widths.shown(withRows: true) == 300)
+        // Rows opening don't narrow it.
+        widths.resize(to: 400, withRows: false, in: 1_200)
+        #expect(widths.shown(withRows: true) == 400)
+        widths.resize(to: 340, withRows: true, in: 1_200)
+        #expect(widths.shown(withRows: true) == 340)
+        // Neither too narrow nor over the tracks.
+        widths.resize(to: 10, withRows: false, in: 1_200)
+        #expect(widths.shown(withRows: false) == NamesColumnWidths.minimumNames)
+        widths.resize(to: 5_000, withRows: false, in: 600)
+        #expect(widths.shown(withRows: false) == 600 - NamesColumnWidths.minimumTracks)
     }
 
     @Test func zoomingOutToTheFitReturnsNil() {

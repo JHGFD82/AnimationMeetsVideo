@@ -40,7 +40,10 @@ struct UISnapshots {
         var music = TimelineClip(source: .media(song.id), startOffset: .zero, trimStart: .zero, trimEnd: seconds(16))
         music.streams = .audio
         project.timelines[0].layers = [
-            TimelineLayer(customName: nil, kind: .video, clips: [first, second]),
+            // The third isn't opened: it shows faded after them.
+            TimelineLayer(customName: nil, kind: .video, clips: [
+                first, second, TimelineClip(source: .media(footage.id), startOffset: seconds(9), trimStart: .zero, trimEnd: seconds(4)),
+            ]),
             TimelineLayer(customName: nil, kind: .music, clips: [music]),
         ]
 
@@ -743,19 +746,28 @@ struct UISnapshots {
         )
     }
 
-    /// Files under their series and seasons, the first season closed.
+    /// Files under their series and seasons, the first season closed, with
+    /// the series' opening and ending apart from them, the endings closed.
     @Test func clipsTabSeries() async throws {
         var project = EditingProject.empty
+        let opening = UUID(), ending = UUID()
         for (season, episode) in [(1, 1), (1, 2), (2, 1)] {
             var song = try SnapshotSupport.clickSong(named: "clips-tab-series-\(season)\(episode)", seconds: 4)
             song.info = MediaInfo(series: "Harbor Lights", season: season, episode: episode)
+            song.markCredits(.opening, sequence: opening, range: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)))
+            song.markCredits(.ending, sequence: ending, range: CMTimeRange(start: CMTime(value: 3, timescale: 1), duration: CMTime(value: 1, timescale: 1)))
             project.addMedia(song)
         }
         project.addMedia(try SnapshotSupport.clickSong(named: "clips-tab-series-loose", seconds: 4))
         let access = ProjectAccess()
         access.value = project
         let memory = TimelineViewMemory()
-        memory.updateBrowser { $0.collapsedGroups = [ClipsTabModel.seasonKey(series: MediaInfo.seriesKey("Harbor Lights"), number: 1)] }
+        memory.updateBrowser {
+            let key = MediaInfo.seriesKey("Harbor Lights")
+            $0.collapsedGroups = [
+                ClipsTabModel.seasonKey(series: key, number: 1), ClipsTabModel.creditsKey(.ending, series: ClipsTabModel.seriesGroupKey(key)),
+            ]
+        }
         let defaults = try #require(UserDefaults(suiteName: "amv-snapshot-clips-tab-series"))
         defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
         defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
@@ -2775,7 +2787,7 @@ struct UISnapshots {
         .overlay { DraftCardStage(card: hud.designerCard) }
         try SnapshotSupport.render(editor, "mask-designer-card", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
-        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 420))
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 490))
     }
 
     /// The Mask Designer on footage, its strip of the shot's drawings found:
@@ -2815,7 +2827,7 @@ struct UISnapshots {
         drawings.follow(MaskDrawings.Subject(project: project, timelineID: id, clipID: fixture.clipID, maskID: mask))
         try await waitUntil("the drawings to be found") { drawings.isDone }
         try await SnapshotSupport.render(
-            DraftCardStage(card: hud.designerCard), "mask-designer-strip", size: CGSize(width: 1100, height: 520), settle: .seconds(2)
+            DraftCardStage(card: hud.designerCard), "mask-designer-strip", size: CGSize(width: 1100, height: 590), settle: .seconds(2)
         )
     }
 
@@ -2851,21 +2863,21 @@ struct UISnapshots {
             hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
             try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size)
         }
-        try render(project, picked: text, "text-designer-empty", size: CGSize(width: 1300, height: 380))
+        try render(project, picked: text, "text-designer-empty", size: CGSize(width: 1300, height: 450))
         try SnapshotSupport.render(
             TextMotionGallery { _ in }.background(Design.Surface.base.color).preferredColorScheme(.dark),
-            "text-designer-gallery", size: CGSize(width: 1300, height: 340)
+            "text-designer-gallery", size: CGSize(width: 1300, height: 410)
         )
         let wave = project.addTextMotion(.wave, toText: text, ofClip: placed.clipID, in: id)
-        try render(project, picked: try #require(wave), "text-designer-behavior", size: CGSize(width: 1300, height: 380))
-        try render(project, picked: try #require(wave), "text-designer-narrow", size: CGSize(width: 1000, height: 260))
+        try render(project, picked: try #require(wave), "text-designer-behavior", size: CGSize(width: 1300, height: 450))
+        try render(project, picked: try #require(wave), "text-designer-narrow", size: CGSize(width: 1000, height: 360))
         let rise = project.addTextMotion(.riseIn, toText: text, ofClip: placed.clipID, in: id)
         let riseID = try #require(rise)
         let motion = try #require(project.clipAndLayer(placed.clipID, in: id)?.clip.effects.first(id: riseID))
         project.slideTextMotion(riseID, by: 0.4, from: motion, at: .zero, ofClip: placed.clipID, in: id)
-        try render(project, picked: try #require(rise), "text-designer-animator", size: CGSize(width: 1300, height: 380))
+        try render(project, picked: try #require(rise), "text-designer-animator", size: CGSize(width: 1300, height: 450))
         // Its Text page, with motions there already.
-        try render(project, picked: text, "text-designer-text", size: CGSize(width: 1300, height: 420))
+        try render(project, picked: text, "text-designer-text", size: CGSize(width: 1300, height: 490))
     }
 
     /// The Shape Designer over the editor: three shapes, two of them
@@ -2911,12 +2923,12 @@ struct UISnapshots {
             hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
             try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size)
         }
-        try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 380))
-        try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 380))
-        try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 260))
+        try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 450))
+        try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 450))
+        try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 360))
         // Its gradient's stops, angle and settings, in what room there is.
         let fill = project.clipAndLayer(placed.clipID, in: id)?.clip.effect(id: first)?.control(.fill)?.id
-        try render(picked: [first], control: fill, "shape-designer-gradient", size: CGSize(width: 1000, height: 460))
+        try render(picked: [first], control: fill, "shape-designer-gradient", size: CGSize(width: 1000, height: 530))
     }
 
     /// The Waveform Designer over the editor, hearing a tone at full scale:
@@ -2951,7 +2963,7 @@ struct UISnapshots {
             // The sound is heard off the main actor.
             try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: settle)
         }
-        let wide = CGSize(width: 1300, height: 420)
+        let wide = CGSize(width: 1300, height: 490)
         // The tiles take longer than the charts.
         try await render("waveform-designer-bars", size: wide, settle: .seconds(8)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
         try await render("waveform-designer-meter", size: wide) { fixture in
@@ -2966,7 +2978,7 @@ struct UISnapshots {
             let clipID = fixture.clipID, timelineID = fixture.timelineID
             fixture.project.editClip(clipID, in: timelineID) { _ = $0.effects.addPathForWaveform(waveID) }
         }
-        try await render("waveform-designer-narrow", size: CGSize(width: 1000, height: 300)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
+        try await render("waveform-designer-narrow", size: CGSize(width: 1000, height: 400)) { $0.edit { WaveformGraph.bars.apply(to: &$0) } }
 
         // The tiles alone, of music, drawn before they are shown.
         let music = try WaveformFixture(music: true), sound = try #require(music.sound)
@@ -3026,13 +3038,13 @@ struct UISnapshots {
             // The scope is worked out off the main actor.
             try await SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size, settle: .seconds(1))
         }
-        let wide = CGSize(width: 1300, height: 420)
+        let wide = CGSize(width: 1300, height: 490)
         try await render("color-designer-waveform", size: wide, .waveform, shows: colorID)
         try await render("color-designer-parade", size: wide, .parade, shows: made.ids[1])
         try await render("color-designer-vectorscope", size: wide, .vectorscope, shows: colorID)
         try await render("color-designer-histogram", size: wide, .histogram, shows: colorID)
         try await render("color-designer-levels", size: wide, .histogram, shows: made.ids[2])
-        try await render("color-designer-narrow", size: CGSize(width: 1000, height: 300), .vectorscope, shows: colorID)
+        try await render("color-designer-narrow", size: CGSize(width: 1000, height: 400), .vectorscope, shows: colorID)
     }
 
     /// The Transition Designer: an iris at a clip's open start with its
@@ -3077,8 +3089,8 @@ struct UISnapshots {
         open.project.editClip(open.clipID, in: open.project.rootTimelineID) {
             $0.transitionIn = ClipTransition(kind: .iris, duration: ClipTransition.defaultDuration, curve: TransitionCurve(preset: .easyEase))
         }
-        try await render("transition-designer-iris", size: CGSize(width: 1300, height: 400), open.project, clip: open.clipID)
-        try await render("transition-designer-narrow", size: CGSize(width: 1000, height: 300), open.project, clip: open.clipID)
+        try await render("transition-designer-iris", size: CGSize(width: 1300, height: 450), open.project, clip: open.clipID)
+        try await render("transition-designer-narrow", size: CGSize(width: 1000, height: 360), open.project, clip: open.clipID)
 
         var cut = EditingProject.empty
         let main = cut.rootTimelineID
@@ -3095,7 +3107,7 @@ struct UISnapshots {
         curve.insertPoint(atTime: 0.5)
         curve.movePoint(1, to: CGPoint(x: 0.4, y: 0.75))
         cut.setTransitionCurve(curve, at: .leading, of: second.id, in: main, layer: first.layerID)
-        try await render("transition-designer-cut", size: CGSize(width: 1300, height: 400), cut, clip: second.id)
+        try await render("transition-designer-cut", size: CGSize(width: 1300, height: 450), cut, clip: second.id)
 
         let mapping = ViewerMapping(frameSize: CGSize(width: 1920, height: 1080), wellSize: CGSize(width: 712, height: 441))
         let handle = ViewerCanvasState.PointHandle(name: "Center", at: { CGPoint(x: 0.6, y: 0.4) }, drag: { _ in }, end: {}, set: { _ in })
@@ -5190,7 +5202,7 @@ struct UISnapshots {
     /// The viewer's controls from a wide viewer to a narrow one, with the
     /// arrow and with the brush: collected into menus a step at a time, the
     /// time on its one line throughout.
-    @Test func viewerControlsWidths() throws {
+    @Test func viewerControlsWidths() async throws {
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
         project.name = "Controls"
@@ -5204,7 +5216,7 @@ struct UISnapshots {
                             project: .constant(project), timelineID: timelineID, selection: nil, effectsState: EffectsPanelState(),
                             playhead: PlayheadState(), state: state
                         ),
-                        tape: (playback, true), onPlay: {}
+                        tape: (playback, true), onPlay: {}, onGo: { _ in true }
                     )
                     .onAppear { state.pick(tool) }
                     .padding(.horizontal, Design.Space.rail)
@@ -5212,8 +5224,10 @@ struct UISnapshots {
                     .rail(.raised)
                 }
             }
-            try SnapshotSupport.render(
-                rows.preferredColorScheme(.dark), "viewer-controls-\(width)", size: CGSize(width: CGFloat(width), height: 170)
+            // The steps are measured again for the tool picked as it appears.
+            try await SnapshotSupport.render(
+                rows.preferredColorScheme(.dark), "viewer-controls-\(width)", size: CGSize(width: CGFloat(width), height: 170),
+                settle: .seconds(2)
             )
         }
     }

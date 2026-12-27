@@ -144,7 +144,7 @@ struct JoinedTransitionBridge: View {
                         draft = nil
                     }
             )
-            .pointerStyle(.columnResize)
+            .pointerStyle(.transitionLength)
     }
 }
 
@@ -294,7 +294,7 @@ struct TransitionFootageLane: View {
             .contentShape(Rectangle())
             .offset(x: x - handleWidth / 2)
             .gesture(drag(edit))
-            .pointerStyle(.columnResize)
+            .pointerStyle(.transitionLength)
             .help("Drag to change the transition's length, about its center")
     }
 

@@ -48,7 +48,8 @@ struct ShapeDrawingOverlay: View {
             timelineID: source.timelineID, time: time, selection: source.selection,
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
             locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID),
-            leastSeconds: source.state.newObjects?.leastSeconds ?? 0
+            leastSeconds: source.state.newObjects?.leastSeconds ?? 0,
+            currentLayerID: source.state.newObjects?.currentLayerID
         )
     }
 

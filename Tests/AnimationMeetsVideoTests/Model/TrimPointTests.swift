@@ -27,6 +27,45 @@ import Testing
         #expect(FrameTimecode.frames("24*3", frameRate: 24) == 72)
     }
 
+    /// Fields left out or run over, and amounts with their units, each to
+    /// the frame it names.
+    @Test(arguments: [
+        (":0", 0), ("3:", 72), (":5", 5), ("3m", 4_320), ("3m 2s", 4_368), ("3m2s", 4_368), ("20f", 20), ("48f", 48),
+        ("1h", 86_400), ("1h 1f", 86_401), ("1.5s", 36), ("2 min 3 frames", 2_883), ("90s", 2_160), ("3M", 4_320), ("-2s", -48),
+    ]) func amountsAreAddedUp(text: String, frames: Int) {
+        #expect(FrameTimecode.frames(text, frameRate: 24) == frames)
+    }
+
+    /// At a rate with a fraction, units count as the timecode's fields do,
+    /// and part of a frame goes to the nearest.
+    @Test func unitsCountAsTheTimecodeDoes() {
+        #expect(FrameTimecode.frames("2s", frameRate: 23.976) == 48)
+        #expect(FrameTimecode.frames("3m", frameRate: 29.97) == FrameTimecode.frames("3:00:00", frameRate: 29.97))
+        #expect(FrameTimecode.frames("0.51s", frameRate: 29.97) == 15)
+    }
+
+    @Test(arguments: ["3x", "m", "3m 2", "3m 2m", "1.2.3s", "3m:2", "3 cats", "s2"])
+    func unitsItDoesntKnowAreRefused(text: String) {
+        #expect(FrameTimecode.frames(text, frameRate: 24) == nil)
+    }
+
+    /// Where the playhead goes for a frame typed under the viewer, which
+    /// then reads as what was typed, at a rate with a fraction too.
+    @Test(arguments: [24, 23.976, 29.97]) func aFrameTypedIsWhereThePlayheadGoes(rate: Double) throws {
+        var project = EditingProject.empty
+        let t = project.rootTimelineID
+        project.updateTimeline(t) { $0.frameRate = rate }
+        project.addShapeLayer(.rectangle, to: t, duration: CMTime(value: 7_200, timescale: 1))
+        let timeline = try #require(project.timeline(id: t))
+        for (text, shown) in [("48f", "00:00:02:00"), (":0", "00:00:00:00"), ("1h", "01:00:00:00"), ("3m 2s", "00:03:02:00")] where rate == 24 || text != "48f" {
+            let frame = try #require(FrameTimecode.frames(text, frameRate: rate))
+            #expect(timeline.time(ofFrame: frame)?.timecode(frameRate: rate) == shown, "\(text)")
+        }
+        // Past the end, and before the start.
+        #expect(timeline.time(ofFrame: 10_000_000) == nil)
+        #expect(timeline.time(ofFrame: -1) == nil)
+    }
+
     @Test(arguments: ["", ":", "1:2:3:4:5", "1:a", "1:-2", "abc", "1.5:00", "9999999:00", "1/0", "99999999999999999999"])
     func anythingElseIsRefused(text: String) {
         #expect(FrameTimecode.frames(text, frameRate: 24) == nil)

@@ -35,7 +35,8 @@ half a second before and after it, over whatever clips those are in.
 
 ## The kinds
 
-Every kind of picture transition as a small picture of it partway through,
+Down the left, two across, so that the curve has the rest of the width:
+every kind of picture transition as a small picture of it partway through,
 under the names of the panel's categories, with the one there now raised.
 With the pointer on one it plays, in two seconds a time and with the
 transition's own curve (`TransitionKindGallery`). A click changes the kind
@@ -57,17 +58,22 @@ strip of 25 is drawn for the one that plays.
 
 ## The curve
 
-The transition's curve over its length, up being more of the clip shown, so
-that a way out falls, as it does on the timeline (`TransitionCurveChart`).
-The cut is a dashed line, and the playhead a line with a dot where the
-curve has it.
+The transition's curve along its own stretch of the timeline, up being more
+of the clip shown, so that a way out falls, as it does on the timeline
+(`TransitionCurveChart`). Over it are the timeline's ruler, loop bar,
+markers, beats and playhead
+([timeline.md](timeline.md#in-the-designers)), with half a
+second shown either side of it, up to a second for a long one: all that
+Loop Transition plays. The cut is a dashed line, and a dot is
+where the playhead has the curve.
 
 - A drag moves a point or a handle. A drag of the start or the end pulls a
   handle out of it, since the two stay where they are. A handle stops level
   with its point, where the curve is still, unless ⌘ is held.
 - A press on the line adds a point, which goes on with the drag; one step
   with it.
-- A press beside the line moves the playhead there.
+- A press beside the line moves the playhead there, before or after the
+  transition too.
 - An Option-click makes a point a corner or smooth, and on the line makes
   its stretch straight.
 - Tab goes along the points and handles, the arrows move the one picked by

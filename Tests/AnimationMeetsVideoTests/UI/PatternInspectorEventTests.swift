@@ -25,21 +25,28 @@ extension EventSuites {
             }
         }
 
-        /// So do those for the other designers, two to a row: New Text and
-        /// New Shape over New Waveform and New Pattern.
-        @Test func newPatternsButtonMakesOne() async throws {
+        /// Text, Shape and Waveform in the first row of tiles, Pattern and
+        /// Solid in the second: a click makes one, in its designer.
+        @Test func aTileMakesOneInItsDesigner() async throws {
             let model = Model()
-            var designed: [EffectKind] = []
-            let harness = EventHarness(
-                GeneratorsList(onAdd: { _ in }, onDesign: { designed.append($0) }, onNewPattern: { model.made += 1 }, onAddToSelected: nil),
-                size: CGSize(width: 300, height: 500)
+            var designed: [EffectKind] = [], added: [EffectKind] = []
+            let list = GeneratorsList(
+                onAdd: { added.append($0) }, onDesign: { designed.append($0) }, onNewPattern: { model.made += 1 }, onAddToSelected: nil
             )
+            let harness = EventHarness(list, size: CGSize(width: 300, height: 500))
             try await harness.settle()
-            // Above the note along the bottom, which is one or two lines.
-            for y in stride(from: 470.0, through: 400, by: -10) where model.made == 0 { try await harness.click(at: CGPoint(x: 225, y: y)) }
+            try await harness.click(at: CGPoint(x: 55, y: 40))
+            #expect(designed == [.text])
+            try await harness.click(at: CGPoint(x: 245, y: 40))
+            #expect(designed == [.text, .waveform])
+            // The second row, a tile's height further down.
+            for y in stride(from: 100.0, through: 170, by: 10) where added.isEmpty { try await harness.click(at: CGPoint(x: 150, y: y)) }
+            #expect(added == [.solid])
+            // The one tile that isn't dragged, so its click is the scroll view's.
+            let scrolled = EventHarness(list, size: CGSize(width: 300, height: 500), hearsScrolledTaps: true)
+            try await scrolled.settle()
+            for y in stride(from: 100.0, through: 170, by: 10) where model.made == 0 { try await scrolled.click(at: CGPoint(x: 55, y: y)) }
             #expect(model.made == 1)
-            for y in stride(from: 470.0, through: 380, by: -10) where designed.last != .text { try await harness.click(at: CGPoint(x: 75, y: y)) }
-            #expect(designed.first == .waveform && designed.last == .text, "\(designed.map(\.name))")
         }
 
         /// An empty one is filled by a click on a starter, which are then

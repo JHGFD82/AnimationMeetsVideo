@@ -15,6 +15,9 @@ struct AreaTitleBar: View {
     /// The distance dragged down since the drag began.
     let onResize: (CGFloat) -> Void
     let onResizeEnded: () -> Void
+    /// Remove Unused Layers of this area, and whether it has any.
+    var hasUnusedLayers = false
+    var onRemoveUnused: () -> Void = {}
 
     @State private var isHovering = false
 
@@ -59,9 +62,13 @@ struct AreaTitleBar: View {
                 .onEnded { _ in onResizeEnded() },
             including: isResizable ? .all : .subviews
         )
+        .contextMenu { RemoveUnusedLayersButton(kind: kind, hasUnused: hasUnusedLayers, action: onRemoveUnused) }
         .help(isResizable ? "Drag to resize the \(kind.name.lowercased()) area against the one above" : "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(kind.name) area, \(layerCount) \(layerCount == 1 ? "layer" : "layers")\(isShared ? ", in every timeline" : "")")
         .accessibilityAddTraits(.isHeader)
+        .accessibilityActions {
+            if hasUnusedLayers { Button("Remove unused layers", action: onRemoveUnused) }
+        }
     }
 }

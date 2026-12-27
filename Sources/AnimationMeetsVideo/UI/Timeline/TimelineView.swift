@@ -118,6 +118,11 @@ struct TimelineView: View {
         areaLayout = liveAreaLayout
         self.liveAreaLayout = nil
     }
+    /// How wide the column of layer names is (`NamesColumnWidths`), and the
+    /// widths while its edge is dragged, saved once when that ends.
+    @AppStorage(Preferences.timelineNamesWidth) var savedNamesWidth = Double(NamesColumnWidths.defaultNames)
+    @AppStorage(Preferences.timelineRowNamesWidth) var savedRowNamesWidth = Double(NamesColumnWidths.defaultRows)
+    @State var liveNamesColumn: NamesColumnWidths?
     /// Area heights when a drag of the boundary between two areas began.
     @State var boundaryDragStart: [LayerKind: CGFloat]?
     @State var geometryStore = TimelineGeometryStore()
@@ -168,6 +173,7 @@ struct TimelineView: View {
     /// Where a script reads what is selected (`amv.selection`), in the
     /// project's own window; nil in a timeline window.
     @Environment(\.scriptWindow) var scriptWindow
+    @Environment(\.projectHistory) var history
     @Environment(\.stillReimport) var stillReimport
     /// The clip last clicked or Command-clicked, where a Shift-click's
     /// range of clips begins.
@@ -475,8 +481,8 @@ struct TimelineView: View {
                     } label: {
                         Image(systemName: "square.on.circle")
                     }
-                    .help("New shape layer at the playhead: a rectangle, ellipse, polygon or star, shaped in the effects panel")
-                    .accessibilityLabel("New shape layer")
+                    .help("New text, shape, waveform or pattern at the playhead, opened in its designer")
+                    .accessibilityLabel("New text, shape or pattern")
                     .popover(isPresented: $showingNewShape) {
                         NewShapePopover { kind in
                             showingNewShape = false
@@ -601,6 +607,8 @@ struct TimelineView: View {
         .onChange(of: ObjectIdentifier(playhead), initial: true) { _, _ in
             snapPlayhead.source = { [playhead] in playhead.time }
         }
+        // New objects go on the layer selected here.
+        .onChange(of: selectedLayerID, initial: true) { _, id in newObjects?.currentLayerID = id }
         .onChange(of: selection) { _, newValue in
             if let newValue {
                 if newValue.timelineID == timelineID { selectionAnchor = newValue.timelineClipID }
@@ -745,13 +753,28 @@ struct TimelineView: View {
         }
     }
 
-    /// Makes a text or a shape at the playhead, beside the selected clip or
-    /// on a layer of its own (`EditingProject.addNewObject`), and selects it.
+    /// Makes a text or a shape at the playhead, where a new object goes
+    /// (`EditingProject.addNewObject`), and opens it in its designer.
     func addShapeLayer(_ kind: EffectKind) {
-        let start = playheadTime, beside = clipForNewObjects, least = newObjects?.leastSeconds ?? 0
+        let start = playheadTime, beside = clipForNewObjects, layer = newObjects?.currentLayerID, least = newObjects?.leastSeconds ?? 0
         var made: EditingProject.NewObject?
-        host.dispatch(.editProject { made = $0.addNewObject(kind, to: timelineID, from: start, beside: beside, leastSeconds: least) })
-        select(made, at: start)
+        host.dispatch(.editProject {
+            made = $0.addNewObject(kind, to: timelineID, from: start, beside: beside, onLayer: layer, leastSeconds: least)
+        })
+        guard let made else { return }
+        design(kind, (made.layerID, made.clipID), at: start)
+        newObjects?.show(made)
+    }
+
+    /// Opens a clip just made of a generator in the designer for its kind,
+    /// which selects it; one with no designer (a Solid) is only selected.
+    private func design(_ kind: EffectKind, _ created: (layerID: UUID, clipID: UUID)?, at start: CMTime) {
+        guard let created else { return }
+        guard let graphs, let designer = EffectDesignerKind.designing(kind) else { return select(created, at: start) }
+        // A step of its own, before the designer holds steps back: its
+        // Cancel leaves the clip as it was made.
+        if let now = history?.current?() { history?.projectDidChange(now) }
+        graphs.openEffectDesigner(designer, KeyframeDesignerKey(timelineID: timelineID, clipID: created.clipID))
     }
 
     private func select(_ made: EditingProject.NewObject?, at start: CMTime) {
@@ -775,18 +798,18 @@ struct TimelineView: View {
             Task {
                 let (arts, message) = await MediaImportFlow.readVectors(urls)
                 if let message { RefusalNotice.shared.tell(message) }
-                let beside = clipForNewObjects, least = newObjects?.leastSeconds ?? 0
+                let beside = clipForNewObjects, layer = newObjects?.currentLayerID, least = newObjects?.leastSeconds ?? 0
                 var made: EditingProject.NewObject?
                 host.dispatch(.editProject { project in
-                    for art in arts { made = project.addNewObject(drawing: art, to: timelineID, from: start, beside: beside, leastSeconds: least) ?? made }
+                    for art in arts { made = project.addNewObject(drawing: art, to: timelineID, from: start, beside: beside, onLayer: layer, leastSeconds: least) ?? made }
                 })
                 select(made, at: start)
             }
         }
     }
 
-    /// Makes a clip of a generator (text or a shape) at `start` and
-    /// selects it: on `layerID` as a clip moved there would land, or on a
+    /// Makes a clip of a generator (text or a shape) at `start` and opens
+    /// it in its designer: on `layerID` as a clip moved there would land, or on a
     /// new layer at the top for nil.
     func addGenerator(_ kind: EffectKind, onLayer layerID: UUID?, end: LayerEnd = .top, at start: CMTime) {
         var created: (layerID: UUID, clipID: UUID)?
@@ -801,17 +824,18 @@ struct TimelineView: View {
                 )
             }
         })
-        select(created, at: start)
+        design(kind, created, at: start)
     }
 
     /// Makes a clip of a generator at `start` on a new layer just above
-    /// `layerID`, over the clip it was dropped on, and selects it.
+    /// `layerID`, over the clip it was dropped on, and opens it in its
+    /// designer.
     func addGenerator(_ kind: EffectKind, above layerID: UUID, at start: CMTime) {
         let index = timeline.layers.firstIndex(id: layerID) ?? 0
         var created: (layerID: UUID, clipID: UUID)?
         activePanel?.current = .timeline
         host.dispatch(.editProject { created = $0.addShapeLayer(kind, to: timelineID, at: index, from: start) })
-        select(created, at: start)
+        design(kind, created, at: start)
     }
 
     /// Selects a generator's new clip. Selection goes by ID; the view

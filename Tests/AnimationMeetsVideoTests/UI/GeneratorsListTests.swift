@@ -12,6 +12,14 @@ import Testing
         #expect(GeneratorsList.columnCount(width: 300) == 3)
     }
 
+    /// Every generator has a tile, and only one.
+    @Test func everyGeneratorIsOnATile() {
+        let kinds = NewObjectTile.allCases.flatMap(\.kinds)
+        #expect(kinds.count == Set(kinds).count)
+        #expect(Set(kinds) == Set(EffectKind.generators))
+        #expect(NewObjectTile.shape.dragged == .rectangle)
+    }
+
     /// Each generator but a Solid opens in a designer that works on it.
     @Test func eachGeneratorOpensInItsDesigner() throws {
         #expect(EffectKind.generators.filter { EffectDesignerKind.designing($0) == nil } == [.solid])

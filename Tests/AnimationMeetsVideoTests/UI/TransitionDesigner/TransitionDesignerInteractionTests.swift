@@ -38,13 +38,19 @@ struct TransitionDesignerInteractionTests {
         var curve: TransitionCurve? { state.value.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge)?.curve }
     }
 
-    private static let size = CGSize(width: 520, height: 320)
+    private static let size = CGSize(width: 700, height: 370)
 
-    /// Where a place on the curve is in the chart, over its row of tools.
-    private static func spot(_ x: Double, _ y: Double, _ edge: TransitionEdge) -> CGPoint {
-        TransitionCurveChart.Plot(
-            size: CGSize(width: size.width, height: size.height - TransitionCurveChart.toolsHeight - 1), edge: edge, inset: TransitionCurveChart.inset
-        ).screen(CGPoint(x: x, y: y))
+    /// Where a place on the curve is in the chart: over its row of tools,
+    /// and under the ruler and the loop bar.
+    private static func spot(_ x: Double, _ y: Double, _ rig: Rig) throws -> CGPoint {
+        let project = rig.state.value, head = DesignerRuler.height + LoopBar.height
+        let timeline = try #require(project.timeline(id: rig.key.timelineID))
+        let span = try #require(project.transitionSpan(at: rig.edge, of: rig.key.clipID, in: rig.key.timelineID))
+        let viewport = TimelineViewport(showing: TransitionCurveChart.window(of: span), of: timeline, width: size.width)
+        // Its row of tools is under a groove, 2 points high.
+        let height = size.height - TransitionCurveChart.toolsHeight - 2 - head
+        let at = TransitionCurveChart.Plot(of: span, in: viewport, height: height, edge: rig.edge).screen(CGPoint(x: x, y: y))
+        return CGPoint(x: at.x, y: at.y + head)
     }
 
     @Test(arguments: [TransitionEdge.leading, .trailing])
@@ -52,8 +58,8 @@ struct TransitionDesignerInteractionTests {
         let rig = try Rig(edge)
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: edge), size: Self.size)
         try await harness.settle(300)
-        let to = Self.spot(0.5, 0.8, edge)
-        try await harness.press(at: Self.spot(0.5, 0.5, edge), dragTo: to)
+        let to = try Self.spot(0.5, 0.8, rig)
+        try await harness.press(at: try Self.spot(0.5, 0.5, rig), dragTo: to)
         harness.mouse(.leftMouseUp, at: to)
         try await harness.settle(200)
         let curve = try #require(rig.curve)
@@ -75,8 +81,8 @@ struct TransitionDesignerInteractionTests {
         let rig = try Rig()
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
         try await harness.settle(300)
-        let to = Self.spot(0.3, 0.9, .leading)
-        try await harness.press(at: Self.spot(0.5, 0.5, .leading), dragTo: to)
+        let to = try Self.spot(0.3, 0.9, rig)
+        try await harness.press(at: try Self.spot(0.5, 0.5, rig), dragTo: to)
         #expect(rig.curve != .linear)
         harness.escape()
         try await harness.settle(100)
@@ -91,34 +97,50 @@ struct TransitionDesignerInteractionTests {
         let rig = try Rig()
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
         try await harness.settle(300)
-        let to = Self.spot(0.4, 0.01, .leading)
-        try await harness.press(at: Self.spot(0, 0, .leading), dragTo: to)
+        let to = try Self.spot(0.4, 0.01, rig)
+        try await harness.press(at: try Self.spot(0, 0, rig), dragTo: to)
         harness.mouse(.leftMouseUp, at: to)
         try await harness.settle(200)
         // It stops level with the point.
         let handle = try #require(rig.curve?.points[0].outHandle)
         #expect(abs(handle.dx - 0.4) < 0.03 && handle.dy == 0, "\(handle)")
         #expect(rig.sought.isEmpty)
-        try await harness.click(at: Self.spot(0.75, 0.2, .leading))
+        try await harness.click(at: try Self.spot(0.75, 0.2, rig))
         try await harness.settle(150)
         #expect(rig.sought.last.map { abs($0.seconds - 0.75) < 0.03 } == true, "\(rig.sought)")
         #expect(rig.curve?.points.count == 2)
     }
 
+    /// What has the keyboard, for a key that did nothing: how many keys
+    /// each view that has claimed some takes (the ruler 2, the chart 9).
+    private static func keyboard(_ harness: EventHarness, _ rig: Rig) -> String {
+        let claims = KeyClaim.ClaimView.all.allObjects.filter { $0.window === harness.window && $0.isActive }.map(\.keys.count)
+        let responder = harness.window.firstResponder.map { String(describing: type(of: $0)) } ?? "nothing"
+        return "claims \(claims), first responder \(responder), window key \(harness.window.isKeyWindow), sought \(rig.sought.map(\.seconds))"
+    }
+
     /// Tab goes along the curve, and Return adds a point after what it is
-    /// on.
-    @Test func theKeysPickAndAddPoints() async throws {
+    /// on, also when the ruler over the curve had the keyboard.
+    @Test(arguments: [false, true])
+    func theKeysPickAndAddPoints(_ afterTheRuler: Bool) async throws {
         let rig = try Rig()
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
         try await harness.settle(300)
+        let before = Self.keyboard(harness, rig)
+        if afterTheRuler {
+            try await harness.click(at: CGPoint(x: try Self.spot(0.5, 0, rig).x, y: DesignerRuler.height / 2))
+            #expect(rig.sought.count == 1)
+        }
+        let ruler = Self.keyboard(harness, rig)
         // Picks the start.
-        try await harness.click(at: Self.spot(0, 0, .leading))
+        try await harness.click(at: try Self.spot(0, 0, rig))
         try await harness.settle(150)
         #expect(rig.curve == .linear)
+        let picked = Self.keyboard(harness, rig)
         harness.key(code: 36, characters: "\r")
         try await harness.settle(150)
         let added = try #require(rig.curve?.points)
-        #expect(added.count == 3 && abs(added[1].time - 0.5) < 1e-6, "\(added)")
+        #expect(added.count == 3 && abs(added[1].time - 0.5) < 1e-6, "\(added); at first \(before); after the ruler \(ruler); after the point \(picked)")
         harness.key(code: 48, characters: "\u{19}", flags: .shift)
         try await harness.settle(150)
         harness.key(code: 124, characters: "\u{F703}", flags: .shift)

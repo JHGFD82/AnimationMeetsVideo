@@ -6,7 +6,7 @@ import SwiftUI
 /// transition of a clip. Along the top, Play and a loop, which of the
 /// clip's transitions it is on, and a loop of that; below, every kind
 /// drawn from the two pictures it goes between (`TransitionKindGallery`),
-/// its curve (`TransitionCurveChart`), and its length, its place on the cut
+/// its curve along the timeline (`TransitionCurveChart`), and its length, its place on the cut
 /// and its kind's own settings. A kind that opens or zooms from somewhere
 /// has that point to drag on the viewer's picture (`PointHandleOverlay`).
 struct TransitionDesigner: View {
@@ -19,6 +19,8 @@ struct TransitionDesigner: View {
     /// own pictures.
     var pictures: TransitionPreview.Pair?
     var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
+
+    private static let kindsWidth: CGFloat = 236
 
     @State private var feed = TransitionFeed()
     @State private var centering = DesignerDrag()
@@ -33,13 +35,15 @@ struct TransitionDesigner: View {
         let project = hud.project, clip = clip, edge = clip.flatMap { self.edge(of: $0) }
         VStack(spacing: 0) {
             if let clip, let edge, let transition = clip.transition(at: edge), let span = project.transitionSpan(at: edge, of: key.clipID, in: key.timelineID) {
-                EffectDesignerBar(hud: hud, tone: .transitionDesigner, key: key, session: session) { controls(clip, edge, span) }
+                EffectDesignerBar(hud: hud, tone: .transitionDesigner, key: key, session: session, showsTime: false) { controls(clip, edge, span) }
                 HStack(spacing: 0) {
                     TransitionKindGallery(hud: hud, key: key, edge: edge, transition: transition, feed: feed)
-                        .frame(minWidth: 230, maxWidth: .infinity, maxHeight: .infinity)
+                        // Two of its pictures across: the rest is time's.
+                        .frame(width: Self.kindsWidth)
+                        .frame(maxHeight: .infinity)
                     Groove(axis: .vertical)
                     TransitionCurveChart(hud: hud, key: key, edge: edge)
-                        .frame(minWidth: 320, idealWidth: 460, maxWidth: 560, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Groove(axis: .vertical)
                     TransitionSettings(hud: hud, key: key, edge: edge, transition: transition, sceneTracks: sceneTracks)
                         .frame(width: 270)
@@ -85,7 +89,7 @@ struct TransitionDesigner: View {
                 .foregroundStyle(Design.textSecondary)
         }
         Button("Loop Transition") {
-            let beside = CMTime(value: 1, timescale: 2)
+            let beside = CMTime(seconds: TransitionCurveChart.beside, preferredTimescale: 600)
             hud.loop(from: CMTimeSubtract(span.start, beside), to: CMTimeAdd(span.end, beside), over: key, pastClip: true)
         }
         .help("Loop the transition with half a second before and after it")

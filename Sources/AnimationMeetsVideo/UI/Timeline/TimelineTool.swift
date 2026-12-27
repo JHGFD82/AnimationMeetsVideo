@@ -11,8 +11,8 @@ enum TimelineTool: String, CaseIterable, Identifiable {
     case slip
     /// Drag a clip's edge to change how fast it plays rather than how much
     /// of its footage it plays; the other edge stays put
-    /// (`EditingProject.resolvedRetime`). Its middle moves it, as the
-    /// arrow does.
+    /// (`EditingProject.resolvedRetime`). Its middle does nothing: a move
+    /// pushes the clips after it along, and a retime never may.
     case retime
     /// Drag a clip's edge to repeat the part of its footage it plays, more
     /// or fewer times (`EditingProject.resolvedLoopEdge`). Its middle moves
@@ -26,6 +26,11 @@ enum TimelineTool: String, CaseIterable, Identifiable {
         case .blade, .slip: false
         }
     }
+
+    /// Whether a press on a transition joining two clips goes through to
+    /// the edges under it. With the tools that change what an edge does,
+    /// the edges are what is meant, and the transition covers them both.
+    var reachesUnderTransitions: Bool { self == .retime || self == .loop }
 
     var id: Self { self }
 
@@ -66,7 +71,7 @@ enum TimelineTool: String, CaseIterable, Identifiable {
         case .arrow: "Arrow (A): select, move and trim clips"
         case .blade: "Blade (B): click a clip to split it"
         case .slip: "Slip (Y): drag a clip to change which part of its footage it plays"
-        case .retime: "Retime (R): drag a clip's edge to change its speed, or its middle to move it"
+        case .retime: "Retime (R): drag a clip's edge to change its speed; no other clip moves"
         case .loop: "Loop (O): drag a clip's edge to repeat it, or its middle to move it"
         }
     }

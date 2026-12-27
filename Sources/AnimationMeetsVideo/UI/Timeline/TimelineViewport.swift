@@ -12,7 +12,9 @@ struct TimelineViewport: Equatable {
     let contentSeconds: Double
     /// Width of the visible track area, in points.
     let width: CGFloat
-    /// The scale that fits the whole span into `width`. Zooming out stops here.
+    /// The scale that fits the whole span into `width`. Zooming out stops
+    /// here; only a names column narrowed beside a fitted timeline leaves
+    /// it smaller, fitting what is right of the lead-in.
     let fitPixelsPerSecond: CGFloat
     /// The closest zoom: one frame `maximumFrameWidth` points wide.
     let maxPixelsPerSecond: CGFloat
@@ -41,10 +43,27 @@ struct TimelineViewport: Equatable {
         self.width = max(1, width)
         fitPixelsPerSecond = self.width / CGFloat(contentSeconds)
         maxPixelsPerSecond = max(fitPixelsPerSecond, CGFloat(max(frameRate, 1)) * Self.maximumFrameWidth)
-        pixelsPerSecond = (requestedPixelsPerSecond ?? fitPixelsPerSecond).clamped(between: fitPixelsPerSecond, and: maxPixelsPerSecond)
-        let maxScroll = max(0, CGFloat(contentSeconds) * pixelsPerSecond - self.width)
         self.leadIn = max(0, leadIn)
+        // With room left before 0:00, the span may fit what is after it.
+        let least = max(1, self.width - self.leadIn) / CGFloat(contentSeconds)
+        pixelsPerSecond = (requestedPixelsPerSecond ?? fitPixelsPerSecond).clamped(between: least, and: maxPixelsPerSecond)
+        let maxScroll = max(0, CGFloat(contentSeconds) * pixelsPerSecond - self.width)
         scrollX = requestedScrollX.clamped(between: -self.leadIn, and: maxScroll)
+    }
+
+    /// The seconds of `window` across all of `width`, as a designer shows
+    /// the stretch it works on. A window too short for the closest zoom is
+    /// in the middle at that zoom, and one from before 0:00 has empty room
+    /// there.
+    init(showing window: ClosedRange<Double>, of timeline: Timeline, width: CGFloat) {
+        let width = max(1, width)
+        let closest = CGFloat(max(timeline.frameRate, 1)) * Self.maximumFrameWidth
+        let scale = min(width / CGFloat(max(window.upperBound - window.lowerBound, 1e-6)), closest)
+        let scroll = CGFloat((window.lowerBound + window.upperBound) / 2) * scale - width / 2
+        self.init(
+            durationSeconds: timeline.duration.seconds, frameRate: timeline.frameRate, width: width,
+            requestedPixelsPerSecond: scale, requestedScrollX: scroll, leadIn: max(0, -scroll)
+        )
     }
 
     var contentWidth: CGFloat { CGFloat(contentSeconds) * pixelsPerSecond }
@@ -89,12 +108,13 @@ struct TimelineViewport: Equatable {
     /// Narrowing with the tracks scrolled less than `-shift` from the start
     /// would need a scroll before 0:00: that much is `leadIn`, empty room
     /// before the start, so nothing moves. The scale is then kept even if
-    /// it is the fit, since a fitted timeline doesn't scroll.
+    /// it is the fit, since a fitted timeline doesn't scroll, or less than
+    /// the fit, which the wider tracks would otherwise stretch it to.
     func keepingPlace(asLeftEdgeMovesBy shift: CGFloat) -> (pixelsPerSecond: CGFloat?, scrollX: CGFloat, leadIn: CGFloat) {
         let fit = max(1, width - shift) / CGFloat(contentSeconds)
-        let scale = pixelsPerSecond.clamped(between: fit, and: max(fit, maxPixelsPerSecond))
         let scroll = scrollX + shift
-        guard scroll >= 0 else { return (scale, scroll, -scroll) }
+        guard scroll >= 0 else { return (pixelsPerSecond, scroll, -scroll) }
+        let scale = pixelsPerSecond.clamped(between: fit, and: max(fit, maxPixelsPerSecond))
         return (scale <= fit * 1.0001 ? nil : scale, scroll, 0)
     }
 

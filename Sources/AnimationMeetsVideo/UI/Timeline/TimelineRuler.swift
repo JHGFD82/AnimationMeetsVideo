@@ -235,48 +235,61 @@ struct BeatMarkerOverlay: View {
         let drawn = Self.drawnMarkers(markers, pixelsPerSecond: viewport.pixelsPerSecond)
         let first = drawn.lowerBound(of: visible.lowerBound - 1) { $0.time.seconds }
         let last = drawn.lowerBound(of: visible.upperBound + 1) { $0.time.seconds }
-        let frameSeconds = Timeline.frameDuration(for: frameRate).seconds
         Canvas { context, _ in
-            var ticks = Path(), downbeatTicks = Path(), detectedTicks = Path()
-            var lines = Path(), downbeatLines = Path(), detectedLines = Path()
-            var wedges = Path(), detectedWedges = Path()
-            for marker in drawn[first..<max(first, last)] {
-                let seconds = marker.time.seconds
-                let x = viewport.x(atSeconds: seconds)
-                let frameX = FrameGridOverlay.frame(ofBeatAt: seconds, frameSeconds: frameSeconds, framing: framing)
-                    .map { viewport.x(atSeconds: $0) }
-                let top = rulerHeight - (marker.isDownbeat ? 14 : 9)
-                func add(tick: inout Path, line: inout Path, wedge: inout Path) {
-                    tick.move(to: CGPoint(x: x, y: top))
-                    tick.addLine(to: CGPoint(x: x, y: rulerHeight))
-                    if case .triangle(let beatX, let frameX) = Self.tickShape(beatX: x, frameX: frameX) {
-                        wedge.move(to: CGPoint(x: beatX, y: top))
-                        wedge.addLine(to: CGPoint(x: beatX, y: rulerHeight))
-                        wedge.addLine(to: CGPoint(x: frameX, y: rulerHeight))
-                        wedge.closeSubpath()
-                    }
-                    line.move(to: CGPoint(x: x, y: rulerHeight))
-                    line.addLine(to: CGPoint(x: x, y: height))
-                }
-                if !marker.isConfirmed {
-                    add(tick: &detectedTicks, line: &detectedLines, wedge: &detectedWedges)
-                } else if marker.isDownbeat {
-                    add(tick: &downbeatTicks, line: &downbeatLines, wedge: &wedges)
-                } else {
-                    add(tick: &ticks, line: &lines, wedge: &wedges)
-                }
-            }
-            context.stroke(detectedLines, with: .color(Design.beat.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            context.fill(detectedWedges, with: .color(Design.beat.opacity(0.4)))
-            context.stroke(detectedTicks, with: .color(Design.beat.opacity(0.55)), style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-            context.stroke(lines, with: .color(Design.beat.opacity(0.2)), lineWidth: 1)
-            context.fill(wedges, with: .color(Design.beat))
-            context.stroke(ticks, with: .color(Design.beat), lineWidth: 1.5)
-            context.stroke(downbeatLines, with: .color(Design.beat.opacity(0.35)), lineWidth: 1)
-            context.stroke(downbeatTicks, with: .color(Design.beat), lineWidth: 2)
+            Self.draw(
+                drawn[first..<max(first, last)], framing: framing, frameRate: frameRate, in: context,
+                x: { viewport.x(atSeconds: $0) }, rulerHeight: rulerHeight, height: height
+            )
         }
         .frame(width: viewport.width, height: height)
         .clipped()
         .allowsHitTesting(false)
+    }
+
+    /// Draws `markers` at `x` of their seconds: ticks up from the ruler's
+    /// foot, and lines from there down to `height`. A graph has the same
+    /// beats over a time of its own (`GraphBeats`).
+    static func draw(
+        _ markers: ArraySlice<BeatMarker>, framing: BeatFraming, frameRate: Double, in context: GraphicsContext,
+        x: (Double) -> CGFloat, rulerHeight: CGFloat, height: CGFloat
+    ) {
+        let frameSeconds = Timeline.frameDuration(for: frameRate).seconds
+        var ticks = Path(), downbeatTicks = Path(), detectedTicks = Path()
+        var lines = Path(), downbeatLines = Path(), detectedLines = Path()
+        var wedges = Path(), detectedWedges = Path()
+        for marker in markers {
+            let seconds = marker.time.seconds
+            let beatX = x(seconds)
+            let frameX = FrameGridOverlay.frame(ofBeatAt: seconds, frameSeconds: frameSeconds, framing: framing)
+                .map(x)
+            let top = rulerHeight - (marker.isDownbeat ? 14 : 9)
+            func add(tick: inout Path, line: inout Path, wedge: inout Path) {
+                tick.move(to: CGPoint(x: beatX, y: top))
+                tick.addLine(to: CGPoint(x: beatX, y: rulerHeight))
+                if case .triangle(let beatX, let frameX) = Self.tickShape(beatX: beatX, frameX: frameX) {
+                    wedge.move(to: CGPoint(x: beatX, y: top))
+                    wedge.addLine(to: CGPoint(x: beatX, y: rulerHeight))
+                    wedge.addLine(to: CGPoint(x: frameX, y: rulerHeight))
+                    wedge.closeSubpath()
+                }
+                line.move(to: CGPoint(x: beatX, y: rulerHeight))
+                line.addLine(to: CGPoint(x: beatX, y: height))
+            }
+            if !marker.isConfirmed {
+                add(tick: &detectedTicks, line: &detectedLines, wedge: &detectedWedges)
+            } else if marker.isDownbeat {
+                add(tick: &downbeatTicks, line: &downbeatLines, wedge: &wedges)
+            } else {
+                add(tick: &ticks, line: &lines, wedge: &wedges)
+            }
+        }
+        context.stroke(detectedLines, with: .color(Design.beat.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        context.fill(detectedWedges, with: .color(Design.beat.opacity(0.4)))
+        context.stroke(detectedTicks, with: .color(Design.beat.opacity(0.55)), style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+        context.stroke(lines, with: .color(Design.beat.opacity(0.2)), lineWidth: 1)
+        context.fill(wedges, with: .color(Design.beat))
+        context.stroke(ticks, with: .color(Design.beat), lineWidth: 1.5)
+        context.stroke(downbeatLines, with: .color(Design.beat.opacity(0.35)), lineWidth: 1)
+        context.stroke(downbeatTicks, with: .color(Design.beat), lineWidth: 2)
     }
 }

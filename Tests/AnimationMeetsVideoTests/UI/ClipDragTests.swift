@@ -18,13 +18,23 @@ struct ClipDragTests {
         #expect(ClipDragBook.gestureMask(for: tool) == .all)
     }
 
-    /// Between its edges the retime tool moves clips, as the arrow does.
-    @Test func theRetimeToolMovesClipsByTheirMiddle() {
-        #expect(ClipDragBook.Kind(tool: .retime) == .move)
-        #expect(ClipDragBook.gestureMask(for: .retime) == .all)
+    /// Between its edges the retime tool drags nothing: a move pushes the
+    /// clips after it along, and a retime moves no other clip.
+    @Test func theRetimeToolMovesNoClip() {
+        #expect(ClipDragBook.Kind(tool: .retime) == nil)
+        #expect(ClipDragBook.gestureMask(for: .retime) == .subviews)
     }
 
-    /// So does the loop tool; what an edge does is each tool's own.
+    /// A transition joining two clips covers both their edges, which the
+    /// tools for edges reach through it.
+    @Test func theToolsForEdgesReachThemUnderATransition() {
+        for tool in TimelineTool.allCases {
+            #expect(tool.reachesUnderTransitions == [.retime, .loop].contains(tool))
+        }
+    }
+
+    /// The loop tool moves clips by their middle, as the arrow does; what
+    /// an edge does is each tool's own.
     @Test func edgesDoWhatTheirToolDoes() {
         #expect(ClipDragBook.Kind(tool: .loop) == .move)
         #expect(ClipDragBook.Kind(edgeOf: .arrow) == .trim)

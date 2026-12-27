@@ -62,8 +62,7 @@ struct ViewState: Equatable {
             let sequences = Set(project.clips.flatMap(\.credits).map(\.sequence))
             kept.collapsedClips = collapsedClips.filter { assets.contains($0) || sequences.contains($0) }
             if !collapsedGroups.isEmpty {
-                let groups = project.clips.map(ClipsTabModel.groupKeys(of:))
-                kept.collapsedGroups = collapsedGroups.intersection(groups.map { $0.series } + groups.compactMap { $0.season })
+                kept.collapsedGroups = collapsedGroups.intersection(project.clips.flatMap(ClipsTabModel.allGroupKeys(of:)))
             }
             return kept
         }

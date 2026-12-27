@@ -8,7 +8,8 @@ import SwiftUI
 /// moves it, either edge snapping, unless a locked marker holds it: then it
 /// follows the pointer a few points and springs back, saying why. Dragging
 /// its edge trims it, as far as its scene's footage goes, which a bracket
-/// marks once reached.
+/// marks once reached. The layer's other clips are beside them, faded: they
+/// are what a clip that won't go further has come up against.
 struct RetimedFilmstrip: View {
     let session: MotionDesignSession
     let width: CGFloat
@@ -31,6 +32,7 @@ struct RetimedFilmstrip: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            ForEach(session.neighbours) { neighbour($0) }
             ForEach(session.run.pieces) { piece in
                 pieceStrip(piece)
             }
@@ -40,6 +42,65 @@ struct RetimedFilmstrip: View {
         .background(Design.Surface.sunken.color)
         // A sheet over the panel takes a move's or trim's release.
         .onDraftCardSheet { if session.isDragging { session.cancelDrag() } }
+    }
+
+    /// One of the layer's other clips, which only shows.
+    @ViewBuilder
+    private func neighbour(_ clip: TimelineClip) -> some View {
+        let x0 = session.x(of: clip.startOffset.seconds), x1 = session.x(of: clip.endOffset.seconds)
+        if x1 > 0, x0 < width {
+            let info = session.project.resolvedInfo(for: clip.source)
+            let name = session.project.clipName(clip.id, in: session.timeline.id)
+            let tone = clip.color.map(Design.color) ?? Design.ClipTone.of(info, streams: clip.streams).color
+            // The part of it in the lane: a long clip is mostly outside.
+            let from = max(x0, -tileWidth), to = min(x1, width + tileWidth)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: Design.Radius.chip)
+                    .fill(tone.opacity(0.22))
+                if case .media(let media) = info, let url = media.url {
+                    ForEach(neighbourTiles(of: clip, x0: x0, x1: x1), id: \.index) { tile in
+                        if let time = clip.fileTime(in: media, forSourceTime: tile.source) {
+                            FilmstripTile(url: url, time: time, height: tileHeight)
+                                .frame(width: tile.width, height: tileHeight, alignment: .leading)
+                                .clipped()
+                                .offset(x: tile.x - from, y: 5)
+                        }
+                    }
+                }
+                Text(name)
+                    .font(Design.Typeface.tag)
+                    .foregroundStyle(Design.textPrimary)
+                    .lineLimit(1)
+                    .padding(Design.Space.tight)
+                    .offset(x: max(0, max(0, x0) - from))
+                RoundedRectangle(cornerRadius: Design.Radius.chip)
+                    .strokeBorder(tone, lineWidth: 1)
+            }
+            .frame(width: max(1, to - from), height: height)
+            .clipped()
+            .saturation(0.4)
+            .opacity(0.4)
+            .help("\(name), another clip on this layer")
+            .offset(x: from)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name), another clip on this layer")
+            .accessibilityValue("From \(session.timecode(clip.startOffset)) to \(session.timecode(clip.endOffset))")
+        }
+    }
+
+    /// Its frames in the lane, a tile's width apart from its start, whichever
+    /// way and however often it plays its footage.
+    private func neighbourTiles(of clip: TimelineClip, x0: CGFloat, x1: CGFloat) -> [Tile] {
+        let first = max(0, Int((-x0 / tileWidth).rounded(.down))), last = Int(((min(x1, width) - x0) / tileWidth).rounded(.up))
+        guard first < last else { return [] }
+        return (first..<last).map { index in
+            let x = x0 + CGFloat(index) * tileWidth
+            let time = CMTime(seconds: session.seconds(atX: x), preferredTimescale: ClipTimeMap.timescale)
+            let source = clip.shownSourceTime(atTimelineTime: time, frame: session.timeline.frameDuration).seconds
+            return Tile(
+                index: index, source: CMTime(seconds: (source * 10).rounded(.down) / 10, preferredTimescale: 600), x: x, width: min(tileWidth, max(1, x1 - x))
+            )
+        }
     }
 
     @ViewBuilder

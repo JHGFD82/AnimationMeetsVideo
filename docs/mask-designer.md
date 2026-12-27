@@ -97,7 +97,10 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   on twos or threes holds each for several. Then Redraw, Blend to Next
   and Only Here ([below](#frame-by-frame)), in a menu, This Drawing, where
   the window is too narrow for them.
-- **The strip of drawings** ([below](#the-strip-of-drawings)), under it.
+- **The clip's stretch of the timeline**, under it, with the playhead,
+  the loop bar, the markers and the beats
+  ([timeline.md](timeline.md#in-the-designers)).
+- **The strip of drawings** ([below](#the-strip-of-drawings)), under that.
 - **View**: Result, Matte, or Matte Over Picture. It is what the viewer
   shows while the designer is open and nothing else. Subject Mask's own
   View renders and exports as shown and has to be set back; this one

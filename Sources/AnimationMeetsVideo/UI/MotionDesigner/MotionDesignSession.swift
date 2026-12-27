@@ -64,8 +64,8 @@ final class MotionDesignSession: SecondsViewport {
     var isLoopSelected = false
     /// Shows the beats, and lets points and clips snap to them. Kept
     /// between sessions, as the timeline keeps its beat markers.
-    var showsBeats = UserDefaults.standard.object(forKey: Preferences.motionDesignerShowsBeats) as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsBeats, forKey: Preferences.motionDesignerShowsBeats) }
+    var showsBeats = UserDefaults.standard.object(forKey: Preferences.designersShowBeats) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsBeats, forKey: Preferences.designersShowBeats) }
     }
     var snaps = true
     /// Shows the frame under the pointer in the monitor as it moves over
@@ -82,6 +82,14 @@ final class MotionDesignSession: SecondsViewport {
     /// A notice over the lanes, which any click puts away: why a clip held
     /// by a locked marker didn't move.
     var notice: String?
+
+    /// The layer's other clips, which the run's can't be moved or grown
+    /// over (`MotionRun.others`): shown faded beside them.
+    var neighbours: [TimelineClip] {
+        let ids = Set(run.pieces.map(\.id))
+        return (timeline.layers.first { $0.id == run.layerID }?.clips ?? []).filter { !ids.contains($0.id) }
+    }
+
     // MARK: View
 
     /// The run as it opened, and the room the window keeps either side of
