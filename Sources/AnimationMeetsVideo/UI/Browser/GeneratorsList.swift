@@ -118,6 +118,9 @@ struct GeneratorsList: View {
     /// Adds one to the selected text or shape clip; nil when none is
     /// selected.
     let onAddToSelected: ((EffectKind) -> Void)?
+    /// The timeline in front, and what puts a copy of a shape the project
+    /// has in it (`PlacedShapesSection`); nil to list none.
+    var placed: (timelineID: UUID, onAdd: (PlacedShape) -> Void)?
 
     /// The narrowest a tile goes, and the room between tiles, which the
     /// rule between them runs down.
@@ -150,6 +153,7 @@ struct GeneratorsList: View {
                     }
                 }
                 .padding(Design.Space.group)
+                if let placed { PlacedShapesSection(timelineID: placed.timelineID, columns: columns, onAdd: placed.onAdd) }
             }
             .sunken(.sunken)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

@@ -1377,9 +1377,11 @@ instance.
   and the lock must be honored by deletion (`RemovalRequest`), rate
   changes and media deletion in every window, since the browser is
   live.
-- `KeyframeGraphHUDs` holds one designer at a time: opening the Mask or
-  Keyframe Designer from inside would close this one. At first both
-  items are disabled here with the reason; the card has a graph editor
+- `KeyframeGraphHUDs` holds one designer at a time. The Pattern Designer
+  isn't one of them, so a designer of the art's opens over it as a card
+  whose Done is one step of the pattern's (`ProjectHistory.hostsDesigners`),
+  which is how a new shape or text is made in a pattern. From the menus the
+  Mask and Keyframe Designers are still disabled here with the reason; the card has a graph editor
   inside it for the pattern's own keyframes, as the Keyframe Designer's
   has (`KeyframeGraphStack`); masks are still drawn with the viewer's
   tools and set in the effects panel, and the effects panel adds and

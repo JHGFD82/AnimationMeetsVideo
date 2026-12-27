@@ -171,6 +171,13 @@ wide in each.
     new one goes"). **Add to the Selected Clip** in its menu puts it in
     the selected text or shape clip instead. Both are VoiceOver actions
     too, the first the tile's default.
+  - **Shapes in This Project**, under the tiles, has a tile for every clip
+    of shapes, text or a drawing on the project's timelines, drawn as it is
+    (`PlacedShapesSection`, `placedShapes(activeIn:)`). A click puts a copy
+    at the playhead of the timeline in front, or in the pattern being
+    designed for all of its length: the way to bring a shape made on a
+    timeline into a pattern. The copy is its own; copies left as they were
+    are listed once.
   - Clicked or dragged, it opens in its **designer**, which is where these
     are made. The new clip is an undo step of its own, so the designer's
     Cancel leaves it as it was made. A Solid has no designer.

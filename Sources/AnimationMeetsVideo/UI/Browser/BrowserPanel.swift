@@ -259,8 +259,22 @@ struct BrowserPanel: View {
                         RefusalNotice.shared.tellUnlessJustTold(RefusalReason.addingEffect(kind, toClip: selected.timelineClipID, in: selected.timelineID, of: project))
                     }
                 }
-            }
+            },
+            placed: (activeTimelineID, addCopy)
         )
+    }
+
+    /// Puts a copy of a shape the project has at the playhead of the active
+    /// timeline, where a new one would go, and selects it.
+    private func addCopy(of shape: PlacedShape) {
+        guard let created = project.addCopy(
+            of: shape, to: activeTimelineID, from: playhead?.actionTime ?? .zero, beside: clipForNewObjects, onLayer: newObjects?.currentLayerID,
+            leastSeconds: newObjects?.leastSeconds ?? 0
+        ) else {
+            return RefusalNotice.shared.tellUnlessJustTold("\(shape.name) couldn\u{2019}t be added to this timeline.")
+        }
+        selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
+        newObjects?.show(created)
     }
 
     /// Makes an empty pattern with the active timeline's settings and opens
