@@ -11,7 +11,7 @@ extension EventSuites {
 @Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
 struct GradientEditorInteractionTests {
     @MainActor @Observable
-    private final class Kept {
+    fileprivate final class Kept {
         var control: EffectControl
 
         init() throws {
