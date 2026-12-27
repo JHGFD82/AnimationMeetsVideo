@@ -88,6 +88,10 @@ final class EventHarness {
         try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
+    /// `hearsScrolledTaps` from here on, for a window whose AppKit views
+    /// were to be found first.
+    func hearScrolledTaps() { (window.contentView as? FirstMouseHostingView)?.hearsScrolledTaps = true }
+
     /// Lets the main actor run: SwiftUI handles events and updates in turns.
     func settle(_ milliseconds: Int = 60) async throws {
         try await Task.sleep(for: .milliseconds(milliseconds)) // real time: SwiftUI handles events and updates in turns, with nothing to wait on

@@ -134,6 +134,7 @@ struct MaskDesignerMenuTests {
         try await waitUntil("the browser to be left working") { !card.assetsFrame.isNull && card.assetsFrame.width > 100 }
         try await harness.settle(400)
         // The first tile, under the title.
+        harness.hearScrolledTaps()
         try await harness.doubleClick(at: CGPoint(x: card.assetsFrame.minX + 50, y: card.assetsFrame.minY + 76))
         try await harness.settle(300)
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.map(\.kind) == [.rectangle, .star])
