@@ -77,6 +77,11 @@ final class DraftCard {
     @ObservationIgnored let content: AnyView
     @ObservationIgnored let undo: DraftUndo
     @ObservationIgnored let onClose: () -> Void
+    /// Undo, Redo, Cancel and Done, which stand at the right of every
+    /// designer's title strip, whatever the designer (`DraftCardFooter`,
+    /// Beat Match's `BeatMatchFooter`). Nil for a card with only a close
+    /// button.
+    @ObservationIgnored let exits: AnyView?
     /// Asked before the app quits: closes the card, after asking whether
     /// to throw away its changes, and says whether quitting may go on.
     @ObservationIgnored var onQuit: () -> Bool = { true }
@@ -94,15 +99,17 @@ final class DraftCard {
     @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private var focusObservation: NSKeyValueObservation?
 
-    /// The grip along the card's top, which resizes it.
-    static let gripHeight: CGFloat = 28
+    /// The strip along the card's top: its title, its grip, which resizes
+    /// it, and its ways out.
+    static let gripHeight: CGFloat = 36
 
     /// `defaultHeight` and `minimumHeight` are the content's, without the
     /// grip; `heightKey` keeps the height the person gives it.
     init<Content: View>(
         title: String, name: String, defaultHeight: CGFloat, minimumHeight: CGFloat, heightKey: String,
-        undo: DraftUndo, content: Content, isInPlace: Bool = false, onClose: @escaping () -> Void
+        undo: DraftUndo, content: Content, isInPlace: Bool = false, exits: AnyView? = nil, onClose: @escaping () -> Void
     ) {
+        self.exits = exits
         self.isInPlace = isInPlace
         self.title = title
         self.name = name

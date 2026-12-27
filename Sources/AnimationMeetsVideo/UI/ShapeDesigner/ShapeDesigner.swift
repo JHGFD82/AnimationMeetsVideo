@@ -13,8 +13,6 @@ struct ShapeDesigner<Settings: View>: View {
     let key: KeyframeDesignerKey
     let effects: EffectsPanelState
     let canvas: ViewerCanvasState
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
     /// The settings of one effect of the clip.
     @ViewBuilder let settings: (UUID) -> Settings
 
@@ -29,7 +27,7 @@ struct ShapeDesigner<Settings: View>: View {
     var body: some View {
         let shapes = clip?.designedShapes ?? [], shown = shown(shapes)
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key, session: session) { ShapeToolPicker(canvas: canvas) }
+            EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key) { ShapeToolPicker(canvas: canvas) }
             HStack(spacing: 0) {
                 ShapeList(hud: hud, key: key, shapes: shapes, canvas: canvas, onPick: { effects.select(effect: $0) })
                     .frame(width: 236)

@@ -366,8 +366,8 @@ struct TimelineEditorSurface<Library: View>: View {
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
         if selection != selected { selection = selected }
         let stored = liveShown
-        let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, session in
-            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead, session: session) {
+        let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, _ in
+            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead) {
                 EffectsPanel(
                     // Read through the graphs' project, which says when it
                     // changed: the card's content isn't this view's.
@@ -428,17 +428,17 @@ struct TimelineEditorSurface<Library: View>: View {
                 sceneTracks: { [analysis] in analysis.tracks }
             )
         }
-        let shows = graphs.showEffectDesigner(kind, key, effect: worked) { effectID, session in
+        let shows = graphs.showEffectDesigner(kind, key, effect: worked) { effectID, _ in
             Group {
                 switch kind {
                 case .text:
-                    TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, session: session, settings: settings)
+                    TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, settings: settings)
                 case .shape:
-                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, session: session, settings: settings)
+                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, settings: settings)
                 case .waveform:
-                    WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, session: session, settings: settings)
+                    WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, settings: settings)
                 case .color:
-                    ColorDesigner(hud: graphs, key: key, colorID: effectID, effects: effectsState, canvas: canvas, session: session, settings: settings)
+                    ColorDesigner(hud: graphs, key: key, colorID: effectID, effects: effectsState, canvas: canvas, settings: settings)
                 }
             }
             .environment(graphs)
@@ -471,8 +471,8 @@ struct TimelineEditorSurface<Library: View>: View {
         let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID, transitionEdge: edge)
         if selection != selected { selection = selected }
         let key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
-        let shows = graphs.showTransitionDesigner(key, edge: edge) { session in
-            TransitionDesigner(hud: graphs, key: key, canvas: canvas, session: session, sceneTracks: { [analysis] in analysis.tracks })
+        let shows = graphs.showTransitionDesigner(key, edge: edge) { _ in
+            TransitionDesigner(hud: graphs, key: key, canvas: canvas, sceneTracks: { [analysis] in analysis.tracks })
                 .environment(graphs)
                 .environment(activePanel)
         }
@@ -659,7 +659,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 VStack(spacing: 0) {
                     // With a pattern being designed, the card with its timeline
                     // and settings.
-                    if let patternDesign, let patternSession {
+                    if let patternDesign, patternSession != nil {
                         // A designer open on the art takes the keys, Done's
                         // and Cancel's among them.
                         let isResting = graphs.designerCard != nil
@@ -672,7 +672,7 @@ struct TimelineEditorSurface<Library: View>: View {
                             Design.hairline.frame(height: 1)
                         }
                         PatternDesignerBar(
-                            design: patternDesign, session: patternSession, playback: playback, playhead: playhead,
+                            design: patternDesign, playback: playback, playhead: playhead,
                             frameRate: timeline?.frameRate ?? 24, frame: timeline?.frameDuration ?? .zero, hasArt: timeline?.hasClips == true,
                             isOnePicture: timeline?.isOnePicture == true,
                             hasRipple: timeline?.pattern?.ripples.contains(where: \.enabled) == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },

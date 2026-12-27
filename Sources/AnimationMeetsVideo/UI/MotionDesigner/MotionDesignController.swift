@@ -73,21 +73,22 @@ final class MotionDesignController {
 
         let names = run.pieces.compactMap { project.resolvedInfo(for: $0.clip.source)?.name }
         let title = names.count == 1 ? "Motion Designer: \(names[0])" : "Motion Designer: \(names.count) Clips"
+        let undo = DraftUndo(
+            manager: session.undoManager,
+            canUndo: { [weak session] in session?.canUndo ?? false },
+            canRedo: { [weak session] in session?.canRedo ?? false },
+            undo: { [weak session] in session?.undo() },
+            redo: { [weak session] in session?.redo() }
+        )
         let card = DraftCard(
             title: title, name: "Motion Designer", defaultHeight: 480, minimumHeight: 420,
             heightKey: Preferences.motionDesignerCardHeight,
-            undo: DraftUndo(
-                manager: session.undoManager,
-                canUndo: { [weak session] in session?.canUndo ?? false },
-                canRedo: { [weak session] in session?.canRedo ?? false },
-                undo: { [weak session] in session?.undo() },
-                redo: { [weak session] in session?.redo() }
-            ),
-            content: MotionDesignView(
-                session: session,
-                onDone: { [weak self] in self?.done() },
-                onCancel: { [weak self] in self?.requestClose() }
-            ),
+            undo: undo,
+            content: MotionDesignView(session: session),
+            exits: AnyView(DraftCardFooter(
+                undo: undo, cancelHelp: "Put the clips back as they were and close", doneHelp: "Keep the retiming and close",
+                onCancel: { [weak self] in self?.requestClose() }, onDone: { [weak self] in self?.done() }
+            )),
             onClose: { [weak self] in self?.requestClose() }
         )
         card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }

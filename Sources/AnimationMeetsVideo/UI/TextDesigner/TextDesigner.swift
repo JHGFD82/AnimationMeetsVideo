@@ -18,8 +18,6 @@ struct TextDesigner<Settings: View>: View {
     let textID: UUID
     let effects: EffectsPanelState
     let playhead: PlayheadState
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
     /// The settings of one effect of the clip.
     @ViewBuilder let settings: (UUID) -> Settings
 
@@ -42,7 +40,7 @@ struct TextDesigner<Settings: View>: View {
     var body: some View {
         let motions = motions, shown = shown
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, tone: .textDesigner, key: key, session: session) { controls(motions, shown) }
+            EffectDesignerBar(hud: hud, tone: .textDesigner, key: key, showsTime: text == nil || page == .motion && shown == nil) { controls(motions, shown) }
             if let text, let clip {
                 if page == .text {
                     TextDesignerText(hud: hud, key: key, text: text, clip: clip, effects: effects, playhead: playhead, settings: settings)

@@ -2,13 +2,9 @@ import CoreMedia
 import SwiftUI
 
 /// The motion designer's sidebar: the frame under the playhead, what is
-/// selected and its settings, what to do next, and Undo and Redo, Cancel
-/// and Done.
+/// selected and its settings, and what to do next.
 struct MotionDesignSidebar: View {
     @Bindable var session: MotionDesignSession
-    let onDone: () -> Void
-    let onCancel: () -> Void
-
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,34 +30,6 @@ struct MotionDesignSidebar: View {
                 .padding(Design.Space.rail)
             }
             .controlSize(.small)
-            Groove()
-            HStack(spacing: Design.Space.close) {
-                // As in Beat Match's footer, by the ways out.
-                HStack(spacing: 0) {
-                    Button(action: session.undo) { Image(systemName: Design.Symbol.undo) }
-                        .buttonStyle(.icon)
-                        .disabled(!session.canUndo)
-                        .help("\(session.undoTitle) (⌘Z)")
-                        .accessibilityLabel(session.undoTitle)
-                    Button(action: session.redo) { Image(systemName: Design.Symbol.redo) }
-                        .buttonStyle(.icon)
-                        .disabled(!session.canRedo)
-                        .help("\(session.redoTitle) (⇧⌘Z)")
-                        .accessibilityLabel(session.redoTitle)
-                }
-                Spacer(minLength: 0)
-                // ⌘. rather than Escape, which lets go of a drag or the
-                // selection, as in Beat Match.
-                Button("Cancel", action: onCancel)
-                    .keyboardShortcut(".", modifiers: .command)
-                    .help("Put the clips back as they were and close (⌘.)")
-                Button("Done", action: onDone)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Design.accentFill)
-                    .help("Keep the retiming and close (⌘Return)")
-            }
-            .padding(Design.Space.rail)
         }
         .background(Design.Surface.base.color)
     }

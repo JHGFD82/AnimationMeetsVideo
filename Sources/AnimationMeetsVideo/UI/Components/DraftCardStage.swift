@@ -109,7 +109,8 @@ struct DraftCardChrome: View {
 
 /// The strip along the card's top: its title, the grip to drag it taller
 /// or shorter (↑ and ↓ too, with the grip focused, and VoiceOver's adjust),
-/// and its close button.
+/// and at its right, in the same place in every designer, the ways out:
+/// Undo, Redo, Cancel and Done. A card with none has a close button.
 struct DraftCardGrip: View {
     let card: DraftCard
     /// The height it drags, for a card whose panel keeps its own (the
@@ -135,13 +136,7 @@ struct DraftCardGrip: View {
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             grip
-            Button(action: card.onClose) {
-                Image(systemName: Design.Symbol.close)
-            }
-            .buttonStyle(.icon)
-            .help("Close (⌘W)")
-            .accessibilityLabel("Close \(card.name)")
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            ways.frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, Design.Space.rail)
         .frame(height: DraftCard.gripHeight)
@@ -164,6 +159,24 @@ struct DraftCardGrip: View {
                 }
         )
         .help("Drag to make the card taller or shorter")
+    }
+
+    @ViewBuilder private var ways: some View {
+        if let exits = card.exits {
+            exits
+                .controlSize(.small)
+                .font(Design.Typeface.label)
+                .fixedSize()
+                // The strip's pointer is for dragging it.
+                .pointerStyle(.default)
+        } else {
+            Button(action: card.onClose) {
+                Image(systemName: Design.Symbol.close)
+            }
+            .buttonStyle(.icon)
+            .help("Close (⌘W)")
+            .accessibilityLabel("Close \(card.name)")
+        }
     }
 
     private var grip: some View {

@@ -117,7 +117,9 @@ final class PatternDesignController {
         open(id)
     }
 
-    /// Whether a designer may open: none is open in the project.
+    /// Whether a designer may open: none is open in the project. Asked for a
+    /// new one while a pattern is open, it says to finish that one; the
+    /// second click of a double-click on New Pattern says nothing.
     private func mayOpen() -> Bool {
         if let session {
             if session.opened != nil || isChanged { RefusalNotice.shared.tell("Finish or cancel the pattern first to make another.") }
@@ -155,6 +157,10 @@ final class PatternDesignController {
         let card = DraftCard(
             title: "Pattern Designer: \(opening.pattern.name)", name: Design.ToolTone.patternDesigner.name, defaultHeight: 0, minimumHeight: 0,
             heightKey: Preferences.timelineHeight, undo: session.draftUndo, content: EmptyView(), isInPlace: true,
+            exits: AnyView(DraftCardFooter(
+                undo: session.draftUndo, cancelHelp: opening.isNew ? "Close without keeping the new pattern" : "Put the pattern back as it was and close",
+                doneHelp: "Keep the pattern and close", onCancel: { [weak self] in self?.cancel() }, onDone: { [weak self] in self?.done() }
+            )),
             onClose: { [weak self] in self?.cancel() }
         )
         card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }

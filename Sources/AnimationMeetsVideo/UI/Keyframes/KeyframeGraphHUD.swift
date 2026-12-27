@@ -222,12 +222,12 @@ final class KeyframeGraphHUDs {
         present(
             session, tone: .keyframeDesigner, defaultHeight: 480, minimumHeight: 400, heightKey: Preferences.keyframeDesignerCardHeight,
             content: KeyframeDesigner(
-                hud: self, key: key, focus: focus, input: GraphInput(), session: session,
-                onDone: { [weak self] in self?.closeDesigner() },
-                onCancel: { [weak self] in self?.cancelDesigner() }
+                hud: self, key: key, focus: focus, input: GraphInput()
             )
         )
         watchSpace()
+    }
+
     /// Whether nothing else holds the project's steps, or what does is this
     /// window's Pattern Designer, on the timeline the clip is in.
     private func mayOpenDesigner(on timelineID: UUID) -> Bool {
@@ -237,8 +237,6 @@ final class KeyframeGraphHUDs {
             return false
         }
         return history?.refusesDesigner(on: timelineID) != true
-    }
-
     }
 
     /// Starts a designer's run on `key`'s clip, the editor's history
@@ -267,8 +265,13 @@ final class KeyframeGraphHUDs {
             defaultHeight: defaultHeight, minimumHeight: minimumHeight, heightKey: heightKey,
             undo: session.draftUndo,
             content: content
+                .environment(self)
                 .environment(projectState)
                 .environment(\.projectHistory, history),
+            exits: AnyView(DraftCardFooter(
+                undo: session.draftUndo, cancelHelp: "Put the clip back as it was and close", doneHelp: "Keep the changes and close",
+                onCancel: { [weak self] in self?.cancelDesigner() }, onDone: { [weak self] in self?.closeDesigner() }
+            )),
             onClose: { [weak self] in self?.cancelDesigner() }
         )
         card.onQuit = { [weak self] in self?.closeDesignerForQuitting() ?? true }
@@ -377,10 +380,10 @@ final class KeyframeGraphHUDs {
     @discardableResult
     func closeDesigner() -> Bool {
         guard let designerCard else { return true }
+        history?.settleGesture()
         // A mask or a Color made to work on and left as it was isn't kept.
         if let designerSession, designerSession.started != designerSession.opened, !isDesignerChanged { designerSession.revert() }
         if let designerSession, !endSession(of: designerSession) { return false }
-        history?.settleGesture()
         designerCard.end()
         self.designerCard = nil
         if let designerKey { forget(.designer(designerKey)) }
@@ -417,10 +420,10 @@ final class KeyframeGraphHUDs {
     /// has changed (`DraftCard.askToDiscard`), and putting it back.
     func cancelDesigner() {
         guard let designerCard else { return }
+        history?.settleGesture()
         guard isDesignerChanged else {
             // What it made to work on goes too.
             if let designerSession, designerSession.started != designerSession.opened { discardDesignerChanges() } else { closeDesigner() }
-        history?.settleGesture()
             return
         }
         designerCard.askToDiscard { [weak self] in self?.discardDesignerChanges() }

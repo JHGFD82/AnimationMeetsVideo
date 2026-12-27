@@ -7,8 +7,6 @@ import SwiftUI
 /// docs/motion-designer.md.
 struct MotionDesignView: View {
     @Bindable var session: MotionDesignSession
-    let onDone: () -> Void
-    let onCancel: () -> Void
     /// Whether the loop bar shows, here and in the timeline.
     @AppStorage(Preferences.timelineAreaLayout) private var areaLayout = TimelineAreaLayout()
 
@@ -19,7 +17,7 @@ struct MotionDesignView: View {
                 .padding(.vertical, Design.Space.close)
                 .rail(.raised)
             HStack(spacing: 0) {
-                MotionDesignSidebar(session: session, onDone: onDone, onCancel: onCancel)
+                MotionDesignSidebar(session: session)
                     .frame(width: 270)
                 Groove(axis: .vertical)
                 MotionDesignLanes(session: session)

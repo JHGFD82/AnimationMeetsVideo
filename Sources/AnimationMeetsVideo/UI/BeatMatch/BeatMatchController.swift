@@ -74,11 +74,10 @@ final class BeatMatchController {
                 undo: { [weak session] in session?.undo() },
                 redo: { [weak session] in session?.redo() }
             ),
-            content: BeatMatchView(
-                session: session,
-                onConfirm: { [weak self] in self?.confirm() },
-                onCancel: { [weak self] in self?.requestClose() }
-            ),
+            content: BeatMatchView(session: session),
+            exits: AnyView(BeatMatchFooter(
+                session: session, onConfirm: { [weak self] in self?.confirm() }, onCancel: { [weak self] in self?.requestClose() }
+            )),
             onClose: { [weak self] in self?.requestClose() }
         )
         card.onQuit = { [weak self] in self?.closeForQuitting() ?? true }

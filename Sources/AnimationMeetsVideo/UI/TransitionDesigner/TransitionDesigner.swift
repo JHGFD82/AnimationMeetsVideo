@@ -13,8 +13,6 @@ struct TransitionDesigner: View {
     let hud: KeyframeGraphHUDs
     let key: KeyframeDesignerKey
     let canvas: ViewerCanvasState
-    /// Nil in a picture of the designer.
-    var session: KeyframeDesignSession?
     /// What the kinds are drawn from, given in place of the timeline's
     /// own pictures.
     var pictures: TransitionPreview.Pair?
@@ -35,7 +33,7 @@ struct TransitionDesigner: View {
         let project = hud.project, clip = clip, edge = clip.flatMap { self.edge(of: $0) }
         VStack(spacing: 0) {
             if let clip, let edge, let transition = clip.transition(at: edge), let span = project.transitionSpan(at: edge, of: key.clipID, in: key.timelineID) {
-                EffectDesignerBar(hud: hud, tone: .transitionDesigner, key: key, session: session, showsTime: false) { controls(clip, edge, span) }
+                EffectDesignerBar(hud: hud, tone: .transitionDesigner, key: key, showsTime: false) { controls(clip, edge, span) }
                 HStack(spacing: 0) {
                     TransitionKindGallery(hud: hud, key: key, edge: edge, transition: transition, feed: feed)
                         // Two of its pictures across: the rest is time's.
@@ -57,7 +55,7 @@ struct TransitionDesigner: View {
                     canvas.pointHandle = hasCenter ? centerHandle : nil
                 }
             } else {
-                EffectDesignerBar(hud: hud, tone: .transitionDesigner, key: key, session: session) { EmptyView() }
+                EffectDesignerBar(hud: hud, tone: .transitionDesigner, key: key) { EmptyView() }
                 Text("This transition is no longer on the clip.")
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textTertiary)

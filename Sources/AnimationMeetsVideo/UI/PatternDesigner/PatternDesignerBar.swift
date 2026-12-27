@@ -3,11 +3,10 @@ import SwiftUI
 
 /// The strip under the title of the Pattern Designer's card, as the Mask
 /// Designer's: play and step, how long the pattern is, what the viewer
-/// shows, snapping, and Undo, Cancel and Done. A pattern of one frame has
+/// shows and snapping. Undo, Cancel and Done are in the title. A pattern of one frame has
 /// nothing to play or step through, and no last frame to look at.
 struct PatternDesignerBar: View {
     @Bindable var design: PatternDesignController
-    let session: PatternDesignSession
     let playback: PlaybackModel
     let playhead: PlayheadState
     let frameRate: Double
@@ -29,7 +28,7 @@ struct PatternDesignerBar: View {
         }
         .font(Design.Typeface.label)
         .controlSize(.small)
-        .padding(.leading, Design.Space.rail)
+        .padding(.horizontal, Design.Space.rail)
         .frame(minHeight: 36)
         .rail(.raised)
         .toolEdge(.patternDesigner)
@@ -90,12 +89,6 @@ struct PatternDesignerBar: View {
                 .help("Make the cell the smallest that holds the art shown, with its Spacing, and center it on the art. No clip is moved.")
             check
             Spacer(minLength: 0)
-            DraftCardFooter(
-                undo: session.draftUndo,
-                cancelHelp: session.opened == nil ? "Close without keeping the new pattern" : "Put the pattern back as it was and close",
-                doneHelp: "Keep the pattern and close", onCancel: design.cancel, onDone: { design.done() }
-            )
-            .fixedSize()
         }
     }
 

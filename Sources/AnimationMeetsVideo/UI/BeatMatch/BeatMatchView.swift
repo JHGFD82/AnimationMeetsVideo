@@ -27,8 +27,6 @@ import SwiftUI
 /// its slider drags or a fill starting, redraws that part alone.
 struct BeatMatchView: View {
     let session: BeatMatchSession
-    let onConfirm: () -> Void
-    let onCancel: () -> Void
 
     @AppStorage(ClickToneSettings.frequencyKey) private var frequency = ClickToneSettings.defaultFrequency
     @AppStorage(ClickToneSettings.volumeKey) private var volume = ClickToneSettings.defaultVolume
@@ -40,7 +38,7 @@ struct BeatMatchView: View {
                 .padding(.vertical, Design.Space.close)
                 .rail(.raised)
             HStack(spacing: 0) {
-                BeatMatchSidebar(session: session, onConfirm: onConfirm, onCancel: onCancel)
+                BeatMatchSidebar(session: session)
                     .frame(width: 280)
                 Groove(axis: .vertical)
                 WaveformArea(session: session)

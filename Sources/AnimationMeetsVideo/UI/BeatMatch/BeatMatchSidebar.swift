@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Left of the waveform: where the person is, what to do, the controls
-/// for it, and, pinned below so they never scroll away, the ways out.
+/// Left of the waveform: where the person is, what to do, and the controls
+/// for it.
 struct BeatMatchSidebar: View {
     let session: BeatMatchSession
-    let onConfirm: () -> Void
-    let onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,7 +34,6 @@ struct BeatMatchSidebar: View {
                 .padding(Design.Space.rail)
             }
             .scrollBounceBehavior(.basedOnSize)
-            BeatMatchFooter(session: session, onConfirm: onConfirm, onCancel: onCancel)
         }
     }
 
