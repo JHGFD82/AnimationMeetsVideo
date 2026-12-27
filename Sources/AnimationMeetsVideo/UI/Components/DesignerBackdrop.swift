@@ -12,6 +12,14 @@ struct DesignerBackdrop: View {
     /// Each designer's art, by its file's name in Resources/Backdrops.
     enum Art: String, CaseIterable {
         case keyframeDesigner = "keyframe-designer"
+        case textDesigner = "text-designer"
+        case shapeDesigner = "shape-designer"
+        case waveformDesigner = "waveform-designer"
+        case colorDesigner = "color-designer"
+        case maskDesigner = "mask-designer"
+        case motionDesigner = "motion-designer"
+        case transitionDesigner = "transition-designer"
+        case patternDesigner = "pattern-designer"
     }
 
     /// How strongly the art shows. `DesignerBackdropTests` checks that

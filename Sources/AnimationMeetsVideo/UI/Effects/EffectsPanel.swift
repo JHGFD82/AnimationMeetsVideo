@@ -311,6 +311,13 @@ struct EffectsPanel: View {
                             }
                         ))
                 } }
+                // Behind the lanes, beside the settings: still while they
+                // scroll.
+                .background {
+                    if onlyEffect != nil, let graphs {
+                        DesignerBackdrop(art: graphs.effectDesign?.kind.backdrop ?? .maskDesigner).padding(.leading, lanes.labelWidth)
+                    }
+                }
                 .sunken(.sunken)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stackFrame = $0 }
                 .background { if showsKeyframeLanes { keyframeLassoMonitor } }

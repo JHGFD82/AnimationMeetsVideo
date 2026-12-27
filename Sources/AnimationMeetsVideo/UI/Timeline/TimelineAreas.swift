@@ -277,6 +277,9 @@ extension TimelineView {
             viewportModel.layerHeightBandKind == kind ? viewportModel.layerHeightBand : RubberBandZoom(), axis: .vertical
         )
         .clipped()
+        // The Pattern Designer's timeline is this one, with its art below
+        // the layers.
+        .background { if timeline.isPattern { DesignerBackdrop(art: .patternDesigner) } }
         // Deeper than the layers' own ground (`LayersGround`), so where
         // they end is plain to see.
         .sunken(.well)

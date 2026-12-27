@@ -19,6 +19,16 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
         }
     }
 
+    /// The picture behind its keyframe lanes.
+    var backdrop: DesignerBackdrop.Art {
+        switch self {
+        case .text: .textDesigner
+        case .shape: .shapeDesigner
+        case .waveform: .waveformDesigner
+        case .color: .colorDesigner
+        }
+    }
+
     /// "Text Designer".
     var name: String { tone.name }
 
