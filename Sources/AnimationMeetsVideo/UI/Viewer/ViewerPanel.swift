@@ -31,6 +31,7 @@ struct ViewerPanel: View {
     /// A clip skimmed in the browser, shown in place of the timeline;
     /// absent in windows without a browser.
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// Whether the tape scrubber can play here; absent where there is
     /// none to offer.
     @Environment(TapeScrubber.self) private var tapeScrubber: TapeScrubber?
@@ -141,10 +142,11 @@ struct ViewerPanel: View {
         }
     }
 
-    /// Plays or pauses the skimmed clip while one is skimmed, else the
-    /// timeline; false with neither to play.
+    /// Plays or pauses the skimmed clip while one is skimmed, or the clip
+    /// picked in the browser while it is the active panel, else the
+    /// timeline; false with nothing to play.
     private func togglePlay() -> Bool {
-        if let skim, skim.isActive {
+        if let skim, skim.isActive || (activePanel?.current == .browser && skim.skimKeyboardClip()) {
             skim.togglePlay()
             return true
         }

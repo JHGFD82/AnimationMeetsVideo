@@ -137,28 +137,28 @@ struct TimelineMenuItems: View {
             }
         }
         Section("Markers") {
-            Button(state?.removesMarker == true ? "Delete Marker" : "Add Marker") { actions?.toggleMarker() }
+            Button(state?.removesMarker == true ? "Delete Marker" : "Add Marker") { MenuKey.unlessTyped { actions?.toggleMarker() } }
                 .menuKey("m")
                 .disabled(!offers(\.canMark))
             Button("Rename Marker at Playhead\u{2026}") { actions?.renameMarker() }
                 .disabled(!offers(\.hasMarkerHere))
-            Button("Nudge Marker Earlier") { actions?.nudgeMarker(-1) }
+            Button("Nudge Marker Earlier") { MenuKey.unlessTyped { actions?.nudgeMarker(-1) } }
                 .menuKey(",", modifiers: .option)
                 .disabled(!offers(\.hasMarkerHere))
-            Button("Nudge Marker Later") { actions?.nudgeMarker(1) }
+            Button("Nudge Marker Later") { MenuKey.unlessTyped { actions?.nudgeMarker(1) } }
                 .menuKey(".", modifiers: .option)
                 .disabled(!offers(\.hasMarkerHere))
         }
         Section("Editing") {
             Menu("Tool") {
                 ForEach(TimelineTool.allCases) { tool in
-                    Toggle(tool.name, isOn: Binding(get: { actions?.tool == tool }, set: { _ in actions?.setTool(tool) }))
+                    Toggle(tool.name, isOn: Binding(get: { actions?.tool == tool }, set: { _ in MenuKey.unlessTyped { actions?.setTool(tool) } }))
                         .menuKey(KeyEquivalent(tool.shortcutKey))
                         .help(tool.help)
                 }
             }
             .disabled(actions == nil)
-            Toggle("Snapping", isOn: Binding(get: { actions?.isSnapping ?? false }, set: { _ in actions?.toggleSnapping() }))
+            Toggle("Snapping", isOn: Binding(get: { actions?.isSnapping ?? false }, set: { _ in MenuKey.unlessTyped { actions?.toggleSnapping() } }))
                 .menuKey("n")
                 .disabled(actions == nil)
         }

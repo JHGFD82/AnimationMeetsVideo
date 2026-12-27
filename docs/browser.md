@@ -342,6 +342,9 @@ brings the app forward (`InactiveMouse`).
   end it plays the clip (or last scene) from its start. Moving the
   pointer again goes back to skimming. The scene splitter still plays
   only what it shows.
+- With the browser the active panel and nothing skimmed, Space, **J** and
+  **L** play the clip last clicked or stepped to with the arrows, from
+  the start of its range or of the clip, as if it were skimmed there.
 - **J**, **K** and **L** while skimming play the clip backward, stop it
   and play it forward, as they do the timeline (`BrowserSkim.shuttle`):
   again, twice as fast each time, up to eight times, as the file allows.

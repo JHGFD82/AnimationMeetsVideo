@@ -153,8 +153,10 @@ extension TimelineView {
         // J, K and L, as in Final Cut Pro, Premiere and Resolve: play
         // backward, stop, play forward; J or L again plays faster.
         if !flags.contains(.shift) {
-            // While the browser skims a clip they play it, as Space does.
-            if let skim, skim.isActive, ["j", "k", "l"].contains(key) {
+            // While the browser skims a clip they play it, as Space does;
+            // with the browser active, J and L play the clip picked there.
+            if let skim, ["j", "k", "l"].contains(key),
+               skim.isActive || (key != "k" && activePanel?.current == .browser && skim.skimKeyboardClip()) {
                 if key == "k" { skim.pause() } else { skim.shuttle(forward: key == "l") }
                 return true
             }
