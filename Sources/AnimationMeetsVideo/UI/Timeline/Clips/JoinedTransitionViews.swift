@@ -2,8 +2,8 @@ import CoreMedia
 import SwiftUI
 
 /// A transition joining two clips, drawn over the cut on top of both: the
-/// shaded area is its curve, the line the cut. Click to select (and, zoomed
-/// in, edit the curve), double-click to expand it below the layer (its
+/// shaded area is its curve, the line the cut. Click to select,
+/// double-click to expand it below the layer (its
 /// footage, and its sound when attached; `TransitionSoundLane`),
 /// right-click for curves, and drop another transition on it to swap kinds.
 struct JoinedTransitionBridge: View {
@@ -34,10 +34,6 @@ struct JoinedTransitionBridge: View {
     /// The transition's length over the pointer while a side is dragged.
     @Environment(DragTimecodeReadout.self) private var readout: DragTimecodeReadout?
 
-    /// As for transitions on one clip, how wide it must be drawn before its
-    /// curve can be edited in place.
-    private let curveEditingWidth: CGFloat = 80
-
     var body: some View {
         let joint = draft?.joint ?? self.joint
         let transition = joint.transition
@@ -57,9 +53,6 @@ struct JoinedTransitionBridge: View {
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textOnColor.opacity(0.9))
                 .frame(width: width, height: height)
-            if isSelected, !transition.kind.isAudio, width >= curveEditingWidth, height >= 30 {
-                TransitionCurveEditor(curve: transition.curve, edge: .leading, size: CGSize(width: width, height: height), onChange: onSetCurve)
-            }
             sideHandle(atX: 0, outward: -1)
             sideHandle(atX: width, outward: 1)
         }

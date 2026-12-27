@@ -110,9 +110,6 @@ struct ClipBlockView: View {
     /// its name, pictures, sound and marks couldn't be read.
     static let detailWidth: CGFloat = 24
     let space = "clipBlock"
-    /// How wide a transition must be drawn before its curve can be edited
-    /// on the clip; zoom in to get there.
-    let curveEditingWidth: CGFloat = 80
 
     /// The clip as drawn: the drag preview, with any transition being resized.
     private var shownClip: TimelineClip {

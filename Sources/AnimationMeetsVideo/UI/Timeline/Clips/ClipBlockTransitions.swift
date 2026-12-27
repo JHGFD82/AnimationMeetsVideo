@@ -18,8 +18,7 @@ extension ClipBlockView {
     }
 
     /// Shaded wedges over the part of the clip each transition plays in,
-    /// shaped by their curves, in the block's drawn coordinates. A selected
-    /// one wide enough on screen shows its curve's points to edit.
+    /// shaped by their curves, in the block's drawn coordinates.
     func transitionMarks(of shown: TimelineClip, liveX: CGFloat, drawnX: CGFloat, drawnWidth: CGFloat) -> some View {
         let durations = shown.effectiveTransitionDurations(lead: model.joinedLead ?? .zero)
         let liveEnd = liveX + shown.placedDuration.seconds * model.pixelsPerSecond
@@ -40,21 +39,9 @@ extension ClipBlockView {
     }
 
     private func transitionMark(_ transition: ClipTransition, edge: TransitionEdge, width: CGFloat) -> some View {
-        let isSelected = model.selectedTransition == edge
-        return ZStack(alignment: .topLeading) {
-            TransitionMark(kind: transition.kind, curve: transition.curve, edge: edge, isSelected: isSelected)
-                .frame(width: width, height: model.height)
-                .contextMenu { transitionMenu(transition, edge: edge) }
-            if isSelected, !transition.kind.isAudio, width >= curveEditingWidth, model.height >= 30 {
-                TransitionCurveEditor(
-                    curve: transition.curve,
-                    edge: edge,
-                    size: CGSize(width: width, height: model.height),
-                    onChange: { handlers.onSetTransitionCurve(edge, $0) }
-                )
-            }
-        }
-        .frame(width: width, height: model.height, alignment: .topLeading)
+        TransitionMark(kind: transition.kind, curve: transition.curve, edge: edge, isSelected: model.selectedTransition == edge)
+            .frame(width: width, height: model.height)
+            .contextMenu { transitionMenu(transition, edge: edge) }
     }
 
     /// The inner side of each transition on the clip's own ends (not one
@@ -132,9 +119,8 @@ private struct TransitionMark: View {
 }
 
 /// The area under a transition's curve, down to the clip's bottom edge.
-/// The curve is mapped as the curve editor maps it (`TransitionCurveFrame`,
-/// its inset included), so the wedge's edge is the very line the editor
-/// draws and its points sit on; drawn at the full height, it was steeper.
+/// The curve is mapped as the Transition Designer's chart maps it
+/// (`TransitionCurveFrame`), so the two are the same shape.
 struct TransitionWedge: Shape {
     let curve: TransitionCurve
     let edge: TransitionEdge

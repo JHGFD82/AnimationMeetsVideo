@@ -544,8 +544,6 @@ the snap line's arrival.
   reordered by their actions, but a clip can't change layers.
 - **Applying transitions** from the panel without a pointer: tiles are
   dragged onto clips, with no action to apply one to the selected clip.
-- **Transition curves** on the timeline can only be shaped by dragging
-  their points. The Transition Designer has keys and actions for them.
 - **Sections and volume-row keyframes** in the timeline can't be moved
   or resized from the keyboard: sections can only be selected, renamed
   and deleted, and volume-row keyframes only eased and deleted.

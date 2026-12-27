@@ -1271,8 +1271,7 @@ struct UISnapshots {
         )
     }
 
-    /// A transition's shaded wedge with its curve editor over it, as on a
-    /// selected clip: the wedge's edge is the editor's line, a way in
+    /// A transition's shaded wedge, whose edge is its curve: a way in
     /// (linear) beside a way out (eased).
     @Test func transitionWedgeAndCurve() throws {
         func mark(_ curve: TransitionCurve, _ edge: TransitionEdge) -> some View {
@@ -1280,7 +1279,6 @@ struct UISnapshots {
             return ZStack(alignment: .topLeading) {
                 Design.ClipTone.video.color
                 TransitionWedge(curve: curve, edge: edge).fill(Color.white.opacity(0.34))
-                TransitionCurveEditor(curve: curve, edge: edge, size: size, onChange: { _ in })
             }
             .frame(width: size.width, height: size.height)
         }

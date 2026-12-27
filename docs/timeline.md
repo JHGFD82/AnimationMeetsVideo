@@ -1207,18 +1207,9 @@ get Easy Ease, everything else Linear. Presets, named as in After Effects:
 They are in the transition's right-click menu on the timeline and the
 inspector's **Curve** menu. Clicking a transition's wedge selects it; the
 wedge's top edge is the curve (rising for a way in, falling for a way out).
-Once the selected transition is drawn at least 80 points wide (zoom in) and
-the layer is at least 30 points tall, its points and handles appear:
-
-- Drag a point or a handle. Handles can't point back in time or past the
-  neighboring point, so the curve never turns back; the end points stay at
-  0 and 1 but their handles can be dragged.
-- Click the line to add a point there; the curve keeps its shape.
-- Option-click a point to make it a corner, or a corner smooth again.
-  Option-click the line to make that segment straight.
-- Right-click a point to delete it or toggle its corner.
-
-A drag is saved when it ends, as one undo step.
+Its points and handles are worked on in the
+[Transition Designer](transition-designer.md), not on the timeline, where
+they were in the way of double-clicking.
 
 ## Retimed clips
 

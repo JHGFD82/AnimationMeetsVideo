@@ -5,8 +5,8 @@ import SwiftUI
 /// A transition's curve, large, along its own stretch of the timeline
 /// (`DesignerTimeRail`): across is time, with some of the timeline shown on
 /// either side of the transition, and up is how much of the clip shows, so
-/// that of a way out falls, as it does on the timeline
-/// (`TransitionCurveEditor`). Its points and handles are dragged, a press
+/// that of a way out falls, as its wedge does on the
+/// timeline (`TransitionWedge`). Its points and handles are dragged, a press
 /// on the line adds a point, and a press beside it moves the playhead
 /// there. Below it, the ready-made curves and what is done to the point
 /// picked.
