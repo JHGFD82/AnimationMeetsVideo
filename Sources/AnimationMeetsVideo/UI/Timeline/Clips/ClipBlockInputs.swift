@@ -174,6 +174,8 @@ struct ClipBlockHandlers {
     /// that isn't one, and the time it lands at: it makes a clip of its
     /// own on a new layer above, since it can't go into this clip.
     var onDropGenerator: (EffectKind, CMTime) -> Void
+    /// One of the project's shapes dropped on the clip goes over it.
+    var onDropShape: (ShapeDragPayload, CMTime) -> Void = { _, _ in }
     var onSetPassThrough: (Bool) -> Void
     var onEditTime: ((inout ClipTime) -> Void) -> Void
     var onEditClip: ((inout TimelineClip) -> Void) -> Void

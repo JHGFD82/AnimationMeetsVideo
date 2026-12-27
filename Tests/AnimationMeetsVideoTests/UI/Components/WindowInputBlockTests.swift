@@ -55,7 +55,7 @@ struct WindowInputBlockTests {
         let (window, editor, _) = window()
         let viewer = Monitor(frame: NSRect(x: 100, y: 40, width: 100, height: 60))
         window.contentView?.addSubview(viewer)
-        let block = WindowInputBlock(window: window, except: { Self.card }, live: { NSRect(x: 100, y: 40, width: 100, height: 60) }) {}
+        let block = WindowInputBlock(window: window, except: { Self.card }, live: { [NSRect(x: 100, y: 40, width: 100, height: 60)] }) {}
         defer { block.end() }
         let onViewer = NSPoint(x: 150, y: 80), covered = NSPoint(x: 150, y: 50)
 

@@ -68,7 +68,7 @@ enum MediaImportFlow {
     /// is skipped, and once all are tried those skipped are reported to
     /// `onError` together (`failureMessage`), so one alert names them all
     /// rather than each replacing the last. Each file is listed in
-    /// `imports` until it is in, so the Clips tab can show it coming.
+    /// `imports` until it is in, so the Assets tab can show it coming.
     ///
     /// A file imported before (and since removed, or never saved) comes
     /// back under its old ID, so its analysis is reused, and its earlier

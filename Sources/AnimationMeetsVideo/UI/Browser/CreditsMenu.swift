@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The credits items in a clip's menu in the Clips tab. A stretch that runs
+/// The credits items in a clip's menu in the Assets tab. A stretch that runs
 /// up to or on from a sequence in its own video is offered **Add to OP 2**
 /// first, by itself, as what was most likely meant. Then Mark as Opening
 /// and Mark as Ending: once the series has some, each a submenu offering

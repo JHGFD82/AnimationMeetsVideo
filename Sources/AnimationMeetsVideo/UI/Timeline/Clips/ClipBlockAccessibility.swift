@@ -77,7 +77,7 @@ extension ClipBlockView {
         if model.isLocked {
             Button("Copy") { handlers.onClipboard(.copy) }
             if let piece = model.clip.footagePiece {
-                Button("Show in clips browser") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
+                Button("Show in assets") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
             }
         } else {
             unlockedEditActions
@@ -102,7 +102,7 @@ extension ClipBlockView {
         }
         if let onOpenNested = handlers.onOpenNested { Button(model.isPattern ? "Edit in pattern designer" : "Open timeline", action: onOpenNested) }
         if let piece = model.clip.footagePiece {
-            Button("Show in clips browser") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
+            Button("Show in assets") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
         }
         if let onConformTimeline = handlers.onConformTimeline { Button("Conform timeline to clip", action: onConformTimeline) }
         Button(model.isInGroup ? "Remove from selection" : "Add to selection", action: handlers.onToggleInGroup)

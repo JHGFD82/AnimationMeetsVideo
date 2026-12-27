@@ -31,7 +31,7 @@ struct ViewState: Equatable {
     /// picked of each clip and timeline filmstrip, picked again as the
     /// selection comes back to it, the timelines whose nested timelines
     /// the Timelines tab's tree hides, and the videos, series and seasons
-    /// the Clips tab has closed. See docs/browser.md.
+    /// the Assets tab has closed. See docs/browser.md.
     struct Browser: Equatable {
         /// In seconds into each clip (an asset, or one of its scenes).
         var clipRanges: [BrowserItemID: SecondsSpan] = [:]
@@ -52,7 +52,7 @@ struct ViewState: Equatable {
 
         /// Without what `project` no longer has: media taken out, timelines
         /// deleted. A scene that is gone though its asset isn't is dropped
-        /// by the Clips tab, which knows the scenes.
+        /// by the Assets tab, which knows the scenes.
         func kept(in project: EditingProject) -> Browser {
             let assets = Set(project.clips.map(\.id))
             var kept = self

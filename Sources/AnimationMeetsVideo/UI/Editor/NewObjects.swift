@@ -18,6 +18,10 @@ final class NewObjects {
     /// object goes with no clip selected.
     @ObservationIgnored var currentLayerID: UUID?
 
+    /// Puts a copy of one of the project's shapes in the design open in the
+    /// Shape Designer.
+    @ObservationIgnored var addToDesign: ((PlacedShape) -> Void)?
+
     /// How long a new clip lasts at least to go on a layer that has others.
     var leastSeconds: Double {
         guard let scale = pixelsPerSecond(), scale > 0 else { return 0 }

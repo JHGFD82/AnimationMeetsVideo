@@ -51,8 +51,8 @@ final class WindowInputBlock {
     /// (`live`): all of it there, as the viewer's own views are. A monitor
     /// that spans the editor isn't, though the viewer is in its middle.
     private func isLive(_ view: NSView) -> Bool {
-        guard let live = live() else { return false }
-        return live.insetBy(dx: -2, dy: -2).contains(view.convert(view.bounds, to: nil))
+        let frame = view.convert(view.bounds, to: nil)
+        return live().contains { $0.insetBy(dx: -2, dy: -2).contains(frame) }
     }
 
     /// Whether `view` is a monitor's in a draft card.
@@ -109,9 +109,10 @@ final class WindowInputBlock {
     private weak var window: NSWindow?
     /// Where the card is, which keeps its input.
     private var exempt: () -> CGRect? = { nil }
-    /// The part of the window the card works on and leaves its input: the
-    /// viewer, for the Mask Designer.
-    private var live: () -> CGRect? = { nil }
+    /// The parts of the window the card works with and leaves their input:
+    /// the viewer, for the Mask Designer, and the browser too for the Shape
+    /// Designer.
+    private var live: () -> [CGRect] = { [] }
     private var monitor: Any?
     /// Whether the button held now went down on the card, whose drag
     /// goes on wherever the pointer goes.
@@ -133,7 +134,7 @@ final class WindowInputBlock {
 
     /// Blocks `window` but where `exempt` says the card is, in the
     /// window's coordinates, until `end`.
-    init(window: NSWindow?, except exempt: @escaping () -> CGRect?, live: @escaping () -> CGRect? = { nil }, onClick: @escaping () -> Void) {
+    init(window: NSWindow?, except exempt: @escaping () -> CGRect?, live: @escaping () -> [CGRect] = { [] }, onClick: @escaping () -> Void) {
         guard let window else { return }
         self.window = window
         self.exempt = exempt
@@ -190,7 +191,7 @@ final class WindowInputBlock {
     /// Whether what is at `location` keeps its input: the card, and what
     /// it leaves working.
     func contains(_ location: NSPoint) -> Bool {
-        isOnCard(location) || live()?.contains(location) == true
+        isOnCard(location) || live().contains { $0.contains(location) }
     }
 
     /// Gives the window its pointer back.

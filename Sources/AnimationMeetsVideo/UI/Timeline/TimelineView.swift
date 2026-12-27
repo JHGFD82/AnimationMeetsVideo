@@ -838,6 +838,17 @@ struct TimelineView: View {
         design(kind, created, at: start)
     }
 
+    /// Puts a copy of one of the project's shapes, dragged from the Assets
+    /// tab, at `start` on `layerID`, or on a new layer for nil.
+    func addShape(_ shape: ShapeDragPayload, onLayer layerID: UUID?, end: LayerEnd = .top, at start: CMTime) {
+        var made: (layerID: UUID, clipID: UUID)?
+        activePanel?.current = .timeline
+        host.dispatch(.editProject {
+            made = $0.dropCopy(ofShapes: shape.clipID, in: shape.timelineID, to: timelineID, onLayer: layerID, end: end, at: start)
+        })
+        select(made, at: start)
+    }
+
     /// Selects a generator's new clip. Selection goes by ID; the view
     /// hasn't seen the new clip yet.
     private func select(_ created: (layerID: UUID, clipID: UUID)?, at start: CMTime) {

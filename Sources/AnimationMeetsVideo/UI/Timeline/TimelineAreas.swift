@@ -760,6 +760,7 @@ extension TimelineView {
                         onCopyClip: { clipID, start, target, place in copyClip(clipID, from: layer.id, to: start, onto: target, newLayer: place) },
                         onDropFiles: { urls, time in host.dropFiles(urls, onLayer: layer.id, at: time, newLayer: NewLayerPlace(kind: layer.kind)) },
                         onDropGenerator: { kind, time in addGenerator(kind, above: layer.id, at: time) },
+                        onDropShape: { shape, time in addShape(shape, onLayer: nil, at: time) },
                         onSetPassThrough: { clipID, value in
                             let ids = clipsActedOn(clipID)
                             host.dispatch(TimelineAction.editProject { project in
@@ -918,8 +919,12 @@ extension TimelineView {
                 host.dropFiles(files, onLayer: nil, at: time, newLayer: NewLayerPlace(kind: kind, end: end))
                 return true
             }
-            guard kind == .video, let generator = payloads.first?.generator?.kind else { return false }
             let under = blocks.first { location.y >= $0.top && location.y < $0.bottom }
+            if kind == .video, let shape = payloads.first?.shape {
+                addShape(shape, onLayer: under?.id, end: end, at: time)
+                return true
+            }
+            guard kind == .video, let generator = payloads.first?.generator?.kind else { return false }
             addGenerator(generator, onLayer: under?.id, end: end, at: time)
             return true
         }

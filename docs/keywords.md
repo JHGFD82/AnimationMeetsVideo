@@ -7,7 +7,7 @@ Built in `Model/ClipKeywords.swift` (the model), `UI/Browser/KeywordFilter.swift
 `KeywordChip` in `UI/Browser/`, and `UI/Design/KeywordColors.swift`. Decisions the request didn't settle are
 under [Decisions made here](#decisions-made-here).
 
-Keywords tag clips in the browser's Clips tab so they can be found again:
+Keywords tag clips in the browser's Assets tab so they can be found again:
 a whole file, one of its scenes, or a range picked in a filmstrip, one at
 a time or a selection at once. Keywords can also be made ahead, on no
 clip, in the **keyword list**, and dragged from there onto clips. The tab
@@ -147,7 +147,7 @@ Timeline is (`ClipsTabModel.keywordTargets`).
 
 ## Filtering
 
-The **filter bar** over the Clips tab holds:
+The **filter bar** over the Assets tab holds:
 
 - a **search field** ("Name or keyword") matching clip names, "Scene 3",
   and keyword names, as the Finder's search does (no case, part of a
@@ -165,7 +165,7 @@ arrow keys and Select All pass over it, and it drops out of the
 selection. A video with some scenes shown keeps its heading, which VoiceOver
 reads as "2 of 12 scenes". Remove from Project still reads the video's whole
 list of scenes, so picking every scene shown of a filtered video
-doesn't remove the video. **Show in Clips Browser** for a clip the
+doesn't remove the video. **Show in Assets** for a clip the
 filter hides clears the filter to show it. With nothing let through the
 list says so, with Show All.
 

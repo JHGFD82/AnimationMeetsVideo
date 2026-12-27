@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
-/// The arrow keys through the Clips tab's rows, headings included, and
+/// The arrow keys through the Assets tab's rows, headings included, and
 /// the headings that close (`ClipsTabRows.swift`).
 @Suite struct ClipsTabRowsTests {
     private typealias F = ClipsTabFixtures

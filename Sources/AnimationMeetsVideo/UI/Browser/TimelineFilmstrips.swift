@@ -2,12 +2,12 @@ import AppKit
 import CoreMedia
 import SwiftUI
 
-/// A timeline's strip as the skimmer's item, apart from the Clips tab's.
+/// A timeline's strip as the skimmer's item, apart from the Assets tab's.
 struct TimelineStripID: Hashable {
     let timelineID: UUID
 }
 
-/// The Timelines tab laid out as the Clips tab is: each timeline a
+/// The Timelines tab laid out as the Assets tab is: each timeline a
 /// filmstrip of its own frames (`TimelinePreview`), in the tree's order
 /// read top to bottom, with its name, settings and duration. Skimming one
 /// shows it in the viewer, and selecting works as for clips: a click
@@ -121,7 +121,7 @@ struct TimelineFilmstrips: View {
                             .padding(.bottom, Design.Space.tight)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             // A rule parts each timeline from the one
-                            // before, as in the Clips tab's filmstrips.
+                            // before, as in the Assets tab's filmstrips.
                             .overlay(alignment: .top) {
                                 if timeline.id != order.first {
                                     Groove(weight: .rule).padding(.horizontal, -Self.padding)
@@ -161,7 +161,7 @@ struct TimelineFilmstrips: View {
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape, "i", "o"]) { press in
             handleKey(press, previews: previews) ? .handled : .ignored
         }
-        // As in the Clips tab: leaving the browser, or its keyboard, gives
+        // As in the Assets tab: leaving the browser, or its keyboard, gives
         // the viewer back to the timeline being edited.
         .onHover { inside in
             if !inside, skimming { skim?.end() }
@@ -351,7 +351,7 @@ struct TimelineFilmstrips: View {
         .accessibilityHidden(true)
     }
 
-    /// What a drag from `point` carries, as in the Clips tab: the range when
+    /// What a drag from `point` carries, as in the Assets tab: the range when
     /// it starts inside the timeline's range, otherwise the timeline, or
     /// every selected timeline when it is one of them. The picture that
     /// follows the pointer is the first one's frame there once made, else a
@@ -369,7 +369,7 @@ struct TimelineFilmstrips: View {
         } else {
             if !picked.contains(timeline.id) {
                 // A quick Command- or Shift-click that slipped keeps what
-                // was picked before, as in the Clips tab.
+                // was picked before, as in the Assets tab.
                 picked.joinForDrag(timeline.id, adding: flags.contains(.command), extending: flags.contains(.shift), in: order)
                 cursor = timeline.id
             }
@@ -384,7 +384,7 @@ struct TimelineFilmstrips: View {
     }
 
     /// Whether a press tracks a range once it moves: on a handle, or off
-    /// what is selected (with Option, anywhere), as in the Clips tab.
+    /// what is selected (with Option, anywhere), as in the Assets tab.
     private func pressBegan(_ timeline: Timeline, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags) -> Bool {
         timelinePress.claim()
         focused = true
@@ -467,7 +467,7 @@ struct TimelineFilmstrips: View {
 
     // MARK: - Keys
 
-    /// As in the Clips tab: Up and Down move the selection (Shift extends
+    /// As in the Assets tab: Up and Down move the selection (Shift extends
     /// it), Option-Left and Option-Right skim the selected timeline a frame
     /// at a time (ten with Shift), I and O set its range's ends where it is
     /// skimmed, and Escape stops skimming. Return renames, as in the list.

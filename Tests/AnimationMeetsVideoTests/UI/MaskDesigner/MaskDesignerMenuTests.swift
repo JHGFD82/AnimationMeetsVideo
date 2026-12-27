@@ -106,6 +106,44 @@ struct MaskDesignerMenuTests {
         #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects == project.clipAndLayer(clipID, in: main)?.clip.effects)
     }
 
+    /// The Shape Designer leaves the browser working, with the project's
+    /// other shapes: a double-click on one puts a copy in the design.
+    @Test func theShapeDesignerTakesShapesFromTheBrowser() async throws {
+        let state = ProjectState(.empty)
+        let history = ProjectHistory(project: state.value)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            Host(state: state, history: history, analysis: AssetAnalysis(), replacement: MediaReplacementController(), memory: TimelineViewMemory()),
+            size: size
+        )
+        try await harness.settle(400)
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: main)
+        let clipID = try #require(added).clipID
+        let made = project.addNewPattern(like: main)
+        project.addShapeLayer(.star, to: try #require(made))
+        state.value = project
+        try await harness.settle(800)
+
+        let found = try await openFromMenu("Shape Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let card = try #require(DraftCard.shown(over: harness.window))
+        try await waitUntil("the browser to be left working") { !card.assetsFrame.isNull && card.assetsFrame.width > 100 }
+        try await harness.settle(400)
+        // The first tile, under the title.
+        try await harness.doubleClick(at: CGPoint(x: card.assetsFrame.minX + 50, y: card.assetsFrame.minY + 76))
+        try await harness.settle(300)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.map(\.kind) == [.rectangle, .star])
+        #expect(state.value.timelines.count == project.timelines.count)
+        #expect(DraftCard.shown(over: harness.window) === card)
+        harness.key(code: 47, characters: ".", flags: .command)
+        try await harness.settle(300)
+        #expect(state.value.clipAndLayer(clipID, in: main)?.clip.effects.map(\.kind) == [.rectangle])
+    }
+
     /// The words of a text, in a designer's card or the inspector.
     private static func wordsEditor(in view: NSView?) -> NSTextView? {
         guard let view else { return nil }

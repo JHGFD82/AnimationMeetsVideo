@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// A file's name in the Clips tab (an episode's, a film's or any
+    /// A file's name in the Assets tab (an episode's, a film's or any
     /// other's) set in a box with room around it: a larger place to click
     /// than the text alone, and, while the file is selected, filled and
     /// outlined in the selection's blue, so a selection shows at a glance

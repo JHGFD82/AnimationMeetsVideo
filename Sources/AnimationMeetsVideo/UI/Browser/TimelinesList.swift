@@ -26,7 +26,7 @@ enum TimelinesLayout: String, CaseIterable, Identifiable {
 ///
 /// The tree: the project's timelines, each nested under the timeline it is
 /// embedded in (with a disclosure triangle), the main timeline first, with
-/// its duration and settings. Selecting works as in the Clips tab in both:
+/// its duration and settings. Selecting works as in the Assets tab in both:
 /// a click selects one, Command-click adds or takes one out, Shift-click
 /// selects a run, and the arrows move the selection. A double-click opens
 /// one in the editor, and a click on the name of the only one selected,
@@ -270,7 +270,7 @@ struct TimelinesList: View {
         }
         .browserListStyle()
         // Clicking off the timelines, below them included, picks nothing,
-        // as in the filmstrips and the Clips tab. The tap hears clicks on
+        // as in the filmstrips and the Assets tab. The tap hears clicks on
         // the rows too, which they have already acted on.
         .contentShape(Rectangle())
         .onTapGesture {
@@ -289,7 +289,7 @@ struct TimelinesList: View {
             return .handled
         }
         // Up and Down move the selection, Shift extends it, as in the
-        // Clips tab; Right and Left show and hide what the selected
+        // Assets tab; Right and Left show and hide what the selected
         // timeline embeds, and go in to the first of them and out to the
         // one it is under, as in the Finder's list view.
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in

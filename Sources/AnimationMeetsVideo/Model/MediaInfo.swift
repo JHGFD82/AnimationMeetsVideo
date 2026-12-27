@@ -3,7 +3,7 @@ import Foundation
 /// What the person says about a whole file, beyond its name: the series
 /// it belongs to, where it falls in it (a season and an episode) or among
 /// films (a place in the order), and a short description of the episode.
-/// Set in the browser's info editors (docs/file-info.md); the Clips tab
+/// Set in the browser's info editors (docs/file-info.md); the Assets tab
 /// can sort and group by it.
 struct MediaInfo: Equatable, Hashable {
     /// The series' name, as typed; nil for none.
@@ -33,7 +33,7 @@ struct MediaInfo: Equatable, Hashable {
     var label: String? { label() }
 
     /// `label`, leaving out the season where a heading already shows it
-    /// (the Clips tab grouped by series), or the episode where the name
+    /// (the Assets tab grouped by series), or the episode where the name
     /// already says it ("Episode 5", standing in for none).
     func label(showingSeason: Bool = true, showingEpisode: Bool = true) -> String? {
         var parts: [String] = []

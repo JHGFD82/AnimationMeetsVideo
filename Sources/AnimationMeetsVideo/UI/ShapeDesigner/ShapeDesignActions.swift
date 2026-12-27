@@ -93,7 +93,13 @@ struct ShapeDesignActions {
     /// The shapes copied last, here or in the effects panel, or those of the
     /// clip copied last.
     static var copiedShapes: EffectBundle? {
-        guard var bundle = EditorClipboard.shared.effects else { return nil }
+        EditorClipboard.shared.effects.flatMap(shapes(of:))
+    }
+
+    /// What of `bundle` belongs in a design: its shapes, its text and what
+    /// animates them. Nil when it has no shape.
+    private static func shapes(of bundle: EffectBundle) -> EffectBundle? {
+        var bundle = bundle
         bundle.effects.removeAll {
             !EffectKind.combinableShapes.contains($0.effect.kind) && !$0.effect.kind.isKeyframing && !$0.effect.kind.animatesText
         }
@@ -103,10 +109,21 @@ struct ShapeDesignActions {
     /// Puts the shapes copied in front of those picked, and picks them.
     func paste() {
         guard let bundle = Self.copiedShapes else { return }
+        put(bundle, "Paste Shapes")
+    }
+
+    /// Puts a copy of one of the project's shapes, from the browser, in front
+    /// of those picked, and picks it.
+    func add(_ shape: PlacedShape) {
+        guard let bundle = hud.project.bundle(ofEffects: nil, fromClip: shape.clipID, in: shape.timelineID).flatMap(Self.shapes(of:)) else { return }
+        put(bundle, "Add Shapes")
+    }
+
+    private func put(_ bundle: EffectBundle, _ name: String) {
         let stack = stack
         let front = stack.last { picked.contains($0.id) }.flatMap { stack.index(of: $0.id) }.map { stack.shapeBlock(at: $0).upperBound }
         var made: [UUID] = []
-        hud.history?.nameNextStep("Paste Shapes")
+        hud.history?.nameNextStep(name)
         hud.onEdit { project in
             let pasted = project.paste(bundle, ontoClip: key.clipID, in: key.timelineID, at: front.map { $0 + 1 })
             made = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.designedShapes.map(\.id).filter(pasted.contains) ?? []

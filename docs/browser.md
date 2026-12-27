@@ -20,7 +20,8 @@ anywhere else picks a range.
 ## Names
 
 - The **Browser** is the panel left of the viewer (formerly the
-  "Library"), with the tabs **Clips**, **Timelines** and **Generators**.
+  "Library"), with the tabs **Assets** (formerly **Clips**), **Timelines** and
+  **Generators**.
 - The **Effects Library** is the panel at the right end of the timeline
   with the tabs **Effects**, **Transitions** and **Presets** (formerly
   the "browser", see [effects.md](effects.md)). Presets moved there from
@@ -38,7 +39,8 @@ then one menu showing the chosen tab (`TabSegments`). The side panel's
 and the Effects Library's do the same, and the menu is as tall and as
 wide in each.
 
-- **Clips**: the project's media, in import order. With none yet, the
+- **Assets**: everything collected to use in the project: its media, in
+  import order, and its shapes (see "Shapes"). With none yet, the
   tab says how to begin (import, or drag files from the Finder) and has
   an **Import Media…** button, as the + button and File > Import Media…
   (⌘I) do; the viewer's empty message points there too. Until its scenes are
@@ -66,7 +68,7 @@ wide in each.
   gives the name room around it to click); VoiceOver has a Select Whole File action. Hiding a video's
   scenes keeps them selected when all of them were, and drops a part of
   them, which nothing would show; the arrow keys pass over hidden
-  scenes, Select All takes them in, and Show in Clips Browser opens the
+  scenes, Select All takes them in, and Show in Assets opens the
   video again. A series' and a season's heading (see
   [file-info.md](file-info.md)) has a triangle too, and closes and is
   picked the same way, and so have Openings and Endings, beside the
@@ -124,7 +126,7 @@ wide in each.
     name, **Open** mark and settings above it and its duration on its
     first thumbnail. The pictures are the timeline's own frames, made
     from a composition built of it (`TimelinePreview`) at the time per
-    thumbnail and size the Clips tab uses, drawn by the compositor at
+    thumbnail and size the Assets tab uses, drawn by the compositor at
     that size rather than at the timeline's and shrunk (shrinking a
     full HD frame that far, AVFoundation returned some of them as
     blocks of stale memory). It is built again only when
@@ -171,18 +173,34 @@ wide in each.
     new one goes"). **Add to the Selected Clip** in its menu puts it in
     the selected text or shape clip instead. Both are VoiceOver actions
     too, the first the tile's default.
-  - **Shapes in This Project**, under the tiles, has a tile for every clip
-    of shapes, text or a drawing on the project's timelines, drawn as it is
-    (`PlacedShapesSection`, `placedShapes(activeIn:)`). A click puts a copy
-    at the playhead of the timeline in front, or in the pattern being
-    designed for all of its length: the way to bring a shape made on a
-    timeline into a pattern. The copy is its own; copies left as they were
-    are listed once.
   - Clicked or dragged, it opens in its **designer**, which is where these
     are made. The new clip is an undo step of its own, so the designer's
     Cancel leaves it as it was made. A Solid has no designer.
   - The drag travels as an `amv-generator:` URL (`GeneratorDragPayload`),
     which no effect drop target reads as an effect.
+
+## Shapes
+
+At the end of the Assets tab, **Shapes** has a tile for every clip of
+shapes, text or a drawing on the project's timelines and in its patterns,
+drawn as it is (`ShapeAssets`, `EditingProject.placedShapes(activeIn:)`).
+A shape is there as long as a clip of it is; copies left as they were are
+listed once.
+
+- **Double-clicked**, or with Return once picked, a copy goes at the
+  playhead of the timeline in front, or in the pattern being designed for
+  all of its length: the way to bring a shape into a pattern.
+- **Dragged** onto the timeline's video area, a copy goes where it lands,
+  as long as the original; dropped on a clip, on a new layer over it.
+- The copy is its own: changing one leaves the other.
+- They are hidden while a keyword filter is on, since keywords are
+  footage's.
+
+**While the Shape Designer is open** the browser stays lit and working,
+with the viewer, and has only these (`DesignerAssets`): a double-click puts
+a copy of one in the design, in front of the shapes picked. The clip being
+designed isn't listed, nor are clips with nothing to work on there.
+Footage and timelines, which can't go in a design, are back when it closes.
 
 ## Rules
 
@@ -190,10 +208,10 @@ Faint engraved rules (`Groove.Weight.rule`, a little deeper than the
 track area's layer separators; `BrowserRules.swift`) hold each tab's
 contents in place:
 
-- **Clips**, side by side: each row sits on a shelf run the well's full
+- **Assets**, side by side: each row sits on a shelf run the well's full
   width, with a rule down between clips. A video's name has a rule over
   it; there is no shelf under the row before it, so the seam has one.
-- **Clips**, as filmstrips: a rule over each clip's title, parting it
+- **Assets**, as filmstrips: a rule over each clip's title, parting it
   from the clip before, but none between a video's name and its first
   scene, which belong together (`ClipsTabModel.rules`).
 - **Timelines**: in the tree, a shelf under every row, the full width
@@ -256,7 +274,7 @@ Pro, so a long clip takes more rows rather than a wider panel.
   heading; the clips listed whole between headings fill rows of their
   own. Titles are cut short to that width. Left and Right go through
   clips in reading order, and Up and Down to the nearest clip in the row
-  above or below. Show in Clips Browser scrolls to the
+  above or below. Show in Assets scrolls to the
   row holding the clip (`ClipsTabModel.lineID`). At other steps each
   clip's filmstrip is a row of its own, wrapping as above.
 - **Scenes** have no title line: a scene's number sits in a faded tab in
@@ -444,7 +462,7 @@ brings the app forward (`InactiveMouse`).
   the clip with a plain click or Up and Down picks it again, as Final
   Cut's browser does. A click on the clip outside its range, which drops
   it, forgets it; a new range replaces it. A Command- or Shift-press
-  that drags a clip, and Show in Clips Browser, take the whole clip, not
+  that drags a clip, and Show in Assets, take the whole clip, not
   the range it remembers. Timelines' filmstrips remember theirs the same
   way; the tree, which shows no ranges, selects whole timelines. The
   ranges outlast switching tabs and hiding the browser, and are saved
@@ -454,9 +472,9 @@ brings the app forward (`InactiveMouse`).
   deleted are forgotten, and a file shortened since holds its ranges to
   its new length. A range over several scenes comes back with the scene it
   starts in.
-- **Show in Clips Browser** in a timeline clip's right-click menu (or
+- **Show in Assets** in a timeline clip's right-click menu (or
   **Shift-F** with the clip selected, as Final Cut's Reveal in Browser)
-  switches the browser to its Clips tab, picks the footage the clip plays
+  switches the browser to its Assets tab, picks the footage the clip plays
   and scrolls to it: the whole clip or scene when the timeline clip plays
   all of it (to within half a frame), a range of it when only part, and
   every scene from first to last when it plays across several
@@ -507,7 +525,7 @@ selected when the timeline it went into is the one being edited.
   through `MediaDragSession`, since a drop target can't read a drag before
   the drop.
 - **Several clips** are dropped back to back on one layer **in browser
-  order** (the order of the Clips tab, scenes in source order), whatever
+  order** (the order of the Assets tab, scenes in source order), whatever
   order they were selected in. Drops follow the timeline's rules for where
   a clip lands ([timeline.md](timeline.md)).
 - **Add to Timeline** (context menu, or E, as Final Cut's Append) does
@@ -551,9 +569,9 @@ If another timeline is opened while they import, they stay in the Clips
 list only.
 
 However they come in, files being imported are listed at the end of the
-Clips tab (`MediaImports`, `ImportingClips`), each under its name with a
+Assets tab (`MediaImports`, `ImportingClips`), each under its name with a
 progress bar, until it arrives or fails. Import… and a drop on the
-browser show the Clips tab as the import starts, from whichever tab was
+browser show the Assets tab as the import starts, from whichever tab was
 showing. Most take a moment; a long
 Matroska file takes seconds to index (see [matroska.md](matroska.md)),
 and reports how far it has got. Other files' bars run until they're in.
@@ -717,18 +735,18 @@ Following [accessibility.md](accessibility.md):
    the sections, and the Effects Library rename. Lists stay as they are.
    Presets later moved to the Effects Library, and a Generators tab (text
    and shapes) took their place.
-2. **Filmstrips** (built, Clips tab; not yet tried on screen). Thumbnails,
+2. **Filmstrips** (built, Assets tab; not yet tried on screen). Thumbnails,
    wrapping, the settings popover (time per thumbnail, size), duration
    boxes, scenes as clips. Rendered offscreen to check layout only.
-3. **Selecting and dragging** (built, Clips tab; not yet tried on screen).
+3. **Selecting and dragging** (built, Assets tab; not yet tried on screen).
    Click, Command-click and Shift-click; whole-clip drags of several
    assets in browser order; ranges dragged across unselected clips, with
    handles; arrows,
    Shift-arrows, Return to rename and E to add. Built together with stage 2, since both
    needed the clips drawn by hand rather than in a list.
-4. **Skimming** (built, Clips tab; not yet tried on screen) in the viewer,
+4. **Skimming** (built, Assets tab; not yet tried on screen) in the viewer,
    Space to play, Option-arrows, I and O.
-5. **Used media** underlines (built, Clips tab; not yet tried on screen).
+5. **Used media** underlines (built, Assets tab; not yet tried on screen).
    The Timelines tab's line came with stage 6.
 6. **Timelines** as filmstrips, with skimming (built; not yet tried on
    screen), or as the tree, chosen in the view options, and dragged onto

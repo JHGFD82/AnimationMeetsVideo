@@ -73,6 +73,12 @@ final class DraftCard {
     /// the viewer, for the Mask Designer. In the same space; null for a
     /// card that dims it all.
     var liveFrame: CGRect = .null
+    /// The browser, while the card takes assets from it (the Shape
+    /// Designer), which keeps its input as well; null for one that doesn't.
+    var assetsFrame: CGRect = .null
+    /// Where the card's top is, in the same space, for the browser to scroll
+    /// clear of it.
+    var top: CGFloat = .infinity
 
     @ObservationIgnored let content: AnyView
     @ObservationIgnored let undo: DraftUndo
@@ -175,7 +181,9 @@ final class DraftCard {
         if !isInPlace {
             inputBlock = WindowInputBlock(
                 window: window, except: { [weak self] in self?.frameInWindow },
-                live: { [weak self] in self.flatMap { $0.inWindow($0.liveFrame) } }, onClick: { [weak self] in self?.focus() }
+                live: { [weak self] in
+                    self.map { card in [card.liveFrame, card.assetsFrame].filter { !$0.isNull }.compactMap { card.inWindow($0) } } ?? []
+                }, onClick: { [weak self] in self?.focus() }
             )
         }
         observers = [
@@ -340,6 +348,7 @@ final class DraftCard {
     static func panel(at point: CGPoint, of window: NSWindow) -> EditorPanel? {
         guard let card = open.last(where: { $0.window === window && !$0.liveFrame.isNull }) else { return nil }
         if card.frame.contains(point) { return .sidePanel }
+        if card.assetsFrame.contains(point) { return .browser }
         return card.liveFrame.contains(point) ? .viewer : nil
     }
 

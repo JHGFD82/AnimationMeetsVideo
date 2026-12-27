@@ -3,7 +3,7 @@
 Status: **built and tested (finding them on real episodes too); seen in
 snapshots, not yet tried on screen.** Built in `Model/ClipCredits.swift`
 (the marks and the sequences they make up), `UI/Browser/CreditsBlocks.swift`
-(where the Clips tab lists them), `UI/Browser/CreditsMenu.swift`,
+(where the Assets tab lists them), `UI/Browser/CreditsMenu.swift`,
 `Analysis/CreditsMatcher.swift` and `Analysis/CreditsSearch.swift` (finding
 them in other episodes) and `UI/Browser/CreditsFinderSheet.swift`.
 
@@ -102,7 +102,7 @@ An episode whose credits are listed elsewhere says so under its name
 - **Remove OP Mark at 1:30** takes the mark off this file alone.
 
 **Remove Opening Mark from 12 Files**, in the OP heading's menu, takes it
-off all of them. Show in Clips Browser, for a timeline clip of a hidden
+off all of them. Show in Assets, for a timeline clip of a hidden
 opening, shows that episode's again to select it.
 
 A video listed whole, its scenes not found, stays whole: there are no
@@ -120,7 +120,7 @@ When none has it, nothing is said. **Find in Other Episodes…** in the OP
 or ED heading's menu looks again, for episodes imported or analyzed
 since.
 
-Rows select as in the Clips tab: clicks with Shift and Command, and the
+Rows select as in the Assets tab: clicks with Shift and Command, and the
 arrow keys. A checkbox clicked on a selected row, or
 Space, ticks or unticks all that are selected; **Tick All** and **Untick
 All** do it for the whole list.

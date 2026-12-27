@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Which headings of the Clips tab are closed: videos', openings' and
+/// Which headings of the Assets tab are closed: videos', openings' and
 /// endings' (`ids`: the asset, or the credits' sequence), and those of
 /// series and seasons (`groups`, by `GroupHeading.key`).
 struct CollapsedHeadings: Hashable, ExpressibleByArrayLiteral {
@@ -40,7 +40,7 @@ struct CollapsedHeadings: Hashable, ExpressibleByArrayLiteral {
     }
 }
 
-// What the arrow keys move through in the Clips tab: the rows on screen,
+// What the arrow keys move through in the Assets tab: the rows on screen,
 // headings included. See docs/browser.md, "Keyboard and VoiceOver".
 extension ClipsTabModel {
     /// Somewhere the arrow keys stop.

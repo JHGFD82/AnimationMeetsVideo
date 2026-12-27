@@ -130,7 +130,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ⇧L | Show or hide volume rows (position, scale, rotation and opacity are in the effects panel) |
 | V | Turn the selected clips off, or on again |
 | ⇧E | Show the selected clip's effects |
-| ⇧F | Show the selected clip's footage in the browser's Clips tab |
+| ⇧F | Show the selected clip's footage in the browser's Assets tab |
 | F9 | Easy ease the keyframes at the playhead; Shift for ease in, ⌘⇧ for ease out |
 | ⌃⌥H | Hold the keyframes at the playhead |
 | H | Show or hide handles in the viewer on the selected clip (also View > Show Handles) |
@@ -429,7 +429,7 @@ control with the keyboard keeps Space to press it.
   [browser.md](browser.md), "Keyboard and VoiceOver").
 - **The clip bin** (see [clip-bin.md](clip-bin.md)): each clip reads its
   name, season, episode and length, and has Play (for the pointer resting
-  on it), Add to Timeline, Remove from Clip Bin and Show in Clips Browser.
+  on it), Add to Timeline, Remove from Clip Bin and Show in Assets.
   A browser clip's Add to Clip Bin is the path for dragging one in. The
   bar above the timeline is a button that opens and closes the bin, and
   adjusts the timeline's height; the bin's own grip adjusts its height, or

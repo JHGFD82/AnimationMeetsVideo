@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A file's line in the Clips tab, on a clip's title and on a video's
+/// A file's line in the Assets tab, on a clip's title and on a video's
 /// heading over its scenes: its name and its season and episode in the
 /// name's box (`fileNameBox`), then a dot for each keyword on it; at the
 /// far end its description, right-aligned, then its info button, last on

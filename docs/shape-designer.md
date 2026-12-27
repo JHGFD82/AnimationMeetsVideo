@@ -64,6 +64,10 @@ one made from the browser opens in the Text Designer.
 
 Drawings from SVG files are not in the list: they can't be combined.
 
+The project's other shapes are at hand in the browser, which keeps working
+beside the designer: a double-click on one puts a copy in the design
+([browser.md](browser.md), "Shapes").
+
 ## Drawing shapes
 
 The **Shape** tool (Shift-S, in the viewer's rail) draws a Rectangle,

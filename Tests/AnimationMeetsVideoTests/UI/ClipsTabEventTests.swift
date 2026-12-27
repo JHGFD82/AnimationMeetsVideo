@@ -5,7 +5,7 @@ import Testing
 @testable import AnimationMeetsVideo
 
 extension EventSuites {
-/// The Clips tab picked from with real events (see `EventHarness`; run
+/// The Assets tab picked from with real events (see `EventHarness`; run
 /// with `UI_EVENTS=1`). What is picked is read through `onPicked`, since
 /// the tab keeps its selection to itself.
 @MainActor

@@ -1,7 +1,7 @@
 import CoreMedia
 import SwiftUI
 
-/// Keeps the Clips tab where it is as the clips in it change: a scene split
+/// Keeps the Assets tab where it is as the clips in it change: a scene split
 /// or merged, by the scene splitter or a menu, or undone, or a file's scenes
 /// found. The lines after the change are other lines, side by side their
 /// clips are dealt into rows again, and the list, which knows the height

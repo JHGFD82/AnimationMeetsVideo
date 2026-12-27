@@ -1588,7 +1588,7 @@ The lasso's rectangle fades out when the button comes up.
   applies to; a toggle sets them all to the opposite of the clip clicked).
   Items about one clip are greyed out: the reach of an adjustment, removing
   a transition, **Beat Match**, **Remove Beats**, **Singing**, **Open Timeline**,
-  **Attach to Music at Playhead**, **Show in Clips Browser** and
+  **Attach to Music at Playhead**, **Show in Assets** and
   **Conform Timeline to Clip**. **Motion Designer for Selection** opens on
   them when they are all on one layer, and is greyed out when they aren't.
 - **Copy** keeps where they sit relative to each other, in time and across

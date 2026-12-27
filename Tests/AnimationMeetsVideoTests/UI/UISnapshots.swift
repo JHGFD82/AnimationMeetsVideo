@@ -340,7 +340,7 @@ struct UISnapshots {
         )
     }
 
-    /// The editor of a new project with no media: the Clips tab offers
+    /// The editor of a new project with no media: the Assets tab offers
     /// Import Media… and the viewer says how to begin.
     @Test func emptyEditor() throws {
         let project = EditingProject.empty
@@ -687,7 +687,7 @@ struct UISnapshots {
         try SnapshotSupport.render(ExportView(export: long), "export-window-long-queue", size: CGSize(width: 460, height: 560))
     }
 
-    /// The Clips tab: a video under its name as five scenes (the fourth
+    /// The Assets tab: a video under its name as five scenes (the fourth
     /// set by hand), the second and third underlined where Main uses them,
     /// then a song as one clip, a thumbnail each, side by side as many to
     /// a row as fit.
@@ -818,7 +818,7 @@ struct UISnapshots {
         }
     }
 
-    /// The Clips tab with keywords: a video's scenes, the second with
+    /// The Assets tab with keywords: a video's scenes, the second with
     /// "jump" on part of it, "park" on the whole video, and a song with
     /// "music", as filmstrips a second a thumbnail, under the filter bar.
     @Test func clipsTabKeywords() async throws {
@@ -1007,7 +1007,7 @@ struct UISnapshots {
         )
     }
 
-    /// The Clips tab sorted by date added, which still gathers the
+    /// The Assets tab sorted by date added, which still gathers the
     /// series at the top, its files set in: under "Night Shift" and its "S01",
     /// a song as S01 E01 with a short description and a video split in
     /// scenes as S01 E02 (its info by the heading's name) with one too long
@@ -5147,7 +5147,10 @@ struct UISnapshots {
         let list = GeneratorsList(onAdd: { _ in }, onAddToSelected: nil)
             .panelSurface(.base)
         try SnapshotSupport.render(list.preferredColorScheme(.dark), "generators-list", size: CGSize(width: 280, height: 420))
-        // With the project's own shapes under them.
+    }
+
+    /// The project's shapes in the Assets tab.
+    @Test func assetShapes() throws {
         var project = EditingProject.empty
         let main = project.rootTimelineID
         for kind in [EffectKind.star, .ellipse, .text] {
@@ -5159,10 +5162,12 @@ struct UISnapshots {
             cut.combining = .subtract
             project.editClip(placed.clipID, in: main) { $0.effects.append(cut) }
         }
-        let placed = GeneratorsList(onAdd: { _ in }, onAddToSelected: nil, placed: (main, { _ in }))
+        let shapes = ShapeAssets(timelineID: main, width: 256, onPick: {}, onAdd: { _ in })
+            .padding(Design.Space.group)
+            .frame(maxHeight: .infinity, alignment: .top)
             .panelSurface(.base)
             .environment(ProjectState(project))
-        try SnapshotSupport.render(placed.preferredColorScheme(.dark), "generators-list-shapes", size: CGSize(width: 280, height: 420))
+        try SnapshotSupport.render(shapes.preferredColorScheme(.dark), "assets-shapes", size: CGSize(width: 280, height: 200))
     }
 
     /// The timeline's view options, with skimming beside zoom and the
@@ -5179,7 +5184,7 @@ struct UISnapshots {
         )
     }
 
-    /// Files on their way into the Clips tab: a Matroska file partway
+    /// Files on their way into the Assets tab: a Matroska file partway
     /// through, and one that can't tell its progress yet.
     @Test func importingClips() throws {
         let imports = MediaImports()

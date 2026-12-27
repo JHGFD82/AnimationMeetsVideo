@@ -34,7 +34,10 @@ struct DraftCardStage: View {
                                 .decorative()
                         }
                         // Where it is, for the block to leave its input be.
-                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in card.frame = frame }
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                            card.frame = frame
+                            if card.top != frame.minY { card.top = frame.minY }
+                        }
                         .background(WindowReader { window in card.attach(to: window) })
                         .padding(.horizontal, Design.Space.step)
                         .id(ObjectIdentifier(card))
@@ -57,8 +60,9 @@ struct DraftCardStage: View {
         func inStage(_ frame: CGRect) -> CGRect { frame.isNull ? .null : frame.offsetBy(dx: -stage.minX, dy: -stage.minY) }
         let live = inStage(card.liveFrame)
         let lit = Self.lit(live: card.liveFrame, picture: viewer?.previewFrame ?? .null)
-        return DimAround(hole: inStage(lit)).fill(.black.opacity(0.32), style: FillStyle(eoFill: true))
-            .contentShape(DimAround(hole: live), eoFill: true)
+        let assets = inStage(card.assetsFrame)
+        return DimAround(holes: [inStage(lit), assets]).fill(.black.opacity(0.32), style: FillStyle(eoFill: true))
+            .contentShape(DimAround(holes: [live, assets]), eoFill: true)
             .onTapGesture { card.focus() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(card.name) is open")
@@ -73,13 +77,13 @@ extension DraftCardStage {
     static func lit(live: CGRect, picture: CGRect) -> CGRect { live.isNull ? picture : live }
 }
 
-/// All of a rectangle but `hole`, filled even-odd.
+/// All of a rectangle but `holes`, which don't overlap, filled even-odd.
 private struct DimAround: Shape {
-    let hole: CGRect
+    let holes: [CGRect]
 
     func path(in rect: CGRect) -> Path {
         var path = Path(rect)
-        if !hole.isNull { path.addRect(hole.intersection(rect)) }
+        for hole in holes where !hole.isNull { path.addRect(hole.intersection(rect)) }
         return path
     }
 }

@@ -12,7 +12,7 @@ put together in `AnimationMeetsVideoApp.commands`.
 | **Edit** (`EditCommands`) | Undo; Cut, Copy, Paste, Paste Effects, Paste as New Pattern; Duplicate, Delete, Select All |
 | **View** (`ViewCommands`) | Handles, guides and the viewer's tools; the viewer's zoom; Timeline Zoom and Timeline Rows; the browser's tabs, inspector, Clip Bin, effects, Effects Library, Audio Meter, Reset Panel Layout |
 | **Playback** (`PlaybackCommands`) | Play, backward, stop, forward; *Loop Region*; *Playhead* (Step, Go To); *While Moving* (Skimming, Scrub Audio, Follow Playhead) |
-| **Clip** (`ClipCommands`) | *At Playhead*: the splits, Add Freeze Frame, Ease Keyframes. *Selection*: off or on, mute, color, move. *Time*: speed, frame blending, shutter, the loop. *Sound*. Put in New Timeline, Show in Clips Browser |
+| **Clip** (`ClipCommands`) | *At Playhead*: the splits, Add Freeze Frame, Ease Keyframes. *Selection*: off or on, mute, color, move. *Time*: speed, frame blending, shutter, the loop. *Sound*. Put in New Timeline, Show in Assets |
 | **Timeline** (`TimelineCommands`) | *Add at Playhead*: New Layer, Record Audio. *Markers*. *Editing*: the tools, Snapping. Render Now |
 | **Design** (`DesignMenuItems`) | *Motion and Music*, *Picture* and *Patterns*: every designer, on what is selected |
 | **Pattern** (`PatternMenuItems`) | In Design's place while the window in front has the Pattern Designer open: what its bar does |

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Clips tab's keyword list, opened by the tag button over the clips:
+/// The Assets tab's keyword list, opened by the tag button over the clips:
 /// every keyword in the project, those on no clip yet included, with how
 /// many clips have each. + makes a new one. A click on a keyword shows
 /// only the clips with it; a keyword dragged onto a clip's filmstrip goes

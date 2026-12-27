@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Keywords submenu of a clip's menu in the Clips tab: each keyword in
+/// The Keywords submenu of a clip's menu in the Assets tab: each keyword in
 /// the project, checked when everything the menu acts on has it, to put
 /// on or take off; then Edit Keywords… for new ones, and Remove All
 /// Keywords. See docs/keywords.md.

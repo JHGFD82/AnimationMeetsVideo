@@ -23,7 +23,7 @@ struct MediaPiece: Equatable, Sendable {
 }
 
 extension TimelineClip {
-    /// The stretch of its asset the clip plays, which Show in Clips Browser
+    /// The stretch of its asset the clip plays, which Show in Assets
     /// picks there; nil for clips that aren't of media.
     var footagePiece: MediaPiece? {
         guard case .media(let assetID) = source else { return nil }

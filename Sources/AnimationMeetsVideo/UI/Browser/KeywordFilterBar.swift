@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Over the Clips tab's list: a field searching names and keywords, and
+/// Over the Assets tab's list: a field searching names and keywords, and
 /// the tag button that opens the keyword list (`KeywordShelf`) under it.
 /// While the filter shows only some clips, it says which keywords it
 /// shows (each a click to drop), whether clips need all of them or any,

@@ -1,7 +1,7 @@
 import CoreMedia
 import Foundation
 
-/// What the Clips tab's filter bar lets through: clips whose name, scene
+/// What the Assets tab's filter bar lets through: clips whose name, scene
 /// or keywords hold the text searched for, and that have the keywords
 /// picked (all of them, or any), or that have none. Lasts while the
 /// window is open, not with the project. See docs/keywords.md.

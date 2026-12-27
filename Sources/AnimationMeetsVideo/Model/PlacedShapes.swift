@@ -1,10 +1,9 @@
 import CoreMedia
 import Foundation
 
-/// A clip of shapes or text already on a timeline of the project, which the
-/// browser's Generators tab lists so that a copy of it can go anywhere else:
-/// into a pattern above all, which starts with none of the project's art
-/// (docs/browser.md, "Generators").
+/// A clip of shapes or text on a timeline of the project, which the
+/// browser's Assets tab lists so that a copy of it can go anywhere else: on
+/// another timeline, in a pattern or in a design (docs/browser.md, "Shapes").
 struct PlacedShape: Identifiable, Equatable {
     var timelineID: UUID
     var clipID: UUID
@@ -16,6 +15,9 @@ struct PlacedShape: Identifiable, Equatable {
     var time: CMTime
 
     var id: UUID { clipID }
+
+    /// Whether any of it can be worked on in the Shape Designer.
+    var hasDesignedShapes: Bool { effects.contains { EffectKind.combinableShapes.contains($0.kind) } }
 }
 
 extension EditingProject {
@@ -41,15 +43,16 @@ extension EditingProject {
         return found
     }
 
-    /// Puts a copy of `shape`, as it is now, at `start` in a timeline, where
+    /// Puts a copy of the shapes of the clip `shapesID` at `start` in a timeline, where
     /// a new shape would go and as long as one lasts there (all of a
     /// pattern).
     @discardableResult
     mutating func addCopy(
-        of shape: PlacedShape, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil, leastSeconds: Double = 0
+        ofShapes shapesID: UUID, in sourceID: UUID, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil,
+        leastSeconds: Double = 0
     ) -> NewObject? {
-        guard let original = clipAndLayer(shape.clipID, in: shape.timelineID)?.clip,
-              let bundle = bundle(ofEffects: nil, fromClip: shape.clipID, in: shape.timelineID),
+        guard let original = clipAndLayer(shapesID, in: sourceID)?.clip,
+              let bundle = bundle(ofEffects: nil, fromClip: shapesID, in: sourceID),
               let made = addNewObject(.rectangle, to: timelineID, from: start, beside: clipID, onLayer: layerID, leastSeconds: leastSeconds)
         else { return nil }
         paste(bundle, ontoClip: made.clipID, in: timelineID, replacingStack: true)
@@ -58,6 +61,21 @@ extension EditingProject {
             clip.color = original.color
         }
         return made
+    }
+
+    /// Puts a copy of the clip of shapes `shapesID` where it was dropped: on
+    /// the layer `layerID`, or on a new one at `end`. In a pattern, whose art
+    /// lasts all of it, on a layer of its own.
+    @discardableResult
+    mutating func dropCopy(
+        ofShapes shapesID: UUID, in sourceID: UUID, to timelineID: UUID, onLayer layerID: UUID?, end: LayerEnd = .top, at start: CMTime
+    ) -> (layerID: UUID, clipID: UUID)? {
+        guard timeline(id: timelineID)?.isPattern != true else {
+            return addCopy(ofShapes: shapesID, in: sourceID, to: timelineID, from: start, beside: nil).map { ($0.layerID, $0.clipID) }
+        }
+        guard let bundle = clipBundle(shapesID, in: sourceID) else { return nil }
+        if let layerID { return paste(bundle, in: timelineID, onto: layerID, at: start) }
+        return paste(bundle, in: timelineID, newLayer: bundle.layerKind, end: end, at: start)
     }
 }
 
