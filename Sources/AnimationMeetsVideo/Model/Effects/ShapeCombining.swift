@@ -80,31 +80,6 @@ extension Effect {
 }
 
 extension [Effect] {
-    /// The combinable shapes, top of the stack first, each with those
-    /// joined to it. What draws or changes the picture between two shapes
-    /// keeps them apart, since it has worked on the first alone; what is
-    /// turned off, and Keyframing effects, which draw nothing, don't, nor
-    /// do the Text Animators and Behaviors of text among them.
-    /// A shape turned off keeps its place: those joined to it don't jump
-    /// to the shape above.
-    var shapeGroups: [[Int]] {
-        var groups: [[Int]] = []
-        var isOpen = false
-        for (index, effect) in enumerated() {
-            if effect.isCombinableShape {
-                if isOpen, effect.combining != .separate {
-                    groups[groups.count - 1].append(index)
-                } else {
-                    groups.append([index])
-                    isOpen = true
-                }
-            } else if effect.enabled, !effect.kind.isKeyframing, !effect.kind.animatesText {
-                isOpen = false
-            }
-        }
-        return groups
-    }
-
     /// The shape at `index` with what belongs to it in the stack: for text,
     /// the Text Animators and Behaviors below it, which go where it goes.
     func shapeBlock(at index: Int) -> ClosedRange<Int> {
@@ -119,13 +94,30 @@ extension [Effect] {
 
     /// The shapes drawn as one with the one at `index`, by the first of
     /// them that is turned on: that one's index and all of theirs. Nil for
-    /// one that draws on its own.
+    /// one that draws on its own. For a shape that cuts a group, the first
+    /// outline of it.
     func drawnGroup(ofShapeAt index: Int) -> (base: Int, members: [Int])? {
         guard indices.contains(index), self[index].isCombinableShape else { return nil }
-        guard let group = shapeGroups.first(where: { $0.contains(index) }) else { return nil }
-        let drawn = group.filter { self[$0].enabled }
-        guard drawn.count > 1, let base = drawn.first else { return nil }
-        return (base, drawn)
+        for run in shapeRuns {
+            let cutters = run.cutters.filter { self[$0].enabled }
+            if run.cutters.contains(index) {
+                let own = run.outlines.map { $0.filter { self[$0].enabled } }.first { !$0.isEmpty } ?? run.outlines[0]
+                return (own[0], own + cutters)
+            }
+            guard let own = run.outlines.first(where: { $0.contains(index) }) else { continue }
+            let shown = own.filter { self[$0].enabled }, drawn = shown + cutters
+            guard drawn.count > 1, let base = shown.first else { return nil }
+            return (base, drawn)
+        }
+        return nil
+    }
+
+    /// The group the shape `effect` cuts, if it does.
+    func groupCut(by effect: Effect) -> ShapeGroup? {
+        guard effect.combining.joinsGroups, let index = index(of: effect.id),
+              let run = shapeRuns.first(where: { $0.cutters.contains(index) })
+        else { return nil }
+        return self[run.outlines[0][0]].shapeGroup
     }
 
     /// Whether another shape, which it is joined to, fills and strokes it.
@@ -138,8 +130,16 @@ extension [Effect] {
     /// nil for one set to Separate.
     func combiningNote(for effect: Effect) -> String? {
         guard effect.combining != .separate, let index = index(of: effect.id) else { return nil }
+        if let group = groupCut(by: effect) {
+            let does = effect.combining == .subtract ? "Cut out of" : "Cuts down to itself"
+            return "\(does) every shape of \u{201C}\(group.name)\u{201D}, which keep their own fill and stroke."
+        }
         guard let group = drawnGroup(ofShapeAt: index), group.base != index else {
-            return effect.enabled ? "There is no shape right behind it to combine with, so it draws on its own." : nil
+            guard effect.enabled else { return nil }
+            if !effect.combining.joinsGroups, effect.shapeGroup == nil, let behind = self[..<index].last(where: { EffectKind.combinableShapes.contains($0.kind) }), behind.shapeGroup != nil {
+                return ShapeCombining.groupRefusal + ". It draws on its own."
+            }
+            return "There is no shape right behind it to combine with, so it draws on its own."
         }
         return "Joined to \u{201C}\(self[group.base].displayName)\u{201D}, whose fill and stroke they share."
     }

@@ -425,6 +425,7 @@ extension Effect {
     func path(_ outline: FreePath, at time: CMTime) -> Effect {
         var path = Effect(kind: .path, name: name)
         path.enabled = enabled
+        path.shapeGroup = shapeGroup
         path.changeControl(.path) { $0.setPath(outline, at: time) }
         for (index, control) in path.controls.enumerated() where control.kind != .path {
             if let own = self.control(control.kind) {

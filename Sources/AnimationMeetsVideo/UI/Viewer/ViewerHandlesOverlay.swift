@@ -172,11 +172,16 @@ struct ViewerHandlesOverlay: View {
               found.layer.plays(found.clip), time >= found.clip.startOffset, time < found.clip.endOffset
         else { return nil }
         let original = found.clip, layer = found.layer
-        let sets = ViewerHandleSets.active(
+        var sets = ViewerHandleSets.active(
             for: original, on: layer, in: project, selectedEffectID: source.effectsState.selectedEffectID,
             selectedControlID: source.effectsState.selectedControlID, at: time,
             followedCell: project.pattern(of: original).flatMap { source.state.contentsGauge.followedCell(of: $0.id) }
         )
+        let along = source.picksShapes ? Set(source.state.shapePicks.items.filter { $0 != source.effectsState.selectedEffectID }) : []
+        // A path alone is moved by its points; with others, as they are.
+        if !along.isEmpty, let id = source.effectsState.selectedEffectID, sets.contains(where: { $0 is PathHandles }), original.effect(id: id)?.kind == .path {
+            sets.append(ShapeHandles(effectID: id))
+        }
         guard !sets.isEmpty, showsAll || sets.first is GradientHandles else { return nil }
         // The box follows a drag as it goes: the canvas's own, or one held
         // elsewhere (a value dragged in the effects panel), which the
@@ -205,6 +210,7 @@ struct ViewerHandlesOverlay: View {
             isLocked: projectState?.lockedClipIDs.contains(original.id) ?? false,
             picked: source.state.picked,
             pickedPoints: Self.pickedPoints(of: drawn, source.effectsState.selectedEffectID, at: sourceTime, state: source.state),
+            movesAlong: along,
             plane: source.plane(in: held ?? project, at: time)
         )
         // Held art is drawn where its Join has it.
@@ -943,14 +949,18 @@ struct ViewerHandlesOverlay: View {
     }
 
     /// The Shape Designer: a click that lands on no handle picks the shape
-    /// there; with Shift it joins those picked, or leaves them.
+    /// there; with Shift it joins those picked, or leaves them. One in a
+    /// group picks all of it, and a second click it alone.
     private func pickShape() {
         guard let context = book.shown else { return }
         if let id = book.handle, let set = book.set, set.handles(context).contains(where: { $0.id == id && $0.zone == nil }) { return }
         let stack = context.clip.effects
         guard let id = stack.shape(at: mapping.toFrame(book.startView), reach: 6 * mapping.pixelsPerPoint, context) else { return }
+        let group = stack.withShapeGroups([id]), whole = stack.map(\.id).filter(group.contains)
         if ClickKeys.current.contains(.shift) {
-            source.state.shapePicks.commandClick(id)
+            source.state.shapePicks.clickAll(whole, adding: true, extending: false, in: stack.map(\.id))
+        } else if whole.count > 1, source.state.shapePicks.items != group {
+            source.state.shapePicks.clickAll(whole, adding: false, extending: false, in: whole)
         } else {
             source.state.shapePicks.click(id)
         }

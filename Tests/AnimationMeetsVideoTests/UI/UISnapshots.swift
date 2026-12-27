@@ -2957,6 +2957,21 @@ struct UISnapshots {
         }
         try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 450))
         try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 450))
+        // Two in a group, which a third is cut out of, picked with it.
+        let plain = project
+        project.editClip(placed.clipID, in: id) { clip in
+            clip.effects.removeAll { $0.id == star.id }
+            var other = Effect(kind: .ellipse), cut = Effect(kind: .star)
+            other.name = "Ellipse 2"
+            cut.combining = .subtract
+            for index in clip.effects.indices { clip.effects[index].combining = .separate }
+            clip.effects.insert(contentsOf: [other], at: 1)
+            for index in 0...1 { clip.effects[index].shapeGroup = ShapeGroup(id: placed.clipID, name: "Group 1") }
+            clip.effects.insert(cut, at: 2)
+        }
+        let grouped = project.clipAndLayer(placed.clipID, in: id)?.clip.effects.prefix(2).map(\.id) ?? []
+        try render(picked: grouped, "shape-designer-group", size: CGSize(width: 1300, height: 450))
+        project = plain
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 360))
         // Text among them, with its words and font.
         let text = project.addEffect(.text, toClip: placed.clipID, in: id)

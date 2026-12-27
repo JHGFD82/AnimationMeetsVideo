@@ -6,12 +6,12 @@ import Foundation
 /// docs/viewer-handles.md, "Snapping"): each one's box with its edges and
 /// center, and the points of a path, a polygon or a star.
 enum ShapeSnapTargets {
-    /// The shapes of the clip in `context` but `effectID`, in the frame's
-    /// pixels where the rest of the stack puts them.
-    static func shapes(_ context: HandleContext, excluding effectID: UUID? = nil) -> [SnapFeature] {
+    /// The shapes of the clip in `context` but `effectID` and those
+    /// `moving` with it, in the frame's pixels where the rest of the stack puts them.
+    static func shapes(_ context: HandleContext, excluding effectID: UUID? = nil, moving: Set<UUID> = []) -> [SnapFeature] {
         let effects = TransformHandles.shownEffects(context.clip, upTo: context.shownUpTo)
         var targets: [SnapFeature] = []
-        for (index, effect) in effects.enumerated() where effect.id != effectID && effect.enabled && effect.kind.drawsShape {
+        for (index, effect) in effects.enumerated() where effect.id != effectID && !moving.contains(effect.id) && effect.enabled && effect.kind.drawsShape {
             guard let shape = ShapeStep(effect, at: context.sourceTime, center: context.center),
                   let matrix = StackFolding.placement(
                       after: index, effects: effects, anchorPoint: context.clip.anchorPoint, at: context.sourceTime, center: context.center

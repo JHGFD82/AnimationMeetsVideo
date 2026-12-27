@@ -136,6 +136,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | H | Show or hide handles in the viewer on the selected clip (also View > Show Handles) |
 | ← → ↑ ↓, Delete | On a guide clicked in the viewer, or made in View > Guides: move it (10 pixels with ⇧, a tenth with ⌥), remove it |
 | ⌘] / ⌘[ | In the Shape Designer, bring the shapes picked forward or send them backward; with ⇧ to the front or the back (Shape menu) |
+| ⌘G / ⇧⌘G | In the Shape Designer, group the shapes picked, or ungroup them (Shape menu) |
 | J K L, Home / End, ← / → | In a designer: play, go to the clip's ends, and with the viewer active step the playhead, within the clip (`DesignerKeys`) |
 | ⌘+ / ⌘− / ⌘0 / ⇧⌘0 | Zoom the viewer in, out, to fit, or center its frame (View menu; ⌘= zooms in too) |
 | P | Pick the pen in the viewer; P again picks the arrow (see [pen-tool.md](pen-tool.md)) |

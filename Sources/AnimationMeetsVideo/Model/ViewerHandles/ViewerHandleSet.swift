@@ -41,6 +41,9 @@ struct HandleContext {
     /// (`ViewerCanvasState.pointSelection`), which a drag of one of them
     /// and the arrows move as one.
     var pickedPoints: Set<Int> = []
+    /// The shapes picked beside the one with the handles, which go where
+    /// its Position does (the Shape Designer's `shapePicks`).
+    var movesAlong: Set<UUID> = []
     /// Where the layout is at the playhead, for a clip in a pattern: what
     /// the Joins of its paths hold their points to.
     var plane: PatternPlane?

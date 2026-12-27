@@ -47,6 +47,7 @@ struct ShapeDesigner<Settings: View>: View {
                 .fixedSize()
                 Groove(axis: .vertical).frame(height: 18)
                 ShapeCombineBar(actions: actions)
+                ShapeGroupButton(actions: actions)
                 ShapePointsButton(actions: actions)
             }
             HStack(spacing: 0) {
@@ -93,8 +94,8 @@ struct ShapeDesigner<Settings: View>: View {
 
     /// The designer's keys, heard whichever part of it or of the viewer was
     /// clicked last, but for what the settings or a path's points have
-    /// picked: ⌘X, ⌘C, ⌘V, ⌘D, Delete and ⌘A for the shapes, ⌘] and ⌘[ to
-    /// arrange them, and the tools' own (P, ⇧S, and Escape for the arrow),
+    /// picked: ⌘X, ⌘C, ⌘V, ⌘D, Delete and ⌘A for the shapes, ⌘G and ⇧⌘G
+    /// to group and ungroup them, ⌘] and ⌘[ to arrange them, and the tools' own (P, ⇧S, and Escape for the arrow),
     /// which the viewer hears itself while it is the active part.
     private func handleKey(_ event: NSEvent) -> Bool {
         guard !DragEscape.isActive, !ValueDragSession.isActive else { return false }
@@ -119,6 +120,8 @@ struct ShapeDesigner<Settings: View>: View {
         case ("c", .command) where !settingsHaveSome && !picked.isEmpty: actions.copy(picked)
         case ("v", .command) where ShapeDesignActions.copiedShapes != nil: actions.paste()
         case ("d", .command) where !picked.isEmpty: actions.duplicate(picked)
+        case ("g", .command): actions.group()
+        case ("g", [.command, .shift]): actions.ungroup()
         case ("a", .command):
             // The points of a path in the viewer, or the keyframes in the
             // settings' lanes once one is picked.

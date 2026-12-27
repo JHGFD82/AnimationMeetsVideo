@@ -65,7 +65,7 @@ import Testing
         text.combining = .subtract
         let back = square(200), motion = Effect(kind: .textBehavior), front = square(40, at: 80, .subtract)
         var stack = [back, text, motion, front]
-        #expect(stack.shapeGroups == [[0, 1, 3]])
+        #expect(stack.shapeRuns.map(\.own) == [[0, 1, 3]])
         let drawn = shapes(stack)
         #expect(drawn.count == 1)
         let path = try #require(drawn.first).path

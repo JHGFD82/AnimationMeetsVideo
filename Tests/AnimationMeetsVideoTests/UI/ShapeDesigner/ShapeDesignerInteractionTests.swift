@@ -238,6 +238,84 @@ struct ShapeDesignerInteractionTests {
         #expect(NSColorPanel.shared.isVisible)
     }
 
+    /// Command-G makes the shapes picked a group, whose row picks them all,
+    /// and Shift-Command-G undoes it.
+    @Test func shapesAreGroupedFromTheKeyboard() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(Card(rig: rig), size: Self.size, hearsScrolledTaps: true)
+        try await harness.settle(300)
+        try await harness.click(at: row(1))
+        harness.key(code: 0, characters: "a", flags: .command)
+        try await harness.settle(200)
+        harness.key(code: 5, characters: "g", flags: .command)
+        try await harness.settle(200)
+        #expect(rig.stack.map { $0.shapeGroup?.name } == ["Group 1", "Group 1"])
+        harness.keepPicture("shape-designer-grouped")
+        // The group's row is over theirs.
+        try await harness.click(at: row(1))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.front])
+        try await harness.click(at: CGPoint(x: 120, y: row(0).y))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.back, rig.front])
+        // Down goes on to the shapes in it.
+        harness.key(code: 125, characters: "\u{F701}")
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.front])
+        // Folded, they have no rows.
+        try await harness.click(at: CGPoint(x: 18, y: row(0).y))
+        try await harness.settle(300)
+        try await harness.click(at: CGPoint(x: 120, y: row(0).y))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.back, rig.front])
+        harness.key(code: 5, characters: "g", flags: [.command, .shift])
+        try await harness.settle(200)
+        #expect(rig.stack.allSatisfy { $0.shapeGroup == nil })
+    }
+
+    /// A shape dragged under a group's row goes into it.
+    @Test func aRowIsDraggedIntoAGroup() async throws {
+        let rig = try Rig()
+        let extra = Effect(kind: .ellipse)
+        rig.state.value.editClip(rig.key.clipID, in: rig.key.timelineID) { clip in
+            clip.effects.append(extra)
+            clip.effects.groupShapes([rig.back, rig.front])
+        }
+        rig.hud.update(project: rig.state.value)
+        let harness = EventHarness(Card(rig: rig), size: Self.size, hearsScrolledTaps: true)
+        try await harness.settle(300)
+        try await harness.press(at: row(0), dragTo: CGPoint(x: 90, y: row(1).y + 14))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 90, y: row(1).y + 14))
+        try await harness.settle(300)
+        #expect(rig.stack.map(\.id) == [rig.back, rig.front, extra.id])
+        #expect(rig.stack.allSatisfy { $0.shapeGroup?.name == "Group 1" })
+    }
+
+    /// On the picture, a click on a shape of a group picks all of it, a
+    /// second one it alone, and the Position handle moves all picked.
+    @Test func aGroupIsPickedAndMovedOnThePicture() async throws {
+        let rig = try Rig()
+        rig.state.value.editClip(rig.key.clipID, in: rig.key.timelineID) { $0.effects.groupShapes([rig.back, rig.front]) }
+        let harness = EventHarness(Picture(rig: rig), size: Self.well)
+        try await harness.settle(300)
+        let mapping = ViewerMapping(frameSize: rig.frameSize, wellSize: Self.well)
+        func place(_ x: Double, _ y: Double) -> CGPoint {
+            mapping.toView(CGPoint(x: rig.frameSize.width / 2 + x, y: rig.frameSize.height / 2 + y))
+        }
+        try await harness.click(at: place(310, 120))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.back, rig.front] && rig.effects.selectedEffectID == rig.front)
+        try await harness.press(at: place(200, 0), dragTo: place(290, 70))
+        harness.mouse(.leftMouseUp, at: place(290, 70))
+        try await harness.settle(300)
+        func at(_ id: UUID) -> [Double] { rig.stack.first { $0.id == id }?.control(.shapePosition)?.values(at: .zero) ?? [] }
+        #expect(at(rig.front) != [200, 0])
+        #expect(at(rig.front)[0] - at(rig.back)[0] == 200 && at(rig.front)[1] == at(rig.back)[1])
+        try await harness.click(at: place(at(rig.back)[0] - 110, at(rig.back)[1] - 120))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.back])
+    }
+
     /// The Combine buttons, after the tools: Subtract is the second.
     private static let subtract = CGPoint(x: 541, y: 19)
 
