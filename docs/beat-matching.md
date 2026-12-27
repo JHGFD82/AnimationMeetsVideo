@@ -41,7 +41,7 @@ and the beats they confirm are what the timeline uses.
   and offered when the same song is opened in another project (**Use
   Saved Beats**).
 - The panel works on a draft with its own undo (⌘Z and ⇧⌘Z, or the
-  footer's buttons), of the last 100 steps; nudges of one beat in a row,
+  title strip's buttons), of the last 100 steps; nudges of one beat in a row,
   each soon after the last, are one step. **Confirm**, offered once a section has its beats
   filled, puts it on the
   timeline as one undo step there, and turns on that song's beat markers
@@ -282,7 +282,7 @@ start, and draws them before marking any:
   next, and Delete removes it. A section just drawn, filled or marked
   with M is selected, so picking a kind next changes it once. Outside
   drawing, a lone section (as with one tempo) is selected without asking.
-- **Continue**, in the footer where Confirm is otherwise, ends drawing and
+- **Continue**, in the title strip where Confirm is otherwise, ends drawing and
   goes on to marking beats.
 - The strip looks like the timeline's section lane, with chips named by
   their kind, then the beats per measure once set, then the tempo once
@@ -423,8 +423,8 @@ Settled, with the reasons, so they aren't proposed again:
    one tempo) and how many sections are filled, then what to do as one
    line with tips under it, then the controls in labelled groups. Each
    command shows its key as a keycap rather than in its name. Start Over,
-   Undo, Redo, Cancel and Confirm (Continue while drawing) sit in a footer
-   that doesn't scroll. While drawing, a Selected Section pop-up picks
+   Undo, Redo, Cancel and Confirm (Continue while drawing) sit in the
+   card's title strip, as in every designer. While drawing, a Selected Section pop-up picks
    the section the edge and delete commands change, the keyboard's way
    to the click on the strip. The Sections step, once done, goes back to
    drawing when clicked. Filling a section selects the next to mark without

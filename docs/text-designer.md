@@ -18,9 +18,10 @@ clip it opens on the one picked in the effects panel, or the one the
 effect picked there animates, and otherwise on the first.
 
 Along the top are Play, the time, a loop of the clip, its two pages, and
-on Motion the text's motions, **Add Motion** and **Remove**, and Undo, Redo, Cancel (⌘.) and Done
-(⌘Return), which work as in the other designers: a run is one step in the
-editor's history, and Cancel puts the clip back. Under them is the clip's
+on Motion the text's motions, **Add Motion** and **Remove**. Undo, Redo,
+Cancel (⌘.) and Done (⌘Return) are in the card's title strip, as in the
+other designers: a run is one step in the editor's history, and Cancel
+puts the clip back. Under the bar is the clip's
 stretch of the timeline, with the playhead, the loop bar, the markers and
 the beats ([timeline.md](timeline.md#in-the-designers)).
 

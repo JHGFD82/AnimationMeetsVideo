@@ -620,10 +620,15 @@ they are on, left out while there are none.
 A designer shows its stretch of the timeline as the timeline does, with
 the timeline's own parts (`UI/EffectDesigners`): the ruler with its
 timecodes, the loop bar, the markers, the beats and the playhead, which
-is the same yellow line and tab and runs on the player's clock too.
+is the same yellow line and tab and runs on the player's clock too. It has
+one such timeline and no second beside it. Under the loop bar is the clip,
+with the clips either side of it on its layer faded (`DesignerClipLane`).
 
-- **Text, Shape, Waveform, Color and Mask**: a strip under the bar with
-  the clip along it, and a little of the timeline either side
+- **Designers with keyframe lanes**, as Text and Shape: over the lanes, at
+  their zoom, so that a keyframe is under its time
+  (`DesignerLaneTimeline`).
+- **The other designers of an effect**: a strip under the bar with the
+  clip along it, and a little of the timeline either side
   (`DesignerTimeStrip`).
 - **Transition**: the same over the curve, which is drawn along it, with
   at least half a second either side (`TransitionCurveChart`).

@@ -106,8 +106,8 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   View renders and exports as shown and has to be set back; this one
   can't be left on by mistake. **Solo** shows the picked part alone, with
   what is in it.
-- **Undo, Redo, Cancel (⌘.) and Done (⌘Return)** work as in the other
-  designers: a run is one step in the editor's history, and Cancel puts
+- **Undo, Redo, Cancel (⌘.) and Done (⌘Return)**, in the card's title
+  strip, work as in the other designers: a run is one step in the editor's history, and Cancel puts
   the clip back.
 
 Left out for now: small pictures of each part's matte, and dragging a part to another place in the list or into a

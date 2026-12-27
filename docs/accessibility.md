@@ -463,6 +463,10 @@ control with the keyboard keeps Space to press it.
   differs, its frames being decoration; Space ticks the rows selected,
   and Tick All and Untick All are buttons. An episode's heading says
   which are listed apart.
+- **Shapes in the Assets tab** are buttons, named and saying where each is
+  used. Return adds the focused one to the timeline, or to the design while
+  the Shape Designer is open, as a double-click does; adding is a VoiceOver
+  action too.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes one at the playhead and opens its designer
   (Shape offers which, and has an action for each), and an action adds
