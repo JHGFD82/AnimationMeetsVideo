@@ -135,6 +135,8 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | ⌃⌥H | Hold the keyframes at the playhead |
 | H | Show or hide handles in the viewer on the selected clip (also View > Show Handles) |
 | ← → ↑ ↓, Delete | On a guide clicked in the viewer, or made in View > Guides: move it (10 pixels with ⇧, a tenth with ⌥), remove it |
+| ⌘] / ⌘[ | In the Shape Designer, bring the shapes picked forward or send them backward; with ⇧ to the front or the back (Shape menu) |
+| J K L, Home / End, ← / → | In a designer: play, go to the clip's ends, and with the viewer active step the playhead, within the clip (`DesignerKeys`) |
 | ⌘+ / ⌘− / ⌘0 / ⇧⌘0 | Zoom the viewer in, out, to fit, or center its frame (View menu; ⌘= zooms in too) |
 | P | Pick the pen in the viewer; P again picks the arrow (see [pen-tool.md](pen-tool.md)) |
 
@@ -315,10 +317,11 @@ control with the keyboard keeps Space to press it.
   arrow keys, and a motion's tile says what it does as its hint.
 - **The Shape Designer** opens from "Open in shape designer" on a clip.
   Each shape in its list is an element whose value says how it is joined
-  and whether it is hidden, with actions Add to Selection, Bring Forward,
-  Send Backward and Remove; focused, the list takes the arrows, with
-  Option to reorder, and Delete. Its Combine choice and eye are controls of
-  their own. The buttons for points act on those picked in the viewer, and
+  and whether it is hidden, with actions Add to Selection, the four that
+  arrange it, Duplicate, Rename and Delete; focused, the list takes the
+  arrows, with Option to reorder (the path for dragging a row). Its Combine
+  choice and eye are controls of their own. The buttons for points, in the
+  Points pop-over, act on those picked in the viewer, and
   Round All Corners on every one with none picked.
 - **The Waveform Designer** opens from "Open in waveform designer" on a
   clip. On its charts Lowest Frequency, Highest Frequency, Floor, Attack,

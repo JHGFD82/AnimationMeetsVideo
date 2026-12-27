@@ -13,25 +13,42 @@ Designer…"), VoiceOver's actions, or the effect's ⋯ menu, on the shape
 picked there and otherwise the one in front. Everything done in it is one
 undo step once Done, and Cancel puts it all back.
 
-- **Along the top**, Play and a loop of the clip, and the tools: the
-  arrow, the pen, and each shape the Shape tool draws. They are the
-  viewer's own tools, in one strip. Under them is the clip's stretch of
-  the timeline ([timeline.md](timeline.md#in-the-designers)).
-
-Then, from left to right:
-
-- **The clip's shapes** (`ShapeList`), in the order the effects panel has
-  them: the last is in front. Each has its Combine choice and an eye. A
-  click picks one, Command-click adds one, Shift-click picks up to one.
-  Up and Down go through them, with Option they move the shape, and
-  Delete removes those picked.
-- **What acts on those picked** (`ShapeOperations`): Unite, Subtract,
-  Intersect and Exclude, Separate, Merge and Divide, and what
+- **Along the top**, Play and a loop of the clip; the tools, the viewer's
+  own in one strip: the arrow, the pen, and each shape the Shape tool
+  draws; and what acts on the shapes picked. `ShapeCombineBar` has Unite,
+  Subtract, Intersect and Exclude, Separate, Merge and Divide, or one menu
+  of them where there isn't room. **Points** opens a pop-over with what
   [Points](#points) has, for one path; for another shape, Convert to Path;
   for two open paths, Join Paths. A button that can't act is dimmed, and
   its help says what it needs.
+- **The clip's shapes** (`ShapeList`), on the left, the one in front at the
+  top as in Illustrator's Layers panel (the effects panel, whose stack is
+  worked through from the top, has them the other way up). Each has its
+  Combine choice, but for the one at the back, and an eye. A click picks
+  one, Command-click adds one, Shift-click picks up to one, and a
+  double-click on a name renames it. Dragging a row moves those picked in
+  front of others or behind them. The right-click menu has everything else.
 - **The settings** of the shape picked last, as the effects panel has
-  them, with their keyframes.
+  them, with their keyframes under the designer's one timeline
+  ([timeline.md](timeline.md#in-the-designers)). The control column has
+  room for a gradient's stops and colors, larger than in the inspector.
+
+The commands are the same (`ShapeDesignActions`) from the toolbar, the
+right-click menu, the **Shape** menu, which stands in the Design menu's
+place in the menu bar while the designer is open, and the keys:
+
+| Keys | Does |
+| --- | --- |
+| ⌘] / ⌘[ | Bring Forward, Send Backward |
+| ⇧⌘] / ⇧⌘[ | Bring to Front, Send to Back |
+| ↑ / ↓ | In the list, pick the shape in front or behind; with ⌥ move the one picked, with ⇧⌥ all the way |
+| ⌘X / ⌘C / ⌘V / ⌘D | Cut, copy, paste in front of those picked, duplicate |
+| Delete | Delete the shapes picked, or the keyframes or the control picked in the settings |
+| ⌘A | Pick every shape; with the viewer active and a path picked, its points |
+| P / ⇧S | The pen, the Shape tool; again for the arrow |
+
+They are heard whichever part of the card or the viewer was clicked last.
+Paste takes the shapes of a shape clip copied on the timeline too.
 
 **On the picture**, a click on a shape picks it, the one in front first,
 and a Shift-click adds it to those picked or takes it out
@@ -108,7 +125,8 @@ can't be joined, since the other's would have to come at the same times.
 ## Combining
 
 A Rectangle, Ellipse, Polygon, Star or closed Path has a **Combine**
-setting that joins it to the shapes listed right above it in its clip:
+setting that joins it to the shapes right behind it in its clip,
+which the effects panel lists above it:
 
 | Combine | What is drawn |
 | --- | --- |
@@ -121,6 +139,9 @@ setting that joins it to the shapes listed right above it in its clip:
 - **It stays live.** Every shape is still its own effect, so it can be
   moved, resized and keyframed, and the outline is worked out for each
   frame (`ShapeStep.combined`, with Core Graphics' operations on paths).
+  The outline made is kept (`FlattenedOutlines`), so frames where none of
+  the shapes changes draw it like any other path, without working it out
+  again; there is nothing to render or to keep up to date.
   An open path has no inside, so it draws on its own until it is closed.
 - **In order.** Each shape joins what those above it made: unite two, then
   cut a third out of both.

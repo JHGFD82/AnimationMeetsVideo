@@ -16,6 +16,7 @@ put together in `AnimationMeetsVideoApp.commands`.
 | **Timeline** (`TimelineCommands`) | *Add at Playhead*: New Layer, Record Audio. *Markers*. *Editing*: the tools, Snapping. Render Now |
 | **Design** (`DesignMenuItems`) | *Motion and Music*, *Picture* and *Patterns*: every designer, on what is selected |
 | **Pattern** (`PatternMenuItems`) | In Design's place while the window in front has the Pattern Designer open: what its bar does |
+| **Shape** (`ShapeMenuItems`) | In Design's place while the window in front has the Shape Designer open: *Arrange*, Hide, *Combine*, *Path* |
 | **Scripts** (`ScriptCommands`) | *Project Scripts*; *Script Files*, with Run Recent; expressions and the console |
 
 A related set of items has a heading (`Section` with a name). One choice
@@ -32,7 +33,9 @@ from the viewer's by their submenus' names.
   be menus of dimmed items. It goes by the whole app and not the window in
   front, so opening Settings over a project takes nothing away. Design
   gives way to Pattern, since no designer it lists opens while a pattern
-  is being designed.
+  is being designed, and either gives way to Shape while the Shape Designer
+  is open. In that designer the Edit menu acts on its shapes
+  (`designerEditActions`).
 - **Items** that would do nothing just now are **dimmed**, so that they can
   be found and their help says what to select. `TimelineMenuState`,
   `ClipMenuState` and `DesignTargets` work that out.

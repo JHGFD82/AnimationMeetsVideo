@@ -425,6 +425,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
                 timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
                 onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyEffect: shown,
+                controlWidth: kind == .shape ? ShapeDesigner<EffectsPanel>.controlWidth : EffectsPanelMetrics.labelWidth,
                 sceneTracks: { [analysis] in analysis.tracks }
             )
         }

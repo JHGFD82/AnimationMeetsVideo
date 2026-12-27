@@ -13,12 +13,15 @@ import SwiftUI
 /// Working in it highlights the control it is of, which shows the
 /// gradient's handles in the viewer (`highlightsGradient`).
 ///
+/// - Double-click a stop to open the color panel on it, which then goes
+///   along to any other stop picked.
 /// - Click the bar to add a stop of the color the gradient has there, at
 ///   every keyframe; drag a stop to move it (Option-drag copies it), drag
 ///   it off the bar or press Delete to take it out. Drag a midpoint to
 ///   lean the blend toward one side.
 /// - The keys: Tab and Shift-Tab pick the next or previous stop, ← and →
-///   move the picked one a percent (ten with Shift), Delete takes it out.
+///   move the picked one a percent (ten with Shift), Return opens the
+///   color panel on it and Delete takes it out.
 /// - VoiceOver reads the bar as one element whose stops are its children,
 ///   each adjustable for its location, with actions to add a stop after
 ///   it, take it out and pick the next or previous.
@@ -37,14 +40,21 @@ struct GradientEditor: View {
     @State private var picked = 0
     /// A stop or midpoint being dragged: its index and where it is now.
     @State private var dragged: (index: Int, location: Double, isMidpoint: Bool, copies: Bool, leaving: Bool)?
+    /// Goes up to open the color panel on the picked stop.
+    @State private var opens = 0
+    @State private var held = HeldColorChange()
     @FocusState private var isFocused: Bool
+    @Environment(\.hasRoomForGradients) private var hasRoom
+    @Environment(\.projectHistory) private var history
+    @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.gradientHost) private var host
     @Environment(EffectsPanelState.self) private var effectsState: EffectsPanelState?
 
     /// The keys the bar takes, which the panels' shortcuts leave to it.
-    private static let keys: Set<KeyEquivalent> = [.tab, .backTab, .leftArrow, .rightArrow, .delete, .deleteForward]
-    private static let barHeight: CGFloat = 18
-    private static let stopSize: CGFloat = 11
+    private static let keys: Set<KeyEquivalent> = [.tab, .backTab, .leftArrow, .rightArrow, .return, .delete, .deleteForward]
+    /// Larger in a designer, which has the room.
+    private var barHeight: CGFloat { hasRoom ? 26 : 18 }
+    private var stopSize: CGFloat { hasRoom ? 16 : 11 }
     /// How far below the bar a stop is dragged to take it out.
     private static let tearOff: CGFloat = 26
 
@@ -54,7 +64,7 @@ struct GradientEditor: View {
     var body: some View {
         if let gradient = control.gradient(at: time) {
             let shown = draggedGradient(gradient)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: hasRoom ? 10 : 6) {
                 bar(shown)
                 pickedStopRow(shown)
                 settings(shown)
@@ -63,6 +73,7 @@ struct GradientEditor: View {
             .onChange(of: isFocused) { _, focused in
                 if focused, let host { effectsState?.highlight(control.id, in: host.clip) }
             }
+            .onChange(of: picked) { _, _ in held.finish(keepsShowing: false) }
             .onChange(of: gradient.stops.count) { _, count in picked = min(picked, max(count - 1, 0)) }
         }
     }
@@ -89,28 +100,31 @@ struct GradientEditor: View {
 
     private func bar(_ gradient: PaintGradient) -> some View {
         GeometryReader { proxy in
-            let width = max(proxy.size.width - Self.stopSize, 1)
-            let inset = Self.stopSize / 2
+            let width = max(proxy.size.width - stopSize, 1)
+            let inset = stopSize / 2
             ZStack(alignment: .topLeading) {
                 preview(gradient)
-                    .frame(width: width, height: Self.barHeight)
+                    .frame(width: width, height: barHeight)
                     .offset(x: inset)
                     .contentShape(Rectangle())
                     .onTapGesture { point in addStop(at: Double(point.x / width)) }
                 ForEach(Array(midpoints(of: gradient).enumerated()), id: \.offset) { _, mid in
                     midpointMark
-                        .position(x: inset + CGFloat(mid.at) * width, y: Self.barHeight + Self.stopSize / 2 + 1)
+                        .position(x: inset + CGFloat(mid.at) * width, y: barHeight + stopSize / 2 + 1)
                         .gesture(midpointDrag(mid.index, between: mid.span, width: width))
                 }
                 ForEach(gradient.stops.indices, id: \.self) { index in
                     stopMark(gradient.stops[index], isPicked: index == picked)
-                        .position(x: inset + CGFloat(gradient.stops[index].location) * width, y: Self.barHeight + Self.stopSize / 2 + 1)
+                        .position(x: inset + CGFloat(gradient.stops[index].location) * width, y: barHeight + stopSize / 2 + 1)
                         .gesture(stopDrag(index, of: gradient, width: width))
-                        .onTapGesture { picked = index }
+                        .onMouseDown { clicks in
+                            picked = index
+                            if clicks == 2 { openColor(of: index) }
+                        }
                 }
             }
         }
-        .frame(height: Self.barHeight + Self.stopSize + 2)
+        .frame(height: barHeight + stopSize + 2)
         .disabled(!control.enabled)
         .focusable()
         .focused($isFocused)
@@ -156,10 +170,10 @@ struct GradientEditor: View {
     private func stopMark(_ stop: PaintGradient.Stop, isPicked: Bool) -> some View {
         RoundedRectangle(cornerRadius: 2)
             .fill(Self.color(stop.color))
-            .frame(width: Self.stopSize, height: Self.stopSize)
+            .frame(width: stopSize, height: stopSize)
             .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isPicked ? Design.accent : Design.textPrimary, lineWidth: isPicked ? 2 : 1))
             .contentShape(Rectangle().inset(by: -3))
-            .help("Drag to move this stop, Option-drag to copy it, drag it off the bar to take it out")
+            .help("Double-click to change this stop\u{2019}s color. Drag to move it, Option-drag to copy it, drag it off the bar to take it out")
     }
 
     private var midpointMark: some View {
@@ -241,9 +255,20 @@ struct GradientEditor: View {
             let index = picked
             edit { $0.stops[index].location = ($0.stops[index].location + step).clamped(between: 0, and: 1) }
             return .handled
+        case .return:
+            guard !isReadOnly else { return .ignored }
+            openColor(of: picked)
+            return .handled
         default:
             return .ignored
         }
+    }
+
+    /// Opens the color panel on a stop's color.
+    private func openColor(of index: Int) {
+        guard !isReadOnly, control.enabled else { return }
+        picked = index
+        opens += 1
     }
 
     private func stopAccessibility(_ index: Int, of gradient: PaintGradient) -> some View {
@@ -262,6 +287,7 @@ struct GradientEditor: View {
                 let next = gradient.sortedStops.first { $0.location > stop.location }?.location ?? 1
                 addStop(at: (stop.location + next) / 2)
             }
+            .accessibilityAction(named: "Change Color") { openColor(of: index) }
             .accessibilityAction(named: "Remove") { removeStop(index) }
             .accessibilityAction(named: "Pick") { picked = index }
             .accessibilityAction(named: "Pick Next") { picked = (index + 1) % gradient.stops.count }
@@ -286,23 +312,18 @@ struct GradientEditor: View {
             // The buttons go under the fields where there is no room beside.
             InspectorRowLayout(least: 0, spacing: 6) {
                 HStack(spacing: 6) {
-                    HeldColorWell(name: "\(name) stop color", selection: Binding(
-                        get: {
+                    GradientStopWell(
+                        name: "Stop \(index + 1) color",
+                        color: held.picked ?? {
                             let c = stop.color.map { CGFloat($0) }
                             return CGColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: c[3])
-                        },
-                        set: { picked in
-                            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                                  let srgb = picked.converted(to: space, intent: .defaultIntent, options: nil),
-                                  let parts = srgb.components, parts.count >= 4
-                            else { return }
-                            let color = parts.prefix(4).map { Double($0).clamped(between: 0, and: 1) }
-                            edit { $0.stops[index].color = color }
-                        }
-                    ))
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .accessibilityLabel("Stop \(index + 1) color")
+                        }(),
+                        opens: opens
+                    ) { color in
+                        held.change(to: color, in: projectState, history: history) { set($0, ofStop: index) }
+                    }
+                    .frame(width: hasRoom ? 48 : 38, height: hasRoom ? 26 : 20)
+                    .help("The picked stop\u{2019}s color and opacity")
                     .disabled(isReadOnly)
                     Text("\(Int((stop.color[3] * 100).rounded()))%")
                         .font(Design.Typeface.numericSmall)
@@ -380,6 +401,15 @@ struct GradientEditor: View {
         guard !isReadOnly else { return }
         let at = time
         onEdit { $0.editGradient(at: at) { gradient in change(&gradient) } }
+    }
+
+    private func set(_ picked: CGColor, ofStop index: Int) {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let srgb = picked.converted(to: space, intent: .defaultIntent, options: nil),
+              let parts = srgb.components, parts.count >= 4
+        else { return }
+        let color = parts.prefix(4).map { Double($0).clamped(between: 0, and: 1) }
+        edit { if $0.stops.indices.contains(index) { $0.stops[index].color = color } }
     }
 
     private func addStop(at location: Double) {

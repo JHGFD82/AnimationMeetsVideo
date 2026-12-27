@@ -76,8 +76,8 @@ extension FocusedValues {
 /// text and for the editor alike.
 ///
 /// Text being typed in has them first, as everywhere on the Mac. Then
-/// Beat Match while it is open, then the active panel (`ActivePanel`, the
-/// one with the light border). With the browser, the clip bin or the effects panel
+/// Beat Match or the Shape Designer while it is open, then the active panel
+/// (`ActivePanel`, the one with the light border). With the browser, the clip bin or the effects panel
 /// active a command is that panel's or nothing: never the timeline's clip,
 /// greyed out behind it. The timeline and the viewer share theirs with the
 /// effects panel, which shows what is selected in them; each command goes
@@ -88,6 +88,7 @@ extension FocusedValues {
 /// here.
 struct EditCommands: Commands {
     @FocusedValue(\.beatMatchEditActions) private var beatMatch
+    @FocusedValue(\.designerEditActions) private var designer
     @FocusedValue(\.effectsEditActions) private var effects
     @FocusedValue(\.timelineEditActions) private var timeline
     @FocusedValue(\.browserEditActions) private var browser
@@ -150,7 +151,7 @@ struct EditCommands: Commands {
             case .clipBin: clipBin
             }
         }
-        for actions in [beatMatch] + panels {
+        for actions in [beatMatch, designer] + panels {
             if let action = actions?[keyPath: pick] { return action }
         }
         return nil

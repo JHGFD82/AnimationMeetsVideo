@@ -347,7 +347,7 @@ Still to come:
 - **Gradient fills** for fills and strokes alike: built for shapes, the
   rest planned; see [gradients.md](gradients.md).
 - **Combining shapes**: built. A shape's **Combine** (Separate, Unite,
-  Subtract, Intersect or Exclude) joins it to the shapes right above it
+  Subtract, Intersect or Exclude) joins it to the shapes right behind it
   in one outline, live; see
   [shape-designer.md](shape-designer.md#combining).
 - **Path operations** still planned: offset paths as shapes of their own

@@ -44,6 +44,7 @@ struct EffectDesignerBar<Controls: View>: View {
         .padding(.horizontal, Design.Space.rail)
         .frame(minHeight: 36)
         .rail(.raised)
+        .designerKeys(hud, key)
     }
 
     /// A view of its own, since it alone follows playing.

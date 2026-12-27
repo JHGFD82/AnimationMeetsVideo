@@ -42,14 +42,49 @@ extension [Effect] {
         return nil
     }
 
-    /// Moves the shape `id` past the next one in front of it, or behind.
-    mutating func moveShape(_ id: UUID, forward: Bool) {
-        let shapes = indices.filter { EffectKind.combinableShapes.contains(self[$0].kind) }
-        guard let place = shapes.firstIndex(where: { self[$0].id == id }) else { return }
-        let next = forward ? place + 1 : place - 1
-        guard shapes.indices.contains(next) else { return }
-        let effect = remove(at: shapes[place])
-        insert(effect, at: shapes[next])
+    /// The shapes' IDs from back to front.
+    private var shapeOrder: [UUID] { filter { EffectKind.combinableShapes.contains($0.kind) }.map(\.id) }
+
+    /// Moves the shapes `ids` together, in the order they have, to between
+    /// two others: `gap` counts from 0, behind every shape, to the number of
+    /// them, in front. What is between shapes in the stack, a Transform say,
+    /// stays behind those brought past it.
+    mutating func moveShapes(_ ids: Set<UUID>, toGap gap: Int) {
+        let order = shapeOrder, moved = order.filter(ids.contains)
+        guard let rearmost = moved.first.flatMap(order.firstIndex(of:)), (0...order.count).contains(gap) else { return }
+        let behind = order[..<gap].last { !ids.contains($0) }, ahead = order[gap...].first { !ids.contains($0) }
+        guard behind != nil || ahead != nil else { return }
+        let shapes = filter { moved.contains($0.id) }
+        removeAll { moved.contains($0.id) }
+        // Right past what they were brought in front of, or right behind
+        // what they were sent behind.
+        if let behind, rearmost < gap || ahead == nil, let index = index(of: behind) {
+            insert(contentsOf: shapes, at: index + 1)
+        } else if let ahead, let index = index(of: ahead) {
+            insert(contentsOf: shapes, at: index)
+        }
+    }
+
+    /// Whether `arrangeShapes` would move any.
+    func canArrangeShapes(_ ids: Set<UUID>, _ arrangement: ShapeArrangement) -> Bool {
+        let order = shapeOrder, moved = order.filter(ids.contains)
+        guard !moved.isEmpty else { return false }
+        return arrangement.isForward ? Array(order.suffix(moved.count)) != moved : Array(order.prefix(moved.count)) != moved
+    }
+
+    /// Brings the shapes `ids` forward or sends them back, past the next one
+    /// or all of them. Several stay together, from the frontmost or the
+    /// rearmost of them.
+    mutating func arrangeShapes(_ ids: Set<UUID>, _ arrangement: ShapeArrangement) {
+        guard canArrangeShapes(ids, arrangement) else { return }
+        let order = shapeOrder, places = order.indices.filter { ids.contains(order[$0]) }
+        guard let first = places.first, let last = places.last else { return }
+        switch arrangement {
+        case .toFront: moveShapes(ids, toGap: order.count)
+        case .forward: moveShapes(ids, toGap: Swift.min(last + 2, order.count))
+        case .backward: moveShapes(ids, toGap: Swift.max(first - 1, 0))
+        case .toBack: moveShapes(ids, toGap: 0)
+        }
     }
 
     /// Turns the shape `id` into a path of its outline at `time`, in its
@@ -58,5 +93,23 @@ extension [Effect] {
         guard let index = index(of: id), let path = self[index].convertedToPath(at: time) else { return nil }
         self[index] = path
         return path.id
+    }
+}
+
+/// Where a shape goes among a clip's shapes, as Illustrator's Arrange has it.
+enum ShapeArrangement: CaseIterable, Identifiable, Sendable {
+    case toFront, forward, backward, toBack
+
+    var id: Self { self }
+
+    var isForward: Bool { self == .toFront || self == .forward }
+
+    var name: String {
+        switch self {
+        case .toFront: "Bring to Front"
+        case .forward: "Bring Forward"
+        case .backward: "Send Backward"
+        case .toBack: "Send to Back"
+        }
     }
 }

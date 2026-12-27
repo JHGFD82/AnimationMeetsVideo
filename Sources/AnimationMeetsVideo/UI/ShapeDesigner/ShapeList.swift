@@ -1,35 +1,44 @@
 import CoreMedia
 import SwiftUI
 
-/// The shapes of the clip in the Shape Designer, in the order
-/// they are drawn, as the effects panel lists them: each with
-/// what it looks like, how it joins the ones over it, and whether it shows.
-/// A click picks one, Command-click adds one, Shift-click picks up to one;
-/// the arrows go through them, with Option they move the one picked
-/// back and forward, and Delete removes those picked.
+/// The shapes of the clip in the Shape Designer, the one in front at the
+/// top as in Illustrator's Layers panel: each with what it looks like, how
+/// it joins the ones under it, and whether it shows.
+///
+/// A click picks one, Command-click adds one, Shift-click picks up to one,
+/// and a double-click on a name renames it. Dragging a row moves the shapes
+/// picked in front of others or behind them; from the keyboard the arrows
+/// go through the rows, and with Option move the shapes. Everything else is
+/// in the right-click menu (`ShapeMenuItems`) and has the designer's keys.
 struct ShapeList: View {
-    let hud: KeyframeGraphHUDs
-    let key: KeyframeDesignerKey
-    let shapes: [Effect]
-    let canvas: ViewerCanvasState
-    /// The one whose settings are wanted.
-    let onPick: (UUID) -> Void
+    let actions: ShapeDesignActions
 
     @FocusState private var isFocused: Bool
     /// Where the arrows go on from.
     @State private var cursor: UUID?
+    @State private var renaming: UUID?
+    /// The rows being dragged and where they would go: how many shapes are
+    /// over the line, from the top of the list.
+    @State private var dragged: (ids: Set<UUID>, line: Int)?
+    @State private var drag = EscapableDrag()
 
-    private static let keys: Set<KeyEquivalent> = [.upArrow, .downArrow, .delete, .deleteForward]
+    static let rowHeight: CGFloat = 32
+    private static let keys: Set<KeyEquivalent> = [.upArrow, .downArrow]
+    private static let space = "ShapeList"
 
-    private var order: [UUID] { shapes.map(\.id) }
-    private var stack: [Effect] { hud.project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.effects ?? [] }
+    private var hud: KeyframeGraphHUDs { actions.hud }
+    private var canvas: ViewerCanvasState { actions.canvas }
 
     var body: some View {
-        let stack = stack, time = hud.sourceTime(of: key, followingPlay: false)
+        let shapes = actions.shapes, stack = actions.stack, time = hud.sourceTime(of: actions.key, followingPlay: false)
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(shapes) { shape in row(shape, in: stack, at: time) }
+                ForEach(shapes.reversed()) { shape in row(shape, among: shapes, in: stack, at: time) }
             }
+            .overlay(alignment: .topLeading) {
+                if let dragged { InsertionLine().offset(y: CGFloat(dragged.line) * Self.rowHeight - 3.5) }
+            }
+            .coordinateSpace(.named(Self.space))
             .padding(.vertical, Design.Space.tight)
         }
         .overlay {
@@ -42,42 +51,52 @@ struct ShapeList: View {
             }
         }
         .background(Design.Surface.sunken.color)
+        .contextMenu {
+            Button("Paste") { actions.paste() }.disabled(ShapeDesignActions.copiedShapes == nil)
+            Button("Select All") { actions.selectAll() }.disabled(shapes.isEmpty)
+        }
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
         .claimsKeys(Self.keys, while: $isFocused)
-        .onKeyPress(keys: [.upArrow, .downArrow]) { press in handle(press) ? .handled : .ignored }
-        .onDeleteKey(while: isFocused) {
-            guard !canvas.shapePicks.items.isEmpty else { return false }
-            remove(canvas.shapePicks.items)
-            return true
-        }
+        .onKeyPress(keys: Self.keys) { press in handle(press) ? .handled : .ignored }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Shapes, back to front")
+        .accessibilityLabel("Shapes, front to back")
     }
 
-    private func row(_ shape: Effect, in stack: [Effect], at time: CMTime) -> some View {
+    private func row(_ shape: Effect, among shapes: [Effect], in stack: [Effect], at time: CMTime) -> some View {
         let isPicked = canvas.shapePicks.contains(shape.id), joined = stack.isPainted(byAnother: shape)
         return HStack(spacing: Design.Space.close) {
             ShapeThumbnail(shape: shape, time: time)
                 .padding(.leading, joined ? Design.Space.step : 0)
-            Text(shape.displayName)
-                .font(Design.Typeface.label)
-                .foregroundStyle(shape.enabled ? Design.textPrimary : Design.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if renaming == shape.id {
+                ShapeNameField(name: shape.displayName) { name in
+                    renaming = nil
+                    if let name { actions.rename(shape.id, to: name) }
+                    isFocused = true
+                }
+            } else {
+                Text(shape.displayName)
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(shape.enabled ? Design.textPrimary : Design.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .onMouseDown { clicks in if clicks == 2 { renaming = shape.id } }
+            }
             Spacer(minLength: 0)
             if shape.id != shapes.first?.id { combineMenu(shape) }
-            Button { toggle(shape) } label: { Image(systemName: shape.enabled ? "eye" : "eye.slash") }
+            Button { actions.toggleShown([shape.id]) } label: { Image(systemName: shape.enabled ? "eye" : "eye.slash") }
                 .buttonStyle(.icon)
                 .help(shape.enabled ? "Hide this shape" : "Show this shape")
                 .accessibilityLabel(shape.enabled ? "Hide \(shape.displayName)" : "Show \(shape.displayName)")
         }
         .padding(.horizontal, Design.Space.step)
-        .frame(minHeight: 32)
+        .frame(height: Self.rowHeight)
         .background(isPicked ? Design.accent.opacity(isFocused ? 0.32 : 0.2) : .clear)
+        .opacity(dragged?.ids.contains(shape.id) == true ? 0.5 : 1)
         .contentShape(Rectangle())
         .onTapGesture { click(shape.id, flags: ClickKeys.current) }
+        .gesture(dragging(shape.id, count: shapes.count))
         .contextMenu { menu(shape) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(shape.displayName)
@@ -85,16 +104,21 @@ struct ShapeList: View {
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityAction { click(shape.id, flags: []) }
         .accessibilityAction(named: isPicked ? "Take Out of Selection" : "Add to Selection") { click(shape.id, flags: .command) }
-        .accessibilityAction(named: "Bring Forward") { move(shape.id, forward: true) }
-        .accessibilityAction(named: "Send Backward") { move(shape.id, forward: false) }
-        .accessibilityAction(named: "Remove") { remove([shape.id]) }
+        .accessibilityActions {
+            ForEach(ShapeArrangement.allCases) { arrangement in
+                Button(arrangement.name) { actions.arrange(actions.acted(on: shape.id), arrangement) }
+            }
+            Button("Duplicate") { actions.duplicate(actions.acted(on: shape.id)) }
+            Button("Rename") { renaming = shape.id }
+            Button("Delete") { actions.remove(actions.acted(on: shape.id)) }
+        }
     }
 
-    /// How it joins those over it, as its Combine setting.
+    /// How it joins those under it, as its Combine setting.
     private func combineMenu(_ shape: Effect) -> some View {
         let combining = shape.combining, canCombine = shape.isCombinableShape
         return Menu {
-            Picker("Combine", selection: Binding(get: { combining }, set: { set($0, on: shape) })) {
+            Picker("Combine", selection: Binding(get: { combining }, set: { actions.set($0, on: shape.id) })) {
                 ForEach(ShapeCombining.allCases) { Text($0.name).tag($0) }
             }
             .pickerStyle(.inline)
@@ -110,25 +134,52 @@ struct ShapeList: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(!canCombine)
-        .help(canCombine ? "How it joins the shape above it: \(combining.name)" : "An open path has no inside to combine")
+        .help(canCombine ? "How it joins the shape under it: \(combining.name)" : "An open path has no inside to combine")
         .accessibilityLabel("Combine \(shape.displayName)")
         .accessibilityValue(combining.name)
     }
 
+    /// A right-click acts on those picked, or on the shape under it alone
+    /// when it isn't one.
     @ViewBuilder private func menu(_ shape: Effect) -> some View {
-        let acted = canvas.shapePicks.contains(shape.id) ? canvas.shapePicks.items : [shape.id]
-        Button("Bring Forward") { move(shape.id, forward: true) }.disabled(shape.id == shapes.last?.id)
-        Button("Send Backward") { move(shape.id, forward: false) }.disabled(shape.id == shapes.first?.id)
+        let ids = actions.acted(on: shape.id)
+        Button("Cut") { actions.cut(ids) }
+        Button("Copy") { actions.copy(ids) }
+        Button("Paste") { actions.paste() }.disabled(ShapeDesignActions.copiedShapes == nil)
+        Button("Duplicate") { actions.duplicate(ids) }
+        Button(ids.count > 1 ? "Delete \(ids.count) Shapes" : "Delete") { actions.remove(ids) }
         Divider()
-        Button("Select All Shapes") { selectAll() }
-        Divider()
-        Button(acted.count > 1 ? "Remove \(acted.count) Shapes" : "Remove") { remove(acted) }
+        Button("Rename") { renaming = shape.id }
+        Button("Select All") { actions.selectAll() }
+        ShapeMenuItems(menu: ShapeMenu(actions: actions, state: ShapeMenuState(ids, in: actions)), hasKeys: false)
+    }
+
+    // MARK: Dragging
+
+    private func dragging(_ id: UUID, count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                guard drag.follow(onEscape: { dragged = nil }) else { return }
+                if dragged == nil, !canvas.shapePicks.contains(id) { click(id, flags: []) }
+                dragged = (actions.acted(on: id), Self.line(at: value.location.y, count: count))
+            }
+            .onEnded { _ in
+                defer { dragged = nil }
+                guard drag.end(), let dragged else { return }
+                actions.move(dragged.ids, toGap: count - dragged.line)
+            }
+    }
+
+    /// Between which rows a drag to `y` puts them: the number over it.
+    static func line(at y: CGFloat, count: Int) -> Int {
+        Int((y / rowHeight).rounded()).clamped(between: 0, and: count)
     }
 
     // MARK: Picking
 
     private func click(_ id: UUID, flags: NSEvent.ModifierFlags) {
         isFocused = true
+        let order = actions.shapes.map(\.id)
         if flags.contains(.command) {
             canvas.shapePicks.commandClick(id)
         } else if flags.contains(.shift) {
@@ -137,53 +188,55 @@ struct ShapeList: View {
             canvas.shapePicks.click(id)
         }
         cursor = id
-        if canvas.shapePicks.contains(id) { onPick(id) } else if let other = canvas.shapePicks.ordered(in: order).last { onPick(other) }
-    }
-
-    private func selectAll() {
-        canvas.shapePicks.selectAll(in: order)
-        if let front = order.last { onPick(front) }
+        if let shown = canvas.shapePicks.contains(id) ? id : canvas.shapePicks.ordered(in: order).last { actions.effects.select(effect: shown) }
     }
 
     private func handle(_ press: KeyPress) -> Bool {
-        switch press.key {
-        case .upArrow, .downArrow:
-            let up = press.key == .upArrow
-            if press.modifiers.contains(.option) {
-                guard let id = cursor ?? canvas.shapePicks.ordered(in: order).last else { return false }
-                move(id, forward: !up)
-                return true
-            }
-            guard let id = canvas.shapePicks.step(up ? -1 : 1, from: cursor, extending: press.modifiers.contains(.shift), in: order) else { return false }
-            cursor = id
-            onPick(id)
+        let up = press.key == .upArrow, picks = canvas.shapePicks
+        if press.modifiers.contains(.option) {
+            guard !picks.items.isEmpty else { return false }
+            let all = press.modifiers.contains(.shift)
+            actions.arrange(picks.items, up ? (all ? .toFront : .forward) : (all ? .toBack : .backward))
             return true
-        default: return false
         }
+        let order = actions.shapes.reversed().map(\.id), from = cursor.flatMap { picks.contains($0) ? $0 : nil } ?? picks.ordered(in: order).first
+        guard let id = canvas.shapePicks.step(up ? -1 : 1, from: from, extending: press.modifiers.contains(.shift), in: order) else { return false }
+        cursor = id
+        actions.effects.select(effect: id)
+        return true
+    }
+}
+
+/// A shape's name being typed: Return or a click elsewhere takes it, and
+/// Escape leaves it as it was.
+private struct ShapeNameField: View {
+    let name: String
+    /// Given nil when it was left.
+    let onEnd: (String?) -> Void
+
+    @State private var draft = ""
+    @State private var isOver = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("Name", text: $draft)
+            .textFieldStyle(.plain)
+            .font(Design.Typeface.label)
+            .focused($isFocused)
+            .onSubmit { end(draft) }
+            .onExitCommand { end(nil) }
+            .onChange(of: isFocused) { _, focused in if !focused { end(draft) } }
+            .onAppear {
+                draft = name
+                isFocused = true
+            }
+            .accessibilityLabel("Shape name")
     }
 
-    // MARK: Editing
-
-    private func toggle(_ shape: Effect) {
-        hud.history?.nameNextStep(shape.enabled ? "Hide Shape" : "Show Shape")
-        hud.onEdit { $0.editEffect(shape.id, ofClip: key.clipID, in: key.timelineID) { $0.enabled.toggle() } }
-    }
-
-    private func set(_ combining: ShapeCombining, on shape: Effect) {
-        hud.history?.nameNextStep("\(combining.name) Shapes")
-        hud.onEdit { $0.editEffect(shape.id, ofClip: key.clipID, in: key.timelineID) { $0.combining = combining } }
-    }
-
-    private func move(_ id: UUID, forward: Bool) {
-        hud.history?.nameNextStep(forward ? "Bring Forward" : "Send Backward")
-        hud.onEdit { _ = $0.editShapes(ofClip: key.clipID, in: key.timelineID) { $0.moveShape(id, forward: forward) } }
-    }
-
-    private func remove(_ ids: Set<UUID>) {
-        hud.history?.nameNextStep(ids.count > 1 ? "Remove Shapes" : "Remove Shape")
-        hud.onEdit { project in
-            for id in ids { project.removeEffect(id, fromClip: key.clipID, in: key.timelineID) }
-        }
+    private func end(_ name: String?) {
+        guard !isOver else { return }
+        isOver = true
+        onEnd(name)
     }
 }
 

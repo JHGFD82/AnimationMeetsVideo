@@ -889,6 +889,12 @@ struct EffectsPanel: View {
         )
     }
 
+    /// Whether these are the settings of one shape in the Shape Designer,
+    /// whose keys cut, copy, paste and delete whole shapes.
+    private var isOfDesignedShape: Bool {
+        onlyEffect.flatMap { selectedClip?.effect(id: $0) }.map { EffectKind.combinableShapes.contains($0.kind) } ?? false
+    }
+
     /// Delete removes the selected control, or else the selected effect;
     /// Command-D duplicates the selected effect.
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -898,8 +904,8 @@ struct EffectsPanel: View {
         let key = event.charactersIgnoringModifiers?.lowercased()
         // Command-V pastes below the selected effect, or at the end of the
         // selected clip's stack; a clip copied last is the timeline's to
-        // paste.
-        if flags == .command, key == "v", let clip = selectedClip, project.hasEffectStack(clip) || project.playsAudio(clip),
+        // paste, and shapes in the Shape Designer are the designer's.
+        if flags == .command, key == "v", !isOfDesignedShape, let clip = selectedClip, project.hasEffectStack(clip) || project.playsAudio(clip),
            EditorClipboard.shared.hasEffects, EditorClipboard.shared.clip == nil {
             paste(in: clip, below: state.selectedEffectID.flatMap { clip.effect(id: $0) })
             return true
@@ -929,7 +935,7 @@ struct EffectsPanel: View {
             pendingScroll = stop?.id
             return stop != nil
         }
-        if flags == .command, key == "a", showsKeyframeLanes, !(event.window?.firstResponder is NSText), state.keyframes.selectAll() {
+        if flags == .command, key == "a", showsKeyframeLanes, !(isOfDesignedShape && state.keyframes.isEmpty), !(event.window?.firstResponder is NSText), state.keyframes.selectAll() {
             return true
         }
         if event.keyCode == 53, flags.isEmpty, !state.keyframes.isEmpty, !ValueDragSession.isActive, !DragEscape.isActive {
@@ -951,6 +957,7 @@ struct EffectsPanel: View {
                 return true
             }
         }
+        if isOfDesignedShape, state.selectedControlID == nil { return false }
         guard let clip = selectedClip, let effectID = state.selectedEffectID,
               let effect = clip.effect(id: effectID)
         else {

@@ -2,11 +2,11 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 
-/// What a shape does to the shapes listed right above it (its Combine
-/// setting; see docs/shape-designer.md, "Combining"): nothing, or it joins
-/// them in one outline, which the first of them fills and strokes. Worked
-/// out as each frame is drawn, so every shape in it stays one that can be
-/// moved, changed and keyframed.
+/// What a shape does to the shapes right behind it, which the stack lists
+/// right above it (its Combine setting; see docs/shape-designer.md,
+/// "Combining"): nothing, or it joins them in one outline, which the first
+/// of them fills and strokes. Worked out as each frame is drawn, so every
+/// shape in it stays one that can be moved, changed and keyframed.
 enum ShapeCombining: String, CaseIterable, Identifiable, Sendable {
     case separate, unite, subtract, intersect, exclude
 
@@ -122,7 +122,7 @@ extension [Effect] {
     func combiningNote(for effect: Effect) -> String? {
         guard effect.combining != .separate, let index = index(of: effect.id) else { return nil }
         guard let group = drawnGroup(ofShapeAt: index), group.base != index else {
-            return effect.enabled ? "There is no shape right above it to combine with, so it draws on its own." : nil
+            return effect.enabled ? "There is no shape right behind it to combine with, so it draws on its own." : nil
         }
         return "Joined to \u{201C}\(self[group.base].displayName)\u{201D}, whose fill and stroke they share."
     }

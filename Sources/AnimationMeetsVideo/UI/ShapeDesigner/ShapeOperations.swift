@@ -1,37 +1,109 @@
 import CoreMedia
 import SwiftUI
 
-/// What the Shape Designer does to the shapes picked together, and to the
-/// points of a path picked on the picture. Each button that can't act now
-/// is dimmed, its help saying what it needs.
-struct ShapeOperations: View {
-    let hud: KeyframeGraphHUDs
-    let key: KeyframeDesignerKey
-    let canvas: ViewerCanvasState
-    let picked: Set<UUID>
-    /// Picks what an operation made or left, from back to front.
-    let onPick: ([UUID]) -> Void
+/// What joins the shapes picked together and takes them apart, in the Shape
+/// Designer's toolbar: Unite, Subtract, Intersect and Exclude, then
+/// Separate, Merge and Divide, or, where there isn't room, one menu of them
+/// all. One that can't act now is dimmed, its help saying what it needs.
+struct ShapeCombineBar: View {
+    let actions: ShapeDesignActions
+
+    var body: some View {
+        let stack = actions.stack, picked = actions.picked
+        let refusal = stack.whyNotCombined(picked), combined = stack.hasCombined(picked), undivided = stack.whyNotDivided(picked)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Design.Space.step) {
+                PanelTrack {
+                    ForEach(ShapeCombining.joining) { combining in
+                        PanelSegmentButton(
+                            glyph: .drawn { StrokeGlyphs.combining(combining, &$0, $1, $2) }, name: combining.name, isOn: false,
+                            help: refusal ?? "\(combining.name): \(combining.help)"
+                        ) { actions.combine(combining) }
+                    }
+                }
+                .disabled(refusal != nil)
+                rest(combined, undivided)
+            }
+            .fixedSize()
+            Menu("Combine") {
+                ForEach(ShapeCombining.joining) { combining in
+                    Button(combining.name) { actions.combine(combining) }.disabled(refusal != nil)
+                }
+                Divider()
+                rest(combined, undivided)
+            }
+            .fixedSize()
+            .help(refusal ?? "Join the shapes picked, or take them apart")
+        }
+        .layoutPriority(1)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Combine")
+    }
+
+    @ViewBuilder private func rest(_ combined: Bool, _ undivided: String?) -> some View {
+        Button("Separate") { actions.separate() }
+            .disabled(!combined)
+            .help(combined ? ShapeCombining.separate.help : "Pick a combined shape first")
+        Button("Merge") { actions.merge() }
+            .disabled(!combined)
+            .help(combined ? "Make paths of the outline as it is at the playhead, to edit point by point" : "Combine shapes first")
+        Button("Divide") { actions.divide() }
+            .disabled(undivided != nil)
+            .help(undivided ?? "Cut the shapes along each other\u{2019}s outlines, into a path for each part")
+    }
+}
+
+/// The toolbar's Points button, whose pop-over edits the points of the path
+/// picked, makes a path of another shape, and joins two open paths. It stays
+/// open while points are picked on the picture.
+struct ShapePointsButton: View {
+    let actions: ShapeDesignActions
+
+    @State private var isOpen = false
+
+    var body: some View {
+        let shapes = actions.shapes.filter { actions.picked.contains($0.id) }
+        let hasAny = shapes.count == 1 || shapes.count == 2 && shapes.allSatisfy { $0.kind == .path }
+        Toggle("Points", isOn: $isOpen)
+            .toggleStyle(.button)
+            .fixedSize()
+            .disabled(!hasAny && !isOpen)
+            .help(hasAny ? "Align, space, round, cut and join a path\u{2019}s points, or make a path of the shape" : "Pick one shape, or two paths, first")
+            .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+                ShapePoints(actions: actions)
+                    .frame(width: 260)
+            }
+    }
+}
+
+/// What the Shape Designer does to the points of a path picked on the
+/// picture. Each button that can't act now is dimmed, its help saying what
+/// it needs.
+struct ShapePoints: View {
+    let actions: ShapeDesignActions
 
     @State private var radius = 24.0
 
     var body: some View {
-        let clip = hud.project.clipAndLayer(key.clipID, in: key.timelineID)?.clip
-        ScrollView {
-            VStack(alignment: .leading, spacing: Design.Space.group) {
-                if let clip {
-                    pathfinder(clip.effects)
-                    let shown = clip.designedShapes.filter { picked.contains($0.id) }
-                    if shown.count == 1, let one = shown.first { points(of: one, in: clip) }
-                    if shown.count == 2, shown.allSatisfy({ $0.kind == .path }) { ends(clip.effects) }
+        let picked = actions.picked, shown = actions.shapes.filter { picked.contains($0.id) }
+        VStack(alignment: .leading, spacing: Design.Space.group) {
+            if let clip = actions.clip {
+                if shown.count == 1, let one = shown.first {
+                    points(of: one, in: clip)
+                } else if shown.count == 2, shown.allSatisfy({ $0.kind == .path }) {
+                    ends(clip.effects)
+                } else {
+                    Text("Pick one shape, or two paths.")
+                        .foregroundStyle(Design.textTertiary)
                 }
             }
-            .padding(Design.Space.rail)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(Design.Space.rail)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .font(Design.Typeface.label)
         .controlSize(.small)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Shape operations")
+        .accessibilityLabel("Points of the shape")
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -44,49 +116,11 @@ struct ShapeOperations: View {
         }
     }
 
-    // MARK: Combining
-
-    private func pathfinder(_ stack: [Effect]) -> some View {
-        let refusal = stack.whyNotCombined(picked), combined = stack.hasCombined(picked), undivided = stack.whyNotDivided(picked)
-        return section("Combine") {
-            PanelTrack {
-                ForEach(ShapeCombining.joining) { combining in
-                    PanelSegmentButton(
-                        glyph: .drawn { StrokeGlyphs.combining(combining, &$0, $1, $2) }, name: combining.name, isOn: false,
-                        help: refusal ?? "\(combining.name): \(combining.help)", fills: true
-                    ) {
-                        edit("\(combining.name) Shapes") { effects, _ in
-                            effects.combineShapes(picked, by: combining)
-                            return picked
-                        }
-                    }
-                }
-            }
-            .disabled(refusal != nil)
-            HStack(spacing: Design.Space.close) {
-                Button("Separate") {
-                    edit("Separate Shapes") { effects, _ in
-                        effects.separateShapes(picked)
-                        return picked
-                    }
-                }
-                .disabled(!combined)
-                .help(combined ? ShapeCombining.separate.help : "Pick a combined shape first")
-                Button("Merge") { edit("Merge Shapes") { effects, time in Set(effects.mergeShapes(picked, at: time)) } }
-                    .disabled(!combined)
-                    .help(combined ? "Make paths of the outline as it is at the playhead, to edit point by point" : "Combine shapes first")
-                Button("Divide") { edit("Divide Shapes") { effects, time in Set(effects.divideShapes(picked, at: time)) } }
-                    .disabled(undivided != nil)
-                    .help(undivided ?? "Cut the shapes along each other\u{2019}s outlines, into a path for each part")
-            }
-        }
-    }
-
     // MARK: Points
 
     @ViewBuilder private func points(of shape: Effect, in clip: TimelineClip) -> some View {
         if shape.kind == .path, let control = shape.control(.path) {
-            let path = control.freePath(at: hud.sourceTime(of: key, followingPlay: false))
+            let path = control.freePath(at: actions.hud.sourceTime(of: actions.key, followingPlay: false))
             let points = pickedPoints(of: shape.id, count: path.vertices.count)
             let driven = clip.effects.contains { $0.keyframing?.target == .control(effectID: shape.id, controlID: control.id) }
             section("Points") {
@@ -113,7 +147,7 @@ struct ShapeOperations: View {
                     Button("Cut at Point") {
                         guard let index = points.first else { return }
                         clearPoints(of: shape.id)
-                        edit("Cut Path") { effects, _ in
+                        actions.edit("Cut Path") { effects, _ in
                             let second = effects.cutPath(shape.id, at: index)
                             return [second ?? shape.id]
                         }
@@ -129,14 +163,7 @@ struct ShapeOperations: View {
                     .foregroundStyle(Design.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Convert to Path") {
-                    var made: UUID?
-                    edit("Convert to Path") { effects, time in
-                        made = effects.convertShapeToPath(shape.id, at: time)
-                        return made.map { [$0] } ?? [shape.id]
-                    }
-                    if made == nil {
-                        RefusalNotice.shared.tell("\u{201C}\(shape.displayName)\u{201D} has no size at the playhead, so there is no outline to make a path from.")
-                    }
+                    actions.convertToPath(shape.id)
                 }
                 .help("Turn the shape into a path of points, as it is at the playhead")
             }
@@ -165,7 +192,7 @@ struct ShapeOperations: View {
         return HStack(spacing: Design.Space.close) {
             Button(points.isEmpty ? "Round All Corners" : corners.count == 1 ? "Round Corner" : "Round Corners") {
                 clearPoints(of: id)
-                edit("Round Corners") { effects, _ in
+                actions.edit("Round Corners") { effects, _ in
                     guard let index = effects.index(of: id) else { return [] }
                     effects[index].changeControl(.path) { $0.mapPath { $0.roundCorners(corners, radius: radius) } }
                     return [id]
@@ -183,9 +210,9 @@ struct ShapeOperations: View {
     }
 
     private func ends(_ stack: [Effect]) -> some View {
-        let refusal = stack.whyNotJoined(picked)
+        let refusal = stack.whyNotJoined(actions.picked)
         return section("Ends") {
-            Button("Join Paths") { edit("Join Paths") { effects, time in effects.joinPaths(picked, at: time).map { [$0] } ?? picked } }
+            Button("Join Paths") { actions.joinPaths() }
                 .disabled(refusal != nil)
                 .help(refusal ?? "Make one path of the two, joined at their nearest ends")
         }
@@ -197,41 +224,24 @@ struct ShapeOperations: View {
     }
 
     private func pickedPoints(of id: UUID, count: Int) -> Set<Int> {
-        var points = canvas.pickedPoints(of: id, count: count)
-        if let one = PathHandles.Part(canvas.picked)?.vertex { points.insert(one) }
+        var points = actions.canvas.pickedPoints(of: id, count: count)
+        if let one = PathHandles.Part(actions.canvas.picked)?.vertex { points.insert(one) }
         return points.filter { $0 < count }
     }
 
     /// Before what changes how many points there are.
     private func clearPoints(of id: UUID) {
-        canvas.pickPoints([], of: id, count: 0)
-        canvas.picked = .move
+        actions.canvas.pickPoints([], of: id, count: 0)
+        actions.canvas.picked = .move
     }
 
     // MARK: Editing
 
     private func change(_ id: UUID, _ name: String, _ change: (inout FreePath) -> Void) {
-        edit(name) { effects, time in
+        actions.edit(name) { effects, time in
             guard let index = effects.index(of: id) else { return [] }
             effects[index].changeControl(.path) { $0.editPath(at: time, change) }
             return [id]
         }
-    }
-
-    /// Makes `change` to the clip's stack, at the playhead, as one step,
-    /// and picks what it returns.
-    private func edit(_ name: String, _ change: (inout [Effect], CMTime) -> Set<UUID>) {
-        let time = hud.sourceTime(of: key, followingPlay: false)
-        // In the stack's new order, which this view has only once it is
-        // drawn again.
-        var left: [UUID]?
-        hud.history?.nameNextStep(name)
-        hud.onEdit { project in
-            left = project.editShapes(ofClip: key.clipID, in: key.timelineID) { stack in
-                let ids = change(&stack, time)
-                return stack.map(\.id).filter(ids.contains)
-            }
-        }
-        if let left, !left.isEmpty { onPick(left) }
     }
 }

@@ -99,6 +99,7 @@ struct KeyframeDesigner: View {
                 }
                 .frame(minWidth: 700, minHeight: 400)
                 .background(Design.Surface.base.color)
+                .designerKeys(hud, key)
             } else {
                 message("This clip has no controls to keyframe. Add an effect to it first.")
             }

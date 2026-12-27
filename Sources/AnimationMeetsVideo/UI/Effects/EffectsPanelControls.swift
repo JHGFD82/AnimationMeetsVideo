@@ -196,9 +196,22 @@ extension EffectsPanel {
     }
 
     /// Under its Type, the gradient's stops, angle and settings, as the
-    /// inspector has them, across the panel. A keyframed one changes at the
-    /// playhead.
+    /// inspector has them: across the panel, or in a designer, whose control
+    /// column has room for them, beside its timeline's lanes. A keyframed one
+    /// changes at the playhead.
+    @ViewBuilder
     private func gradientRow(
+        _ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, select: @escaping () -> Void
+    ) -> some View {
+        let editor = gradientEditor(control, of: effect, c, effectDimmed: effectDimmed, select: select)
+        if onlyEffect != nil {
+            besideLane(editor.environment(\.hasRoomForGradients, true))
+        } else {
+            editor.modifier(AcrossLanes(id: control.id))
+        }
+    }
+
+    private func gradientEditor(
         _ control: EffectControl, of effect: Effect, _ c: RowContext, effectDimmed: Bool, select: @escaping () -> Void
     ) -> some View {
         PlayheadReader(playhead: playhead) { _ in
@@ -213,7 +226,6 @@ extension EffectsPanel {
         .environment(state)
         .opacity(effectDimmed ? 0.55 : 1)
         .onMouseDown { _ in if !state.isPicked(control.id) { select() } }
-        .modifier(AcrossLanes(id: control.id))
     }
 
     /// What a Fill or Stroke painting a gradient says of it in its row:
