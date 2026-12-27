@@ -99,13 +99,20 @@ struct BrowserPanel: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
+            // Kept for its place in the list and what is picked, but out of
+            // sight to the side and not just hidden: its monitors would
+            // hear the clicks and keys the card leaves this part of the
+            // window (`WindowInputBlock.isLive`).
+            tabs
+                .offset(x: designsShapes ? -10_000 : 0)
+                .disabled(designsShapes)
+                .accessibilityHidden(designsShapes)
             if designsShapes, let graphs {
                 DesignerAssets(hud: graphs) { newObjects?.addToDesign?($0) }
-            } else {
-                tabs
             }
         }
+        .clipped()
         .panelSurface(.base)
         .onReceive(NotificationCenter.default.publisher(for: .revealInBrowser)) { note in
             guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
