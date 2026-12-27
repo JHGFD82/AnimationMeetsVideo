@@ -26,7 +26,7 @@ struct TimelineFilmstrips: View {
     let onOpen: (UUID) -> Void
     let onRename: (UUID, String) -> Void
     /// Puts timelines dropped on one into it (`TimelinesList.onEmbedInto`).
-    let onEmbedInto: ([MediaPiece], UUID) -> Bool
+    let onEmbedInto: (MediaDragPayload, UUID) -> Bool
     /// VoiceOver's Embed, Duplicate, Delete and Find All, as on the list's
     /// rows.
     let onEmbed: (UUID) -> Void
@@ -167,7 +167,7 @@ struct TimelineFilmstrips: View {
             if !inside, skimming { skim?.end() }
         }
         .onChange(of: focused) { _, focused in
-            if !focused { skim?.end() }
+            if !focused, !ClipBinDrawer.isPlaying(in: skim) { skim?.end() }
         }
         // Out of sight, no preview is kept or built, and none is skimmed.
         .onDisappear {

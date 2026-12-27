@@ -229,6 +229,7 @@ extension ProjectStore {
         // The list as saved, tidied as if typed, and whatever the clips
         // have that it doesn't (a project saved before it was kept).
         for name in (file.keywords ?? []) + project.keywordNames { project.createKeyword(name) }
+        try restoreClipBin(file.clipBin ?? [], to: &project)
         // A timeline holding itself is refused here rather than only when
         // drawn (code-review-notes.md, F50).
         let nesting = project.deepestNesting()
@@ -359,6 +360,22 @@ extension ProjectStore {
         )
     }
 
+    /// Puts the saved clip bin back. A clip of a media file the project
+    /// doesn't have refuses the file, as one on a timeline does; one that
+    /// is no stretch at all, or there twice, is left out, since only a
+    /// hand edit makes either and nothing could be shown for it.
+    fileprivate static func restoreClipBin(_ entries: [ProjectFile.BinClipEntry], to project: inout EditingProject) throws {
+        for clip in entries.map(\.clip) {
+            guard project.mediaClip(id: clip.assetID) != nil else {
+                throw ProjectStoreError.invalidFile(
+                    "A clip of the clip bin (\(clip.id.uuidString.lowercased())) uses a media file the project doesn\u{2019}t have."
+                )
+            }
+            guard project.canStow(clip.piece), project.binClip(matching: clip.piece) == nil else { continue }
+            project.clipBin.append(clip)
+        }
+    }
+
     /// Refuses a file that gives two things one ID, as only a hand edit
     /// can (IDs are read without regard to case, too). The app takes an ID
     /// for one thing: two media files with one crashed the browser, two
@@ -373,6 +390,7 @@ extension ProjectStore {
         }
         try once(file.assets.map(\.id), "media files")
         try once(file.timelines.map(\.id), "timelines")
+        try once(file.clipBin?.map(\.id) ?? [], "clips of the clip bin")
         for timeline in file.timelines {
             try once(timeline.layers.map(\.id), "layers of the timeline \u{201C}\(timeline.name)\u{201D}")
             try once(timeline.sections?.map(\.id) ?? [], "sections of the timeline \u{201C}\(timeline.name)\u{201D}")

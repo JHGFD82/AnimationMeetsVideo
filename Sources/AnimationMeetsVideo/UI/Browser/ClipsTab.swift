@@ -410,7 +410,8 @@ struct ClipsTab: View {
             if !inside, skimming { skim?.end() }
         }
         .onChange(of: focused) { _, focused in
-            if !focused { skim?.end() }
+            // Lost to the clip bin, whose clip may be playing by now.
+            if !focused, !ClipBinDrawer.isPlaying(in: skim) { skim?.end() }
         }
         .onDisappear { skim?.end() }
         .onChange(of: order) { _, order in
@@ -558,6 +559,8 @@ struct ClipsTab: View {
             interaction.click(entry.id, flags: ClickKeys.current, snapshot: drawnSnapshot)
         case .addToTimeline:
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
+        case .addToClipBin:
+            addToClipBin(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
         case .skimForward:
             skimStep(entry, seconds: 1)
         case .skimBack:
@@ -629,6 +632,7 @@ struct ClipsTab: View {
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction { actions.perform(.select, entry) }
         .accessibilityAction(named: "Add to Timeline") { actions.perform(.addToTimeline, entry) }
+        .accessibilityAction(named: "Add to Clip Bin") { actions.perform(.addToClipBin, entry) }
         .accessibilityAction(named: "Skim Forward") { actions.perform(.skimForward, entry) }
         .accessibilityAction(named: "Skim Back") { actions.perform(.skimBack, entry) }
         .accessibilityAction(named: "Set Range Start") { actions.perform(.setRangeStart, entry) }
@@ -1272,6 +1276,9 @@ struct ClipsTab: View {
         Button(hasRange ? "Add Range to Timeline" : ids.count > 1 ? "Add \(ids.count) Clips to Timeline" : "Add to Timeline") {
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked))
         }
+        Button(hasRange ? "Add Range to Clip Bin" : ids.count > 1 ? "Add \(ids.count) Clips to Clip Bin" : "Add to Clip Bin") {
+            addToClipBin(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked))
+        }
         findAllButton(ids.compactMap { snapshot.byID[$0] }.map(findQuery(for:)))
         keywordMenu(ClipsTabModel.keywordTargets(from: entry.id, picked: picked, snapshot: snapshot))
         frameRateMenu(entry.clip)
@@ -1571,6 +1578,11 @@ struct ClipsTab: View {
               let clipID = result.clipIDs.first
         else { return RefusalNotice.shared.tellIfSound(pieces, refusedBy: activeTimelineID, in: project) }
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: result.layerID, timelineClipID: clipID)
+    }
+
+    /// Puts pieces in the clip bin, whether its drawer is open or not.
+    private func addToClipBin(_ pieces: [MediaPiece]) {
+        ClipBinNotice.stow(pieces, in: project) { project = $0 }
     }
 
     /// Takes the media wholly selected out of the project; false when no

@@ -13,5 +13,7 @@ struct BrowserSkimEndingTests {
         // The viewer's own transport plays the skimmed clip.
         #expect(!BrowserSkimEnding.endsSkim(.browser))
         #expect(!BrowserSkimEnding.endsSkim(.viewer))
+        // The clip bin plays its clips with the same skimmer.
+        #expect(!BrowserSkimEnding.endsSkim(.clipBin))
     }
 }

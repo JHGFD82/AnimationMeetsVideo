@@ -237,7 +237,7 @@ struct BrowserPanel: View {
             project: project, activeTimelineID: activeTimelineID,
             onOpen: onOpenTimeline,
             onEmbed: embed,
-            onEmbedInto: embed(_:into:),
+            onEmbedInto: { dropped, timelineID in embed(dropped.pieces, into: timelineID, takingFromBin: dropped.binClipIDs) },
             onDuplicate: { id in project.duplicateTimeline(id) },
             onRename: { id, name in project.renameTimeline(id, to: name) },
             onOpenInNewWindow: onOpenTimelineInNewWindow,
@@ -344,11 +344,15 @@ struct BrowserPanel: View {
     /// Puts pieces (timelines dropped on another in the Timelines tab) on
     /// one new layer at the top of `timelineID`, back to back from its
     /// start, as `embed` does for the active one. The first new clip is
-    /// selected when that is the timeline being edited. False when any of
+    /// selected when that is the timeline being edited. Those that were
+    /// clips of the clip bin leave it, in the same step. False when any of
     /// them can't go in.
     @discardableResult
-    private func embed(_ pieces: [MediaPiece], into timelineID: UUID) -> Bool {
-        guard let result = project.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return false }
+    private func embed(_ pieces: [MediaPiece], into timelineID: UUID, takingFromBin binClipIDs: [UUID] = []) -> Bool {
+        var edited = project
+        guard let result = edited.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return false }
+        edited.takeFromBin(binClipIDs)
+        project = edited
         if timelineID == activeTimelineID {
             selection = TimelineSelection(timelineID: timelineID, layerID: result.layerID, timelineClipID: clipID)
         }

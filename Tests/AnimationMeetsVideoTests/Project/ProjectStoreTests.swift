@@ -1704,6 +1704,61 @@ private struct Sandbox {
     }
 }
 
+@Suite struct ClipBinPersistenceTests {
+    @Test func theClipBinSurvivesSaveAndLoadAndIsOmittedWhenEmpty() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, assetID) = sandbox.makeProject()
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(!(try String(contentsOf: sandbox.projectJSON, encoding: .utf8)).contains("clipBin"))
+
+        project.stow([
+            MediaPiece(assetID: assetID, start: CMTime(value: 48048, timescale: 24000), end: CMTime(value: 96096, timescale: 24000)),
+            MediaPiece(assetID: assetID, start: CMTime(value: 1001, timescale: 24000), end: CMTime(value: 5005, timescale: 24000)),
+        ])
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.clipBin == project.clipBin)
+    }
+
+    private func load(_ sandbox: Sandbox, editing edit: (inout [[String: Any]]) -> Void) async throws -> EditingProject {
+        var (project, _, assetID) = sandbox.makeProject()
+        project.stow([MediaPiece(assetID: assetID, start: .zero, end: CMTime(value: 2, timescale: 1))])
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        var file = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: sandbox.projectJSON)) as? [String: Any])
+        var bin = try #require(file["clipBin"] as? [[String: Any]])
+        edit(&bin)
+        file["clipBin"] = bin
+        try JSONSerialization.data(withJSONObject: file).write(to: sandbox.projectJSON)
+        return try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter).project
+    }
+
+    /// As a clip on a timeline is: dropped, the next save would lose it.
+    @Test func aClipOfAFileTheProjectDoesntHaveIsRefused() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        do {
+            _ = try await load(sandbox) { $0[0]["asset"] = UUID().uuidString }
+            Issue.record("A clip bin with a clip of no file opened")
+        } catch ProjectStoreError.invalidFile(let detail) {
+            #expect(detail.contains("clip bin"), "\(detail)")
+        }
+    }
+
+    @Test func aStretchOfNothingOrThereTwiceIsLeftOut() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        let project = try await load(sandbox) { bin in
+            var again = bin[0], empty = bin[0]
+            again["id"] = UUID().uuidString
+            empty["id"] = UUID().uuidString
+            empty["end"] = empty["start"]
+            bin += [again, empty]
+        }
+        #expect(project.clipBin.count == 1)
+    }
+}
+
 @Suite struct SingingPersistenceTests {
     /// Written only once corrected, and a song said to have none is not the
     /// same as one never corrected.

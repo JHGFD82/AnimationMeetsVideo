@@ -102,8 +102,9 @@ extension EditingProject {
 
     /// Takes the assets out of the project with their uses: every clip of
     /// them is deleted (its layer stays), an effect taking one as its input
-    /// lets go of it, a matte wipe reading one goes back to noise, and a
-    /// clip tied to one as its music is untied.
+    /// lets go of it, a matte wipe reading one goes back to noise, a clip
+    /// tied to one as its music is untied, and what the clip bin has of
+    /// them goes.
     /// Returns those taken out.
     @discardableResult
     mutating func removeMedia(_ ids: some Sequence<UUID>) -> [UUID] {
@@ -131,6 +132,7 @@ extension EditingProject {
             }
         }
         clips.removeAll { removed.contains($0.id) }
+        clipBin.removeAll { removed.contains($0.assetID) }
         return Array(removed)
     }
 

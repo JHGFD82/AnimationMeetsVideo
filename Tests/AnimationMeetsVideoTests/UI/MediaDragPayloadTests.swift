@@ -37,6 +37,16 @@ import Testing
         #expect(loaded?.pieces == pieces)
     }
 
+    @Test func clipsOfTheClipBinSaySo() throws {
+        let pieces = [MediaPiece(assetID: UUID(), start: .zero, end: CMTime(value: 4, timescale: 1))]
+        let ids = [UUID()]
+        let dragged = MediaDragPayload(pieces: pieces, binClipIDs: ids)
+        let payload = try #require(MediaDragPayload(text: dragged.text))
+        #expect(payload == dragged)
+        #expect(MediaDragPayload([payload, MediaDragPayload(pieces: pieces)]) == MediaDragPayload(pieces: pieces + pieces, binClipIDs: ids))
+        #expect(!MediaDragPayload(pieces: pieces).text.contains("bin"))
+    }
+
     @Test func ordinaryTextIsNotAPayload() {
         #expect(MediaDragPayload(text: "hello") == nil)
         #expect(MediaDragPayload(text: "amv-media:{}") == nil)

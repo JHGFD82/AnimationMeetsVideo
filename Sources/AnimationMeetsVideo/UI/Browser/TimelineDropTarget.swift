@@ -10,7 +10,7 @@ struct TimelineDropPart: Hashable {
 }
 
 extension View {
-    /// Takes timelines dragged in the Timelines tab and embeds them in
+    /// Takes timelines dragged in the Timelines tab, or media, and puts them in
     /// `timelineID` (`onDrop`), as Embed in Active Timeline would the open
     /// one: back to back on a new layer at its top, from its start. While a
     /// drag it can take is over it, its part is in `hovered`, for the
@@ -18,16 +18,16 @@ extension View {
     /// itself or into one it is drawn into, isn't lit and does nothing.
     func timelineDropTarget(
         _ part: TimelineDropPart, project: EditingProject, hovered: Binding<Set<TimelineDropPart>>,
-        onDrop: @escaping ([MediaPiece], UUID) -> Bool
+        onDrop: @escaping (MediaDragPayload, UUID) -> Bool
     ) -> some View {
         dropDestination(for: MediaDragPayload.self) { payloads, _ in
             // A drag SwiftUI started (a timeline's name) has no end of its
             // own to tell the session.
             MediaDragSession.shared.end()
             hovered.wrappedValue.remove(part)
-            let pieces = payloads.flatMap(\.pieces)
-            guard project.canPlaceAll(pieces, in: part.timelineID) else { return false }
-            return onDrop(pieces, part.timelineID)
+            let dropped = MediaDragPayload(payloads)
+            guard project.canPlaceAll(dropped.pieces, in: part.timelineID) else { return false }
+            return onDrop(dropped, part.timelineID)
         } isTargeted: { inside in
             let session = MediaDragSession.shared
             if inside, session.isDragging, project.canPlaceAll(session.pieces, in: part.timelineID) {

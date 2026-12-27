@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The parts of the editor window that can be the active one.
 enum EditorPanel: Hashable {
-    case browser, viewer, sidePanel, timeline, effectsLibrary
+    case browser, viewer, sidePanel, timeline, effectsLibrary, clipBin
 
     /// Whether every key of the timeline's works with this the active panel:
     /// the viewer shows the timeline's picture and what is selected in it.

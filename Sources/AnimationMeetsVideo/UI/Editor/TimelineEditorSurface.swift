@@ -98,6 +98,10 @@ struct TimelineEditorSurface<Library: View>: View {
     /// As tall as the person makes it, not as tall as its layers need: its
     /// areas share whatever height it has and scroll the rest.
     @AppStorage(Preferences.timelineHeight) private var timelineHeight: Double = 280
+    /// The clip bin's drawer over the timeline: opened to stay, and how
+    /// tall (docs/clip-bin.md).
+    @AppStorage(Preferences.showsClipBin) private var showsClipBin = false
+    @AppStorage(Preferences.clipBinHeight) private var clipBinHeight = ClipBinMetrics.defaultHeight
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
     /// The Effects Library at the right end of the timeline, and which tab it is on.
     @AppStorage(Preferences.showsEffectsLibrary) private var showsEffectsLibrary = false
@@ -481,10 +485,46 @@ struct TimelineEditorSurface<Library: View>: View {
         }
     }
 
+    // MARK: - Clip bin
+
+    /// What the open clip bin takes at least of the window's height, which
+    /// the timeline leaves it.
+    private var openBinMinHeight: CGFloat {
+        showsClipBin && patternSession == nil ? ClipBinMetrics.minHeight : 0
+    }
+
+    /// The clip bin's drawer under the panels over the timeline, `room`
+    /// being how tall it can be.
+    private func clipBinHolder(room: CGFloat) -> ClipBinHolder<some View> {
+        let height = ClipBinMetrics.height(clipBinHeight, room: room)
+        return ClipBinHolder(
+            isOpen: showsClipBin, isOffered: patternSession == nil, height: height, count: project.clipBin.count,
+            takes: { [project] in $0.contains(where: project.canStow) }
+        ) {
+            ClipBinDrawer(
+                project: shown,
+                height: Binding(get: { height }, set: { clipBinHeight = Double($0) }),
+                maxHeight: ClipBinMetrics.height(.infinity, room: room),
+                onAddToTimeline: useBinClips
+            )
+            .editorPanel(.clipBin, activePanel)
+            .disabled(designsOnPicture)
+        }
+    }
+
+    /// Puts clips of the bin on a new layer of the open timeline, back to
+    /// back from its start, as Add to Timeline in the browser puts clips.
+    private func useBinClips(_ ids: [UUID]) {
+        let pieces = project.binPieces(ids)
+        guard !pieces.isEmpty else { return }
+        place(pieces, onLayer: nil, at: .zero, newLayer: nil, takingFromBin: ids)
+    }
+
     private var editor: some View {
         GeometryReader { geometry in
-            let maxTimelineHeight = max(minTimelineHeight, geometry.size.height - minTopAreaHeight)
+            let maxTimelineHeight = max(minTimelineHeight, geometry.size.height - minTopAreaHeight - openBinMinHeight)
             let resolvedTimelineHeight = CGFloat(timelineHeight).clamped(between: minTimelineHeight, and: maxTimelineHeight)
+            let binRoom = geometry.size.height - minTopAreaHeight - resolvedTimelineHeight
 
             VStack(spacing: 0) {
                 TimelineHeaderBar(
@@ -602,13 +642,17 @@ struct TimelineEditorSurface<Library: View>: View {
                 }
                 .editorAnimation(Design.Motion.panel, value: showsSidePanel)
                 .frame(maxHeight: .infinity)
+                .modifier(clipBinHolder(room: binRoom))
 
                 // The Pattern Designer's card has the other designers' grip.
                 if patternSession == nil {
                     TimelineResizeHandle(
                         height: Binding(get: { resolvedTimelineHeight }, set: { timelineHeight = Double($0) }),
                         minHeight: minTimelineHeight,
-                        maxHeight: maxTimelineHeight
+                        maxHeight: maxTimelineHeight,
+                        isBinOpen: showsClipBin,
+                        binCount: project.clipBin.count,
+                        onClick: { showsClipBin.toggle() }
                     )
                 }
 
@@ -906,10 +950,11 @@ struct TimelineEditorSurface<Library: View>: View {
     /// in the order it was dragged. Dropped on a layer it goes onto it at the
     /// drop time, if it all fits and the layer is the right kind; otherwise,
     /// or dropped elsewhere, onto new layers at `newLayer`, or at the top
-    /// and of each asset's default kind.
+    /// and of each asset's default kind. Clips from the clip bin leave it.
     fileprivate func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace? = nil) -> Bool {
         activePanel.current = .timeline
-        return place(payloads.flatMap(\.pieces), onLayer: layerID, at: time, newLayer: newLayer)
+        let dropped = MediaDragPayload(payloads)
+        return place(dropped.pieces, onLayer: layerID, at: time, newLayer: newLayer, takingFromBin: dropped.binClipIDs)
     }
 
     /// Files dragged in from the Finder are imported into the library, then
@@ -971,13 +1016,19 @@ struct TimelineEditorSurface<Library: View>: View {
         }
     }
 
+    /// Puts pieces on the timeline and selects the first new clip. Those
+    /// that were `binClipIDs` of the clip bin leave it in the same step, so
+    /// one Undo puts them back; none do when they couldn't be placed.
     @discardableResult
-    private func place(_ pieces: [MediaPiece], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) -> Bool {
+    private func place(
+        _ pieces: [MediaPiece], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?, takingFromBin binClipIDs: [UUID] = []
+    ) -> Bool {
         var firstClip: (layerID: UUID, clipID: UUID)?
-        if let layerID, let added = project.addPieces(pieces, intoLayer: layerID, in: timelineID, at: time, mutingSound: mutesAddedSound),
+        var edited = project
+        if let layerID, let added = edited.addPieces(pieces, intoLayer: layerID, in: timelineID, at: time, mutingSound: mutesAddedSound),
            let clipID = added.first {
             firstClip = (layerID, clipID)
-        } else if let result = project.addPieces(pieces, intoTimeline: timelineID, at: time, kind: newLayer?.kind, end: newLayer?.end ?? .top, mutingSound: mutesAddedSound),
+        } else if let result = edited.addPieces(pieces, intoTimeline: timelineID, at: time, kind: newLayer?.kind, end: newLayer?.end ?? .top, mutingSound: mutesAddedSound),
                   let clipID = result.clipIDs.first {
             firstClip = (result.layerID, clipID)
         }
@@ -985,6 +1036,8 @@ struct TimelineEditorSurface<Library: View>: View {
             RefusalNotice.shared.tellIfSound(pieces, refusedBy: timelineID, in: project)
             return false
         }
+        edited.takeFromBin(binClipIDs)
+        project = edited
         selection = TimelineSelection(timelineID: timelineID, layerID: firstClip.layerID, timelineClipID: firstClip.clipID)
         return true
     }
@@ -1344,12 +1397,27 @@ extension TimelineEditorSurface where Library == EmptyView {
 /// A draggable divider that lets the timeline's height be resized relative
 /// to the viewer/inspector area above it — previously fixed, splitting the
 /// window roughly in half regardless of how much space the timeline needed.
+///
+/// A click on it, a press that doesn't move, opens and closes the clip bin,
+/// the drawer behind it (docs/clip-bin.md).
 struct TimelineResizeHandle: View {
     @Binding var height: CGFloat
     let minHeight: CGFloat
     let maxHeight: CGFloat
+    var isBinOpen = false
+    /// How many clips are in the bin, which VoiceOver says.
+    var binCount = 0
+    let onClick: () -> Void
 
     @State private var dragStartHeight: CGFloat?
+    /// Whether the press has gone far enough to be a drag; from then on it
+    /// is one, also back where it began.
+    @State private var hasMoved = false
+    /// How far a press goes before it resizes, as a filmstrip's before it
+    /// drags: a click's few stray points don't.
+    static let dragThreshold: CGFloat = 3
+    /// How far VoiceOver's adjust moves it.
+    private static let step: CGFloat = 40
     /// True while the drag lasts, however it ends. A drag cancelled (the
     /// app put away mid-drag) never calls `onEnded`; this is reset then
     /// too, and clears what the drag kept, so the next drag doesn't start
@@ -1381,16 +1449,41 @@ struct TimelineResizeHandle: View {
                 .updating($isDragging) { _, dragging, _ in dragging = true }
                 .onChanged { value in
                     let start = dragStartHeight ?? height
-                    if dragStartHeight == nil { dragStartHeight = height }
-                    height = min(maxHeight, max(minHeight, start - value.translation.height))
+                    if dragStartHeight == nil {
+                        dragStartHeight = height
+                        hasMoved = false
+                    }
+                    if hypot(value.translation.width, value.translation.height) >= Self.dragThreshold { hasMoved = true }
+                    guard hasMoved else { return }
+                    resize(to: start - value.translation.height)
                 }
                 .onEnded { _ in
                     dragStartHeight = nil
+                    if !hasMoved { onClick() }
                 }
         )
+        // `hasMoved` is left for `onEnded`, whichever comes first.
         .onChange(of: isDragging) { _, dragging in
             if !dragging { dragStartHeight = nil }
         }
+        .help(isBinOpen ? "Drag to resize the timeline. Click to close the clip bin." : "Drag to resize the timeline. Click to open the clip bin.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Timeline height and clip bin")
+        .accessibilityValue("\(Int(height)) points, clip bin \(isBinOpen ? "open" : "closed"), \(binCount == 1 ? "1 clip" : "\(binCount) clips") in it")
+        .accessibilityHint("Press to open or close the clip bin; adjust to resize the timeline")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, onClick)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: resize(to: height + Self.step)
+            case .decrement: resize(to: height - Self.step)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func resize(to tall: CGFloat) {
+        height = min(maxHeight, max(minHeight, tall))
     }
 }
 

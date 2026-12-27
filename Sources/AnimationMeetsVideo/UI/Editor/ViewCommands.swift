@@ -150,6 +150,7 @@ struct PanelMenuItems: View {
     @AppStorage(Preferences.sidePanelTab) private var sideTab = SidePanelTab.inspector
     @AppStorage(Preferences.showsEffectsLibrary) private var showsEffectsLibrary = false
     @AppStorage(Preferences.showsAudioMeter) private var showsMeter = false
+    @AppStorage(Preferences.showsClipBin) private var showsClipBin = false
 
     var body: some View {
         Menu("Browser") {
@@ -164,6 +165,8 @@ struct PanelMenuItems: View {
                 if on { sideTab = .inspector }
             }
         ))
+        Toggle("Clip Bin", isOn: $showsClipBin)
+            .help("Open the drawer over the timeline that keeps clips until they are used")
         // Off, it goes back to the inspector, as Shift-E does.
         Toggle("Effects", isOn: Binding(
             get: { showsSidePanel && sideTab == .effects },

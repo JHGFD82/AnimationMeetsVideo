@@ -90,6 +90,10 @@ enum Preferences {
     // MARK: Layout
 
     static let timelineHeight = "timelineHeight"
+    /// The clip bin's drawer over the timeline: opened to stay, and how
+    /// tall, which sizes its thumbnails.
+    static let showsClipBin = "showsClipBin"
+    static let clipBinHeight = "clipBinHeight"
     /// How tall the Beat Match and Motion Designer cards stand over the
     /// timeline (`DraftCard`), each kept on its own.
     static let beatMatchCardHeight = "beatMatchCardHeight"
@@ -233,7 +237,7 @@ enum Preferences {
     /// Everything about where the panels are and how big: their sizes,
     /// which are open and on which tab, and the timeline's areas.
     static let layoutKeys = [
-        timelineHeight, browserWidth, inspectorPanelWidth, effectsPanelWidth,
+        timelineHeight, showsClipBin, clipBinHeight, browserWidth, inspectorPanelWidth, effectsPanelWidth,
         showsSidePanel, sidePanelTab, showsEffectsLibrary, effectsLibraryTab,
         showsAudioMeter, browserTab, timelineAreaLayout, effectsPanelShowsKeyframeLanes,
         beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight, patternDesignerSettingsWidth,

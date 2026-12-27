@@ -46,7 +46,7 @@ struct TimelinesList: View {
     /// Puts pieces (timelines dragged onto another, or chosen from Embed
     /// In) into the timeline given, on one new layer at its top; false
     /// when they can't go.
-    var onEmbedInto: ([MediaPiece], UUID) -> Bool = { _, _ in false }
+    var onEmbedInto: (MediaDragPayload, UUID) -> Bool = { _, _ in false }
     let onDuplicate: (UUID) -> Void
     var onRename: (UUID, String) -> Void = { _, _ in }
     /// Opens a timeline in a window of its own; nil where there is none.

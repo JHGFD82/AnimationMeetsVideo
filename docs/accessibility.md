@@ -37,6 +37,8 @@ on a selection greyed out in another:
   tabs or bars gives the keyboard to the list (`listFocus`). The list
   keeps SwiftUI's focus while another panel is worked in, so its handlers
   ask `ActivePanel.hasKeys` first.
+- **The clip bin**, while its drawer is open: ←, →, Home and End, E, ⌫, ⌘A
+  and Esc, on its clips ([clip-bin.md](clip-bin.md)).
 - **The Effects Library**: none of its own yet.
 - **Everywhere**: Space, J, K and L, which play, ⇧E, which shows and
   hides the effects panel, and the menus' ⌘ shortcuts, except the
@@ -422,6 +424,13 @@ control with the keyboard keeps Space to press it.
   headings saying whether what is under them is shown or hidden, with an
   action for it; Left and Right do the same with the keyboard (see
   [browser.md](browser.md), "Keyboard and VoiceOver").
+- **The clip bin** (see [clip-bin.md](clip-bin.md)): each clip reads its
+  name, season, episode and length, and has Play (for the pointer resting
+  on it), Add to Timeline, Remove from Clip Bin and Show in Clips Browser.
+  A browser clip's Add to Clip Bin is the path for dragging one in. The
+  bar above the timeline is a button that opens and closes the bin, and
+  adjusts the timeline's height; the bin's own grip adjusts its height, or
+  takes ↑ and ↓ once focused.
 - **File info** (see [file-info.md](file-info.md)): a browser file reads
   its season, episode and order after its name and has an Edit Info
   action, the keyboard path to its labelled info button; on a file

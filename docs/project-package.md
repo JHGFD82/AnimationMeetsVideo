@@ -371,7 +371,9 @@ Requirements for the file:
   chooses its own, and the project's `jointAudioCrossfade` only when it
   isn't `"sCurve"`. The project's `beatFrameThreshold` (0 to 1, which
   frame a beat goes on; see [timeline.md](timeline.md#snapping)) is
-  written only when it isn't 0.8. A clip's and a section's `color` (`"#RRGGBB"`,
+  written only when it isn't 0.8. The project's `clipBin`, the clips put by
+  for later (`id`, `asset`, `start`, `end`; see
+  [clip-bin.md](clip-bin.md#saved)), is written only when there are any. A clip's and a section's `color` (`"#RRGGBB"`,
   uppercase) is written only once the person has given it one (see
   [bar-colors.md](bar-colors.md#saving)).
 - Written atomically so a crash cannot leave a half-written file.

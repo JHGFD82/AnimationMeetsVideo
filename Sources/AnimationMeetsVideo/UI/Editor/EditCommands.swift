@@ -38,6 +38,7 @@ private struct BeatMatchEditKey: FocusedValueKey { typealias Value = EditMenuAct
 private struct EffectsEditKey: FocusedValueKey { typealias Value = EditMenuActions }
 private struct TimelineEditKey: FocusedValueKey { typealias Value = EditMenuActions }
 private struct BrowserEditKey: FocusedValueKey { typealias Value = EditMenuActions }
+private struct ClipBinEditKey: FocusedValueKey { typealias Value = EditMenuActions }
 
 extension FocusedValues {
     /// Beat Match's beats and sections, while it is open.
@@ -63,6 +64,12 @@ extension FocusedValues {
         get { self[BrowserEditKey.self] }
         set { self[BrowserEditKey.self] = newValue }
     }
+
+    /// The clip bin's clips, while its drawer is open.
+    var clipBinEditActions: EditMenuActions? {
+        get { self[ClipBinEditKey.self] }
+        set { self[ClipBinEditKey.self] = newValue }
+    }
 }
 
 /// The Edit menu's Cut, Copy, the Pastes, Duplicate, Delete and Select All, for
@@ -70,7 +77,7 @@ extension FocusedValues {
 ///
 /// Text being typed in has them first, as everywhere on the Mac. Then
 /// Beat Match while it is open, then the active panel (`ActivePanel`, the
-/// one with the light border). With the browser or the effects panel
+/// one with the light border). With the browser, the clip bin or the effects panel
 /// active a command is that panel's or nothing: never the timeline's clip,
 /// greyed out behind it. The timeline and the viewer share theirs with the
 /// effects panel, which shows what is selected in them; each command goes
@@ -84,6 +91,7 @@ struct EditCommands: Commands {
     @FocusedValue(\.effectsEditActions) private var effects
     @FocusedValue(\.timelineEditActions) private var timeline
     @FocusedValue(\.browserEditActions) private var browser
+    @FocusedValue(\.clipBinEditActions) private var clipBin
     @FocusedValue(\.activePanel) private var activePanel
 
     var body: some Commands {
@@ -139,6 +147,7 @@ struct EditCommands: Commands {
             case .timeline: timeline
             case .effects: effects
             case .browser: browser
+            case .clipBin: clipBin
             }
         }
         for actions in [beatMatch] + panels {
@@ -148,13 +157,14 @@ struct EditCommands: Commands {
     }
 
     /// A part of the editor with commands of its own.
-    enum Part { case timeline, effects, browser }
+    enum Part { case timeline, effects, browser, clipBin }
 
     /// The parts asked for a command, in order, while `panel` is active.
     nonisolated static func parts(for panel: EditorPanel?) -> [Part] {
         switch panel {
         case .timeline: [.timeline, .effects]
         case .browser: [.browser]
+        case .clipBin: [.clipBin]
         case .sidePanel: [.effects]
         case .effectsLibrary: []
         case .viewer, nil: [.effects, .timeline]
