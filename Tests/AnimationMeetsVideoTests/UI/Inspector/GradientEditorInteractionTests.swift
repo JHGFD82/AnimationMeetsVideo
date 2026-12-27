@@ -75,8 +75,8 @@ struct GradientEditorInteractionTests {
         #expect(kept.gradient?.stops[1].color == [1, 0, 0, 1])
     }
 
-    /// Each stop is dragged by itself, and a click on the bar between them
-    /// adds one.
+    /// Each stop is dragged by itself, a click on the bar between them
+    /// adds one, and one dragged off the bar goes.
     @Test func stopsAreDraggedAndAdded() async throws {
         let kept = try Kept()
         let harness = EventHarness(Row(kept: kept), size: CGSize(width: 400, height: 260))
@@ -87,7 +87,12 @@ struct GradientEditorInteractionTests {
         #expect(kept.gradient?.stops[1].location == 1)
         try await harness.click(at: CGPoint(x: 28 + 172, y: 33))
         try await waitUntil("a stop to be added") { kept.gradient?.stops.count == 3 }
-        #expect(kept.gradient?.stops.contains { abs($0.location - 0.5) < 0.02 } == true)
+        #expect(kept.gradient?.stops.contains { abs($0.location - 0.5) < 0.01 } == true)
+        let last = CGPoint(x: 28 + 344, y: 55), off = CGPoint(x: last.x, y: last.y + 60)
+        try await harness.press(at: last, dragTo: off)
+        harness.mouse(.leftMouseUp, at: off)
+        try await waitUntil("the last stop to be taken out") { kept.gradient?.stops.count == 2 }
+        #expect(kept.gradient?.stops.allSatisfy { $0.location < 0.9 } == true)
     }
 }
 }

@@ -65,7 +65,7 @@ struct GradientEditor: View {
         if let gradient = control.gradient(at: time) {
             let shown = draggedGradient(gradient)
             VStack(alignment: .leading, spacing: hasRoom ? 10 : 6) {
-                bar(shown)
+                bar(shown, of: gradient)
                 pickedStopRow(shown)
                 settings(shown)
             }
@@ -98,31 +98,47 @@ struct GradientEditor: View {
         return shown
     }
 
-    private func bar(_ gradient: PaintGradient) -> some View {
+    /// Where a stop's mark is: its place, or the one it is dragged to.
+    private func location(ofStop index: Int, in kept: PaintGradient) -> Double {
+        if let dragged, dragged.index == index, !dragged.isMidpoint, !dragged.copies { dragged.location } else { kept.stops[index].location }
+    }
+
+    private func isLeaving(_ index: Int) -> Bool { dragged?.index == index && dragged?.leaving == true }
+
+    /// `gradient` is as it shows with the drag under way and `kept` as it
+    /// was before: a mark stays, faint, while it is off the bar, since the
+    /// drag ends unheard if its view goes.
+    private func bar(_ gradient: PaintGradient, of kept: PaintGradient) -> some View {
         GeometryReader { proxy in
             let width = max(proxy.size.width - stopSize, 1)
             let inset = stopSize / 2
             ZStack(alignment: .topLeading) {
                 preview(gradient)
                     .frame(width: width, height: barHeight)
-                    .offset(x: inset)
                     .contentShape(Rectangle())
                     .onTapGesture { point in addStop(at: Double(point.x / width)) }
+                    .offset(x: inset)
                 ForEach(Array(midpoints(of: gradient).enumerated()), id: \.offset) { _, mid in
                     midpointMark
                         .position(x: inset + CGFloat(mid.at) * width, y: barHeight + stopSize / 2 + 1)
                         .gesture(midpointDrag(mid.index, between: mid.span, width: width))
                 }
-                ForEach(gradient.stops.indices, id: \.self) { index in
+                ForEach(kept.stops.indices, id: \.self) { index in
                     // Heard on the mark before it is placed: placed, it fills
                     // the bar, and the last stop's would take every click.
-                    stopMark(gradient.stops[index], isPicked: index == picked)
-                        .gesture(stopDrag(index, of: gradient, width: width))
+                    stopMark(kept.stops[index], isPicked: index == picked)
+                        .opacity(isLeaving(index) ? 0.3 : 1)
+                        .gesture(stopDrag(index, of: kept, width: width))
                         .onMouseDown(outset: CGSize(width: 3, height: 3)) { clicks in
                             picked = index
                             if clicks == 2 { openColor(of: index) }
                         }
-                        .position(x: inset + CGFloat(gradient.stops[index].location) * width, y: barHeight + stopSize / 2 + 1)
+                        .position(x: inset + CGFloat(location(ofStop: index, in: kept)) * width, y: barHeight + stopSize / 2 + 1)
+                }
+                if let dragged, dragged.copies, kept.stops.indices.contains(dragged.index) {
+                    stopMark(kept.stops[dragged.index], isPicked: false)
+                        .position(x: inset + CGFloat(dragged.location) * width, y: barHeight + stopSize / 2 + 1)
+                        .allowsHitTesting(false)
                 }
             }
         }
@@ -204,6 +220,8 @@ struct GradientEditor: View {
 
     // MARK: Dragging
 
+    /// `gradient` is the one before the drag: each step is measured from
+    /// where the stop was, not from where the last step put it.
     private func stopDrag(_ index: Int, of gradient: PaintGradient, width: CGFloat) -> some Gesture {
         // Not in the mark's own space, which goes along with the drag.
         DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -233,7 +251,7 @@ struct GradientEditor: View {
         DragGesture(minimumDistance: 1)
             .onChanged { drag in
                 guard !isReadOnly, span.upperBound > span.lowerBound else { return }
-                let x = Double(drag.location.x / width)
+                let x = Double((drag.location.x - stopSize / 2) / width)
                 let share = ((x - span.lowerBound) / (span.upperBound - span.lowerBound)).clamped(between: 0.01, and: 0.99)
                 dragged = (index, share, true, false, false)
             }
