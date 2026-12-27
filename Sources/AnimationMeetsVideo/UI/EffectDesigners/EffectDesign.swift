@@ -47,7 +47,9 @@ enum EffectDesignerKind: String, CaseIterable, Identifiable, Hashable, Sendable 
 
     var defaultHeight: CGFloat {
         switch self {
-        case .text, .shape: 450
+        case .text: 450
+        // Down to the colors of its fill, a gradient's stops among them.
+        case .shape: 530
         case .waveform, .color: 490
         }
     }

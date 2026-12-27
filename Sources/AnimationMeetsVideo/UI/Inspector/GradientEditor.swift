@@ -125,6 +125,9 @@ struct GradientEditor: View {
             }
         }
         .frame(height: barHeight + stopSize + 2)
+        // With the color panel in front, the click on the next stop is that
+        // stop's too and doesn't only bring the window back.
+        .allowsWindowActivationEvents(true)
         .disabled(!control.enabled)
         .focusable()
         .focused($isFocused)

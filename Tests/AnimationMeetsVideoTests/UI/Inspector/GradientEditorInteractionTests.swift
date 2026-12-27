@@ -64,7 +64,14 @@ struct GradientEditorInteractionTests {
         pick(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
         try await waitUntil("the second stop to be red") { kept.gradient?.stops[1].color == [1, 0, 0, 1] }
         #expect(kept.gradient?.stops[0] == before.stops[0])
+        // With the panel in front, as it is after a color was picked there.
+        NSColorPanel.shared.makeKeyAndOrderFront(nil)
         try await harness.click(at: stop(0))
+        let first = try #require(kept.gradient?.stops[0].color)
+        try await waitUntil("the panel to be on the first stop; \(harness.delivered); key \(harness.window.isKeyWindow)", limit: .seconds(20)) {
+            guard let shown = well.color.usingColorSpace(.sRGB) else { return false }
+            return zip(first, [shown.redComponent, shown.greenComponent, shown.blueComponent]).allSatisfy { abs($0 - $1) < 0.01 }
+        }
         pick(NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
         try await waitUntil("the first stop to be blue") { kept.gradient?.stops[0].color == [0, 0, 1, 1] }
         #expect(kept.gradient?.stops[1].color == [1, 0, 0, 1])
