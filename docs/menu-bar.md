@@ -13,10 +13,11 @@ put together in `AnimationMeetsVideoApp.commands`.
 | **View** (`ViewCommands`) | Handles, guides and the viewer's tools; the viewer's zoom; Timeline Zoom and Timeline Rows; the browser's tabs, inspector, Clip Bin, effects, Effects Library, Audio Meter, Reset Panel Layout |
 | **Playback** (`PlaybackCommands`) | Play, backward, stop, forward; *Loop Region*; *Playhead* (Step, Go To); *While Moving* (Skimming, Scrub Audio, Follow Playhead) |
 | **Clip** (`ClipCommands`) | *At Playhead*: the splits, Add Freeze Frame, Ease Keyframes. *Selection*: off or on, mute, color, move. *Time*: speed, frame blending, shutter, the loop. *Sound*. Put in New Timeline, Show in Assets |
+| **Asset** (`AssetMenuItems`) | In Clip's place while the browser is the active panel with its Assets tab: what the right-click menu of the footage picked has |
 | **Timeline** (`TimelineCommands`) | *Add at Playhead*: New Layer, Record Audio. *Markers*. *Editing*: the tools, Snapping. Render Now |
 | **Design** (`DesignMenuItems`) | *Motion and Music*, *Picture* and *Patterns*: every designer, on what is selected |
 | **Pattern** (`PatternMenuItems`) | In Design's place while the window in front has the Pattern Designer open: what its bar does |
-| **Shape** (`ShapeMenuItems`) | In Design's place while the window in front has the Shape Designer open: *Arrange*, Hide, *Combine*, *Path* |
+| **Mask**, **Text**, **Motion**… (`DesignerMenuItems`) | In place of Clip, Timeline and Design while a designer's card is over the window in front, named for it: Loop Clip, Go to Clip Start and End, Show Beats, Done, Cancel. **Shape** has first *Arrange*, Hide, *Combine* and *Path* (`ShapeMenuItems`) |
 | **Scripts** (`ScriptCommands`) | *Project Scripts*; *Script Files*, with Run Recent; expressions and the console |
 
 A related set of items has a heading (`Section` with a name). One choice
@@ -33,9 +34,13 @@ from the viewer's by their submenus' names.
   be menus of dimmed items. It goes by the whole app and not the window in
   front, so opening Settings over a project takes nothing away. Design
   gives way to Pattern, since no designer it lists opens while a pattern
-  is being designed, and either gives way to Shape while the Shape Designer
-  is open. In that designer the Edit menu acts on its shapes
-  (`designerEditActions`).
+  is being designed.
+- **A designer's menu** (`OpenDesigner`) takes the place of Clip, Timeline
+  and Design, or of Pattern, while its card is open: those act on the
+  timeline behind the card and would all be dimmed. In the Shape Designer
+  the Edit menu acts on its shapes (`designerEditActions`).
+- **The active panel** decides between Clip and Asset, as it decides what
+  the Edit menu acts on.
 - **Items** that would do nothing just now are **dimmed**, so that they can
   be found and their help says what to select. `TimelineMenuState`,
   `ClipMenuState` and `DesignTargets` work that out.
@@ -71,6 +76,11 @@ Every key is in the menu's own column of shortcuts, never in a title.
 A new key goes in three places besides its handler: its menu item, the
 **Help > Keyboard Shortcuts** window and the table in
 [accessibility.md](accessibility.md).
+
+The menu bar isn't what decides where a plain key goes. The panels hear
+keys before the menus do (`KeyPressMonitor`), and a key goes to the active
+panel first, so swapping menus changes what can be found and read there,
+and which Command keys are taken, not which panel has the arrows.
 
 ## Checking it
 

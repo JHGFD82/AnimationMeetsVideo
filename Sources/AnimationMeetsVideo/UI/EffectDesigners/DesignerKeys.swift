@@ -7,7 +7,8 @@ extension View {
     /// timeline's own are behind its card: J, K and L play backward, stop
     /// and play forward, Home and End go to the clip's ends, and with the
     /// viewer active the arrows step the playhead a frame, ten with Shift.
-    /// In the card they are its lists' and lanes'. Space and the loop's keys
+    /// The designer's menu has the clip's ends and its loop from here.
+    /// In the card the arrows are its lists' and lanes'. Space and the loop's keys
     /// are heard by `KeyframeGraphHUDs`, for its graph windows too.
     func designerKeys(_ hud: KeyframeGraphHUDs, _ key: KeyframeDesignerKey) -> some View {
         modifier(DesignerKeys(hud: hud, key: key))
@@ -21,7 +22,9 @@ private struct DesignerKeys: ViewModifier {
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
 
     func body(content: Content) -> some View {
-        content.background(KeyPressMonitor(handler: handle))
+        content
+            .background(KeyPressMonitor(handler: handle))
+            .focusedSceneValue(\.designerTime, DesignerTime(hud: hud, key: key, loops: hud.loops(key), goToEnd: { go(toEnd: $0) }))
     }
 
     private func handle(_ event: NSEvent) -> Bool {

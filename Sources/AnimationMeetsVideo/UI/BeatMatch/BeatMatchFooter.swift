@@ -81,5 +81,6 @@ struct BeatMatchFooter: View {
                  ? "Every section and beat of this song is removed. You can undo this."
                  : "Every section and beat of this song is removed here. Remove Beats then takes them off the timeline. You can undo this.")
         }
+        .designerExits(DesignerExits(cancel: onCancel))
     }
 }

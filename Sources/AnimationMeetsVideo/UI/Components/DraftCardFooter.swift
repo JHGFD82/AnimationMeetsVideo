@@ -27,6 +27,7 @@ struct DraftCardFooter: View {
                 .tint(Design.accentFill)
                 .help("\(doneHelp) (⌘Return)")
         }
+        .designerExits(DesignerExits(cancel: onCancel, done: onDone))
     }
 
     private func step(_ symbol: String, _ title: String, _ keys: String, isEnabled: Bool, action: @escaping () -> Void) -> some View {

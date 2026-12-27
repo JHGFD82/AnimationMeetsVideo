@@ -8,13 +8,24 @@ import SwiftUI
 /// nothing now is dimmed, so it can be found; one is left out only where it
 /// can never apply to what is in front, such as Record Audio in a pattern.
 ///
-/// While the window in front designs a pattern, a Pattern menu stands in place
-/// of Design, whose designers can't open meanwhile, and a Shape menu while
-/// the Shape Designer is open.
+/// Whole menus change with what is worked on (docs/menu-bar.md, "What comes and goes"):
+///
+/// - While the window in front designs a pattern, a Pattern menu stands in
+///   place of Design, whose designers can't open meanwhile.
+/// - While a designer's card is over it, one named for the designer stands
+///   in place of Clip, Timeline and Design, which act on the timeline
+///   behind the card.
+/// - While the browser is the active panel, an Asset menu for the footage
+///   picked in it stands in place of Clip.
 struct EditorMenus: Commands {
     @ObservedObject private var openProjects = OpenProjects.shared
     @FocusedValue(\.patternActions) private var pattern
     @FocusedValue(\.shapeMenu) private var shapes
+    @FocusedValue(\.openDesigner) private var designer
+    @FocusedValue(\.designerTime) private var designerTime
+    @FocusedValue(\.designerExits) private var exits
+    @FocusedValue(\.assetMenu) private var assets
+    @FocusedValue(\.activePanel) private var activePanel
     @FocusedValue(\.designActions) private var design
     @FocusedValue(\.clipActions) private var clip
     @FocusedValue(\.newPattern) private var newPattern
@@ -25,15 +36,26 @@ struct EditorMenus: Commands {
     var body: some Commands {
         if openProjects.hasAny {
             PlaybackCommands()
-            ClipCommands()
-            TimelineCommands()
-            if let pattern, shapes == nil {
+            if let designer {
+                CommandMenu(designer.menuTitle) {
+                    if let shapes {
+                        ShapeMenuItems(menu: shapes)
+                        Divider()
+                    }
+                    DesignerMenuItems(time: designerTime, exits: exits)
+                }
+            } else {
+                if activePanel == .browser, let assets {
+                    CommandMenu("Asset") { AssetMenuItems(menu: assets) }
+                } else {
+                    ClipCommands()
+                }
+                TimelineCommands()
+            }
+            if let pattern, designer == nil {
                 CommandMenu("Pattern") { PatternMenuItems(actions: pattern) }
             }
-            if let shapes {
-                CommandMenu("Shape") { ShapeMenuItems(menu: shapes) }
-            }
-            if pattern == nil, shapes == nil {
+            if pattern == nil, designer == nil {
                 CommandMenu("Design") {
                     DesignMenuItems(actions: design, newPattern: hasProject ? newPattern : nil, clip: clip)
                 }

@@ -108,6 +108,7 @@ struct DraftCardChrome: View {
         }
         .preferredColorScheme(.dark)
         .tint(Design.accent)
+        .focusedSceneValue(\.openDesigner, OpenDesigner(name: card.name))
     }
 }
 

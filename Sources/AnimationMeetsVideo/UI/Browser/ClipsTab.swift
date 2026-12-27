@@ -408,6 +408,7 @@ struct ClipsTab: View {
             selectAll: { interaction.picked.selectAll(in: snapshot.order) },
             state: [AnyHashable(picked.revision), AnyHashable(memos.filtered.revision), AnyHashable(collapsed)]
         ))
+        .focusedSceneValueUnlessDrafting(\.assetMenu, menuBarMenu(snapshot))
         // Leaving the browser gives the viewer back to the timeline; so does
         // leaving it from the keyboard. Without skimming, a frame clicked
         // stays shown until the browser loses the keyboard, so the pointer
@@ -1324,6 +1325,19 @@ struct ClipsTab: View {
                 }
             }
         }
+    }
+
+    /// The menu bar's, of the first clip picked and those picked with it.
+    private func menuBarMenu(_ snapshot: Snapshot) -> AssetMenu {
+        let first = interaction.picked.ordered(in: snapshot.order).first.flatMap { snapshot.byID[$0] }
+        return AssetMenu(
+            // The clips used count, for whether Find All has anything to find.
+            state: [
+                AnyHashable(first?.id), AnyHashable(interaction.picked.revision), AnyHashable(memos.filtered.revision),
+                AnyHashable(memos.used.revision), AnyHashable(activeTimelineID),
+            ],
+            items: first.map { entry in { AnyView(menu(for: entry, snapshot: snapshot)) } }
+        )
     }
 
     @ViewBuilder
