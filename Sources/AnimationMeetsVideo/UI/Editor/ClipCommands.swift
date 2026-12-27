@@ -169,7 +169,7 @@ struct ClipMenuItems: View {
         }
         Section("Selection") {
             // Says what it would do: off, or on again when all are off.
-            Button(state?.enabledToggle?.title ?? "Turn Clip Off") { actions?.toggleEnabled() }
+            Button(state?.enabledToggle?.title ?? "Turn Clip Off") { MenuKey.unlessTyped { actions?.toggleEnabled() } }
                 .menuKey("v")
                 .disabled(actions == nil || state?.enabledToggle == nil)
             Button(shown?.isMuted == true ? "Unmute Sound" : "Mute Sound") {
@@ -205,7 +205,9 @@ struct ClipMenuItems: View {
             .disabled(clip == nil)
             .help("Move the selected clips into a timeline of their own, which stands in their place")
         Button("Show in Clips Browser") {
-            if let piece = shown?.footage { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
+            MenuKey.unlessTyped {
+                if let piece = shown?.footage { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }
+            }
         }
         .menuKey("f", modifiers: .shift)
         .disabled(shown?.footage == nil)
@@ -213,22 +215,22 @@ struct ClipMenuItems: View {
 
     private var moveMenu: some View {
         Menu("Move") {
-            Button("One Frame Earlier") { actions?.nudge(-1) }
+            Button("One Frame Earlier") { MenuKey.unlessTyped { actions?.nudge(-1) } }
                 .menuKey(",")
                 .disabled(!offers(\.canNudgeEarlier))
-            Button("One Frame Later") { actions?.nudge(1) }
+            Button("One Frame Later") { MenuKey.unlessTyped { actions?.nudge(1) } }
                 .menuKey(".")
                 .disabled(!offers(\.canNudgeLater))
-            Button("Ten Frames Earlier") { actions?.nudge(-10) }
+            Button("Ten Frames Earlier") { MenuKey.unlessTyped { actions?.nudge(-10) } }
                 .menuKey(",", modifiers: .shift)
                 .disabled(!offers(\.canNudgeEarlier))
-            Button("Ten Frames Later") { actions?.nudge(10) }
+            Button("Ten Frames Later") { MenuKey.unlessTyped { actions?.nudge(10) } }
                 .menuKey(".", modifiers: .shift)
                 .disabled(!offers(\.canNudgeLater))
             Divider()
-            Button("Up a Layer") { clip?.moveAcrossLayers(ids, -1) }
+            Button("Up a Layer") { MenuKey.unlessTyped { clip?.moveAcrossLayers(ids, -1) } }
                 .menuKey(.upArrow, modifiers: .option)
-            Button("Down a Layer") { clip?.moveAcrossLayers(ids, 1) }
+            Button("Down a Layer") { MenuKey.unlessTyped { clip?.moveAcrossLayers(ids, 1) } }
                 .menuKey(.downArrow, modifiers: .option)
         }
         .disabled(clip == nil)

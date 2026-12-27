@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The keys a menu item shows but doesn't take: every item's keys stand in
@@ -51,4 +52,27 @@ extension View {
 
 extension KeyEquivalent {
     static let f9 = KeyEquivalent("\u{F70C}")
+}
+
+extension MenuKey {
+    /// Whether a press is being handed on (`unlessTyped`), which an item it
+    /// reaches again mustn't hand on a second time.
+    @MainActor private static var isHandingOn = false
+
+    /// Runs a menu item's action, unless the item was reached by a key
+    /// pressed without Command. The menu bar matched the arrow keys to the
+    /// items showing their signs (`shown`), before any panel heard them, so
+    /// Back and Forward One Frame moved the playhead with the browser
+    /// active and the browser never heard an arrow. Such a press is handed
+    /// to its window, as if the menu bar hadn't been asked, and the panel
+    /// whose the keys are takes it; chosen from the menu, the item acts.
+    @MainActor static func unlessTyped(_ action: () -> Void) {
+        guard let event = NSApp.currentEvent, event.type == .keyDown, !event.modifierFlags.contains(.command) else {
+            return action()
+        }
+        guard !isHandingOn, let window = event.window ?? NSApp.keyWindow else { return }
+        isHandingOn = true
+        defer { isHandingOn = false }
+        window.sendEvent(event)
+    }
 }

@@ -37,7 +37,7 @@ struct ViewerMenuItems: View {
     @AppStorage(Preferences.viewerGuides) private var showsGuides = true
 
     var body: some View {
-        Toggle("Show Handles", isOn: $showsHandles)
+        Toggle("Show Handles", isOn: Binding(get: { showsHandles }, set: { on in MenuKey.unlessTyped { showsHandles = on } }))
             .menuKey("h")
             .help("Show handles on the clip selected in the timeline")
         Toggle("Show Guides", isOn: $showsGuides)
@@ -60,7 +60,7 @@ struct ViewerMenuItems: View {
                 // does.
                 Toggle(tool.name, isOn: Binding(
                     get: { actions?.canvas?.tool == tool },
-                    set: { actions?.canvas?.pick($0 ? tool : .arrow) }
+                    set: { on in MenuKey.unlessTyped { actions?.canvas?.pick(on ? tool : .arrow) } }
                 ))
                 .menuKey(tool.key.map { KeyEquivalent($0.letter) }, modifiers: tool.key?.shift == true ? .shift : [])
                 .help(tool.help)
@@ -93,13 +93,13 @@ struct TimelineViewMenuItems: View {
 
     var body: some View {
         Menu("Timeline Zoom") {
-            Button("Zoom In") { actions?.zoomIn() }
+            Button("Zoom In") { MenuKey.unlessTyped { actions?.zoomIn() } }
                 .menuKey("=")
                 .disabled(!offers(\.canZoomIn))
-            Button("Zoom Out") { actions?.zoomOut() }
+            Button("Zoom Out") { MenuKey.unlessTyped { actions?.zoomOut() } }
                 .menuKey("-")
                 .disabled(!offers(\.canZoomOut))
-            Button("Zoom to Fit") { actions?.zoomToFit() }
+            Button("Zoom to Fit") { MenuKey.unlessTyped { actions?.zoomToFit() } }
                 .menuKey("\\")
                 .disabled(!offers(\.canZoomOut))
         }
@@ -121,7 +121,7 @@ struct TimelineViewMenuItems: View {
             ))
         }
         Divider()
-        Button("Show or Hide Volume") { actions?.toggleVolumeRows() }
+        Button("Show or Hide Volume") { MenuKey.unlessTyped { actions?.toggleVolumeRows() } }
             .menuKey("l", modifiers: .shift)
             .disabled(actions == nil)
             .help("The volume of the selected clip\u{2019}s layer, or of every layer with sound when nothing is selected")
@@ -136,7 +136,7 @@ struct TimelineViewMenuItems: View {
     private func filter(_ name: String, _ filter: ParameterRowFilter) -> some View {
         Toggle(name, isOn: Binding(
             get: { actions?.parameterFilter == filter },
-            set: { actions?.setParameterFilter($0 ? filter : nil) }
+            set: { on in MenuKey.unlessTyped { actions?.setParameterFilter(on ? filter : nil) } }
         ))
         .disabled(actions == nil)
     }

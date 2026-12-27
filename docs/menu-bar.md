@@ -64,6 +64,11 @@ Every key is in the menu's own column of shortcuts, never in a title.
   the item is given a key that looks the same and that no keyboard sends: a
   letter with an invisible joiner after it, or the Mac's sign for the key.
   ⌥F, Add Freeze Frame, is the one exception, a real shortcut.
+  The menu bar still matches the arrow keys to the items showing their
+  signs, before any panel hears them, so every item with such a key runs
+  through `MenuKey.unlessTyped`: reached by a key pressed without Command,
+  an item hands the press to its window, where the active panel takes it,
+  and acts only when chosen from the menu.
 
 A new key goes in three places besides its handler: its menu item, the
 **Help > Keyboard Shortcuts** window and the table in

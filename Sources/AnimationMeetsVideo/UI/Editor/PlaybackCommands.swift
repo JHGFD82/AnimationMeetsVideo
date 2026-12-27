@@ -32,25 +32,25 @@ struct PlaybackMenuItems: View {
 
     var body: some View {
         Group {
-            Button("Play/Pause") { actions?.togglePlayback() }
+            Button("Play/Pause") { MenuKey.unlessTyped { actions?.togglePlayback() } }
                 .menuKey(.space)
-            Button("Play Backward") { actions?.shuttle(false) }
+            Button("Play Backward") { MenuKey.unlessTyped { actions?.shuttle(false) } }
                 .menuKey("j")
-            Button("Stop") { actions?.pause() }
+            Button("Stop") { MenuKey.unlessTyped { actions?.pause() } }
                 .menuKey("k")
-            Button("Play Forward") { actions?.shuttle(true) }
+            Button("Play Forward") { MenuKey.unlessTyped { actions?.shuttle(true) } }
                 .menuKey("l")
         }
         .disabled(!offers(\.canPlay))
 
         Section("Loop Region") {
-            Toggle("Loop Playback", isOn: Binding(get: { state?.isLooping ?? false }, set: { _ in actions?.toggleLoop() }))
+            Toggle("Loop Playback", isOn: Binding(get: { state?.isLooping ?? false }, set: { _ in MenuKey.unlessTyped { actions?.toggleLoop() } }))
                 .menuKey("c")
                 .disabled(!offers(\.canToggleLoop))
-            Button("Set Loop Start to Playhead") { actions?.setLoopStart() }
+            Button("Set Loop Start to Playhead") { MenuKey.unlessTyped { actions?.setLoopStart() } }
                 .menuKey("[")
                 .disabled(!offers(\.canSetLoopStart))
-            Button("Set Loop End to Playhead") { actions?.setLoopEnd() }
+            Button("Set Loop End to Playhead") { MenuKey.unlessTyped { actions?.setLoopEnd() } }
                 .menuKey("]")
                 .disabled(!offers(\.canSetLoopEnd))
             Button("Delete Loop Region") { actions?.removeLoop() }
@@ -59,38 +59,38 @@ struct PlaybackMenuItems: View {
 
         Section("Playhead") {
             Menu("Step") {
-                Button("Back One Frame") { actions?.step(-1) }
+                Button("Back One Frame") { MenuKey.unlessTyped { actions?.step(-1) } }
                     .menuKey(.leftArrow)
                     .disabled(!offers(\.canGoBack))
-                Button("Forward One Frame") { actions?.step(1) }
+                Button("Forward One Frame") { MenuKey.unlessTyped { actions?.step(1) } }
                     .menuKey(.rightArrow)
                     .disabled(!offers(\.canGoForward))
-                Button("Back Ten Frames") { actions?.step(-10) }
+                Button("Back Ten Frames") { MenuKey.unlessTyped { actions?.step(-10) } }
                     .menuKey(.leftArrow, modifiers: .shift)
                     .disabled(!offers(\.canGoBack))
-                Button("Forward Ten Frames") { actions?.step(10) }
+                Button("Forward Ten Frames") { MenuKey.unlessTyped { actions?.step(10) } }
                     .menuKey(.rightArrow, modifiers: .shift)
                     .disabled(!offers(\.canGoForward))
             }
             Menu("Go To") {
-                Button("Start") { actions?.goToStart() }
+                Button("Start") { MenuKey.unlessTyped { actions?.goToStart() } }
                     .menuKey(.home)
                     .disabled(!offers(\.canGoBack))
-                Button("End") { actions?.goToEnd() }
+                Button("End") { MenuKey.unlessTyped { actions?.goToEnd() } }
                     .menuKey(.end)
                     .disabled(!offers(\.canGoForward))
                 Divider()
-                Button("Previous Edit") { actions?.previousEdit() }
+                Button("Previous Edit") { MenuKey.unlessTyped { actions?.previousEdit() } }
                     .menuKey(.upArrow)
                     .disabled(!offers(\.hasPreviousEdit))
-                Button("Next Edit") { actions?.nextEdit() }
+                Button("Next Edit") { MenuKey.unlessTyped { actions?.nextEdit() } }
                     .menuKey(.downArrow)
                     .disabled(!offers(\.hasNextEdit))
                 Divider()
                 Button("Previous Marker") { activePanel.fromTimeline { actions?.jumpToMarker(false) } }
                     .keyboardShortcut("m", modifiers: [.command, .shift])
                     .disabled(!offers(\.hasPreviousMarker))
-                Button("Next Marker") { actions?.jumpToMarker(true) }
+                Button("Next Marker") { MenuKey.unlessTyped { actions?.jumpToMarker(true) } }
                     .menuKey("m", modifiers: .shift)
                     .disabled(!offers(\.hasNextMarker))
             }
