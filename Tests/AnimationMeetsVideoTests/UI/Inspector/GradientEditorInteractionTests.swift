@@ -64,8 +64,9 @@ struct GradientEditorInteractionTests {
         pick(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
         try await waitUntil("the second stop to be red") { kept.gradient?.stops[1].color == [1, 0, 0, 1] }
         #expect(kept.gradient?.stops[0] == before.stops[0])
-        // With the panel in front, as it is after a color was picked there.
-        NSColorPanel.shared.makeKeyAndOrderFront(nil)
+        // Opening the panel took the keyboard from the window. The app gives
+        // it back before the click is heard; a test's window has to be told.
+        harness.window.makeKey()
         try await harness.click(at: stop(0))
         let first = try #require(kept.gradient?.stops[0].color)
         try await waitUntil("the panel to be on the first stop; \(harness.delivered); key \(harness.window.isKeyWindow)", limit: .seconds(20)) {
