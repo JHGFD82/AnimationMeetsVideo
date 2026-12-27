@@ -23,8 +23,8 @@ struct KeyframeLasso: Equatable {
 extension EffectsPanel {
     /// Where the lanes are across the stack, in window coordinates.
     private var lanesColumn: ClosedRange<CGFloat> {
-        let start = stackFrame.minX + lanes.labelWidth + EffectsPanelMetrics.laneInset
-        return start...max(start, stackFrame.maxX - EffectsPanelMetrics.laneInset)
+        let start = stackFrame.minX + lanes.labelWidth + lanes.inset
+        return start...max(start, stackFrame.maxX - lanes.inset)
     }
 
     var keyframeLassoMonitor: LassoMonitor {

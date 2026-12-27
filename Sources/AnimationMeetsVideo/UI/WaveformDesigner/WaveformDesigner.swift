@@ -35,10 +35,10 @@ struct WaveformDesigner<Settings: View>: View {
                 EffectDesignerBar(hud: hud, tone: .waveformDesigner, key: key, showsTime: false) { controls(wave, sound, clip, timeline) }
                 HStack(spacing: 0) {
                     charts(wave, hasSound: sound != nil)
-                        .frame(minWidth: 280, idealWidth: 380, maxWidth: 420, maxHeight: .infinity)
+                        .frame(minWidth: 280, idealWidth: 310, maxWidth: 340, maxHeight: .infinity)
                     Groove(axis: .vertical)
                     WaveformGallery(hud: hud, key: key, wave: wave, clip: clip, effects: effects, tiles: tiles.output, tab: $tab)
-                        .frame(minWidth: 250, idealWidth: 300, maxWidth: 340, maxHeight: .infinity)
+                        .frame(minWidth: 250, idealWidth: 270, maxWidth: 300, maxHeight: .infinity)
                     Groove(axis: .vertical)
                     settings(waveID)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

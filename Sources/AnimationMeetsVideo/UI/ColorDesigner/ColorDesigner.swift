@@ -51,10 +51,10 @@ struct ColorDesigner<Settings: View>: View {
             }
             HStack(spacing: 0) {
                 ColorScopeView(feed: feed, space: space, scope: $scope)
-                    .frame(minWidth: 250, idealWidth: 360, maxWidth: 400, maxHeight: .infinity)
+                    .frame(minWidth: 250, idealWidth: 290, maxWidth: 320, maxHeight: .infinity)
                 Groove(axis: .vertical)
                 wheels(color)
-                    .frame(minWidth: 330, idealWidth: 440, maxWidth: 500, maxHeight: .infinity)
+                    .frame(minWidth: 330, idealWidth: 370, maxWidth: 400, maxHeight: .infinity)
                 Groove(axis: .vertical)
                 VStack(spacing: 0) {
                     corrections(clip?.corrections ?? [], shown)

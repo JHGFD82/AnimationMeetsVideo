@@ -11,6 +11,11 @@ enum EffectsPanelMetrics {
     /// Space either side of a lane's keyframes, so one at the clip's start
     /// or end isn't cut off by its neighbors.
     static let laneInset: CGFloat = 8
+    /// The same in a designer, whose timeline shows there what is next to
+    /// the clip.
+    static let designerLaneInset: CGFloat = 40
+    /// How wide a designer's settings are to have all of that.
+    static let roomyWidth: CGFloat = 720
 }
 
 /// A reset button that decides whether to show as it draws, so a drag held
@@ -688,9 +693,7 @@ struct HeldColorWell: View {
         settle?.cancel()
         settle = Task { @MainActor in
             try? await Task.sleep(for: Self.pause)
-            guard !Task.isCancelled, let last = picked else { return }
-            projectState.endHold()
-            selection.wrappedValue = last
+            guard !Task.isCancelled else { return }
             isHolding = false
             // A designer that closed meanwhile has kept the color, or put
             // back the one before it (`ProjectHistory.settleGesture`).

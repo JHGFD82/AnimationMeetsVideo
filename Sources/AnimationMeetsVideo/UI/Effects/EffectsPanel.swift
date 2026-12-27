@@ -26,6 +26,8 @@ struct EffectsPanel: View {
     /// only the line. Nil leaves the line parked.
     var playback: PlaybackModel?
     /// The effect a designer shows alone: a Combined Mask, with its parts.
+    /// The panel then has the designer's one timeline over its lanes
+    /// (`DesignerLaneTimeline`), which always show.
     var onlyEffect: UUID?
     /// The assets' scene scores, read as an iteration's length is set, so a
     /// longer one stops at a cut.
@@ -34,7 +36,8 @@ struct EffectsPanel: View {
     init(
         project: Binding<EditingProject>, timelineID: UUID, selection: TimelineSelection?, playhead: PlayheadState,
         state: EffectsPanelState, onSeek: @escaping (CMTime) -> Void, onSelectTransition: @escaping (TransitionEdge) -> Void,
-        playback: PlaybackModel? = nil, onlyEffect: UUID? = nil, sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] },
+        playback: PlaybackModel? = nil, onlyEffect: UUID? = nil, controlWidth: CGFloat = EffectsPanelMetrics.labelWidth,
+        sceneTracks: @escaping () -> [UUID: ChangeScoreTrack] = { [:] },
         onEditTransition: ((TransitionEdge) -> Void)? = nil
     ) {
         _project = project
@@ -46,6 +49,9 @@ struct EffectsPanel: View {
         self.onSelectTransition = onSelectTransition
         self.playback = playback
         self.onlyEffect = onlyEffect
+        // The least width of the control column: more in a designer with
+        // room for it, for a gradient and its colors.
+        _lanes = State(initialValue: LaneViewport(leastLabelWidth: controlWidth, isInDesigner: onlyEffect != nil))
         self.sceneTracks = sceneTracks
         self.onEditTransition = onEditTransition
     }
@@ -77,7 +83,8 @@ struct EffectsPanel: View {
     @Environment(\.timelineViewMemory) var viewMemory
     /// Whether each row shows its keyframe lane, with the ruler and
     /// playhead over them. Kept between launches.
-    @AppStorage(Preferences.effectsPanelShowsKeyframeLanes) var showsKeyframeLanes = true
+    @AppStorage(Preferences.effectsPanelShowsKeyframeLanes) private var keepsKeyframeLanes = true
+    var showsKeyframeLanes: Bool { onlyEffect != nil || keepsKeyframeLanes }
     @State var renamingEffectID: UUID?
     /// The clip whose speed was last refused for crossing zero, until its
     /// speed is next edited.
@@ -90,7 +97,7 @@ struct EffectsPanel: View {
     @State var stackLayout = EffectStackLayout()
     @State private var stackScroller = EdgeAutoScroll()
     /// The control column's width and the lanes' zoom and scroll.
-    @State var lanes = LaneViewport()
+    @State var lanes: LaneViewport
     @State private var dropLine: CGFloat?
     /// A lasso being dragged across the lanes, in window coordinates.
     @State var keyframeLasso: KeyframeLasso?
@@ -251,7 +258,7 @@ struct EffectsPanel: View {
 
     private func stack(of clip: TimelineClip, in timeline: Timeline) -> some View {
         GeometryReader { proxy in
-            let laneWidth = max(80, proxy.size.width - lanes.labelWidth - 2 * EffectsPanelMetrics.laneInset)
+            let laneWidth = max(80, proxy.size.width - lanes.labelWidth - 2 * lanes.inset)
             // The clip, with room after it for the next clip's first frame.
             let clipWidth = ClipLaneGeometry.clipWidth(of: clip, in: timeline, window: laneWidth)
             let geometry = ClipLaneGeometry(clip: clip, timeline: timeline, width: clipWidth * lanes.zoom)
@@ -272,41 +279,11 @@ struct EffectsPanel: View {
                 if let picked = state.pickedClips, selection == nil {
                     PickedClipsBanner(count: picked.ids.count, shownName: project.clipName(clip.id, in: timelineID))
                 }
-                HStack(spacing: 0) {
-                    Text("Stack")
-                        .font(Design.Typeface.micro)
-                        .foregroundStyle(Design.textTertiary)
-                        .padding(.leading, 8)
-                        .frame(width: lanes.labelWidth, alignment: .leading)
-                    if showsKeyframeLanes {
-                        LaneWindow {
-                            PanelRuler(geometry: geometry, onSeek: onSeek)
-                        }
-                        .overlay(alignment: .leading) {
-                            PlayheadReader(playhead: playhead) { _ in
-                                LanePlayhead(playback: playback, parked: context.frameTime(animated: true), geometry: geometry, hasHead: true)
-                            }
-                        }
-                        .padding(.horizontal, EffectsPanelMetrics.laneInset)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Effect lanes ruler")
-                        .accessibilityValue("Playhead \(timeline.snappedToFrame(playhead.time).compactTimecode(frameRate: timeline.frameRate))\(timeline.snappedToFrame(playhead.time) == clip.endOffset ? ", on the frame after the clip" : ""), zoom \(Int((lanes.zoom * 100).rounded())) percent")
-                        .accessibilityAdjustableAction { direction in
-                            let step = Timeline.frameDuration(for: timeline.frameRate)
-                            let now = timeline.snappedToFrame(playhead.time)
-                            onSeek(direction == .increment ? CMTimeAdd(now, step) : CMTimeSubtract(now, step))
-                        }
-                        .accessibilityAction(named: "Zoom the lanes in") { lanes.zoomStep(in: true) }
-                        .accessibilityAction(named: "Zoom the lanes out") { lanes.zoomStep(in: false) }
-                        .accessibilityAction(named: "Scroll the lanes later") { lanes.scrollStep(later: true) }
-                        .accessibilityAction(named: "Scroll the lanes earlier") { lanes.scrollStep(later: false) }
-                    } else {
-                        Spacer(minLength: 0)
-                    }
+                if let onlyEffect, let graphs {
+                    designerTimeline(of: onlyEffect, geometry, hud: graphs)
+                } else {
+                    rulerRow(context)
                 }
-                .frame(height: PanelRuler.height)
-                .background(Design.Surface.raised.color)
-
                 ScrollViewReader { scroller in ScrollView {
                     rows(context)
                         // No further than it takes, and at once, since a key
@@ -358,6 +335,62 @@ struct EffectsPanel: View {
         }
     }
 
+    /// The one timeline of the designer this is in, over its lanes.
+    private func designerTimeline(of effectID: UUID, _ geometry: ClipLaneGeometry, hud: KeyframeGraphHUDs) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                DesignerLaneTitle(
+                    name: geometry.clip.effect(id: effectID)?.displayName ?? "Settings", detail: project.clipName(geometry.clip.id, in: timelineID)
+                )
+                .frame(width: lanes.labelWidth, alignment: .leading)
+                .overlay(alignment: .trailing) { Groove(axis: .vertical) }
+                DesignerLaneTimeline(hud: hud, geometry: geometry)
+            }
+            .frame(height: DesignerTimeStrip.height)
+            .background(Design.Surface.raised.color)
+            Groove(axis: .horizontal)
+        }
+    }
+
+    /// The ruler over the lanes, with the stack's title at its left.
+    private func rulerRow(_ c: RowContext) -> some View {
+        let clip = c.clip, timeline = c.timeline, geometry = c.geometry
+        return HStack(spacing: 0) {
+            Text("Stack")
+                .font(Design.Typeface.micro)
+                .foregroundStyle(Design.textTertiary)
+                .padding(.leading, 8)
+                .frame(width: lanes.labelWidth, alignment: .leading)
+            if showsKeyframeLanes {
+                LaneWindow {
+                    PanelRuler(geometry: geometry, onSeek: onSeek)
+                }
+                .overlay(alignment: .leading) {
+                    PlayheadReader(playhead: playhead) { _ in
+                        LanePlayhead(playback: playback, parked: c.frameTime(animated: true), geometry: geometry, hasHead: true)
+                    }
+                }
+                .padding(.horizontal, lanes.inset)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Effect lanes ruler")
+                .accessibilityValue("Playhead \(timeline.snappedToFrame(playhead.time).compactTimecode(frameRate: timeline.frameRate))\(timeline.snappedToFrame(playhead.time) == clip.endOffset ? ", on the frame after the clip" : ""), zoom \(Int((lanes.zoom * 100).rounded())) percent")
+                .accessibilityAdjustableAction { direction in
+                    let step = Timeline.frameDuration(for: timeline.frameRate)
+                    let now = timeline.snappedToFrame(playhead.time)
+                    onSeek(direction == .increment ? CMTimeAdd(now, step) : CMTimeSubtract(now, step))
+                }
+                .accessibilityAction(named: "Zoom the lanes in") { lanes.zoomStep(in: true) }
+                .accessibilityAction(named: "Zoom the lanes out") { lanes.zoomStep(in: false) }
+                .accessibilityAction(named: "Scroll the lanes later") { lanes.scrollStep(later: true) }
+                .accessibilityAction(named: "Scroll the lanes earlier") { lanes.scrollStep(later: false) }
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: PanelRuler.height)
+        .background(Design.Surface.raised.color)
+    }
+
     /// What the lanes are fitted to (`LaneViewport.fit`).
     private struct LaneFit: Equatable {
         var panelWidth: CGFloat
@@ -386,7 +419,7 @@ struct EffectsPanel: View {
                 onMagnifyEnded: { lanes.endPinch() }
             )
             .frame(width: width)
-            .padding(.leading, lanes.labelWidth + EffectsPanelMetrics.laneInset)
+            .padding(.leading, lanes.labelWidth + lanes.inset)
         }
     }
 
@@ -511,7 +544,7 @@ struct EffectsPanel: View {
             if showsKeyframeLanes {
                 ControlColumn { label }
                 LaneWindow { lane }
-                    .padding(.horizontal, EffectsPanelMetrics.laneInset)
+                    .padding(.horizontal, lanes.inset)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.black.opacity(0.12))
             } else {
@@ -543,7 +576,8 @@ struct EffectsPanel: View {
         HStack(spacing: 0) {
             ControlColumn { Color.clear }
             LaneWindow { NextFrameShade(geometry: c.geometry) }
-                .padding(.horizontal, EffectsPanelMetrics.laneInset)
+                .padding(.horizontal, lanes.inset)
+                .background { if onlyEffect != nil, let graphs { DesignerLaneMarks(hud: graphs, geometry: c.geometry) } }
         }
     }
 
@@ -552,7 +586,7 @@ struct EffectsPanel: View {
             HStack(spacing: 0) {
                 ControlColumn { Color.clear.frame(height: 0) }
                 LanePlayhead(playback: playback, parked: c.frameTime(animated: true), geometry: c.geometry, hasHead: false)
-                    .padding(.horizontal, EffectsPanelMetrics.laneInset)
+                    .padding(.horizontal, lanes.inset)
             }
             .modifier(BesideWideRows())
             .allowsHitTesting(false)
