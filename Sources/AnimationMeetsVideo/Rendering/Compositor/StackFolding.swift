@@ -226,8 +226,9 @@ enum StackFolding {
                 colors = []
             }
         }
-        // Shapes joined to one above them, which draws them all.
-        let combined = effects.contains { $0.combining != .separate } ? effects.shapeGroups.map { $0.filter { effects[$0].enabled } } : []
+        // Shapes joined to one above them, which draws them all; one that
+        // cuts a group is drawn with each of its shapes.
+        let joined = effects.contains { $0.combining != .separate } ? effects.drawnOutlines : nil
         let targets = Set(effects.compactMap { $0.kind.readsAgainst && $0.enabled ? $0.against : nil })
 
         for (position, effect) in effects.enumerated() {
@@ -263,8 +264,7 @@ enum StackFolding {
                 // Text takes the Text Animators and Behaviors directly below it.
                 let animators = effects.textAnimators(ofTextAt: position)
                 // And the outline of the last shape above it, to follow.
-                let group = combined.first { $0.contains(position) } ?? [position]
-                guard group.first == position else { continue }
+                guard let group = joined.map({ effect.isCombinableShape ? $0[position] : [position] }) ?? [position] else { continue }
                 let followed = group.contains { effects[$0].kind == .text } ? pathAbove(steps) : nil
                 let made = group.count > 1
                     ? ShapeStep.combined(

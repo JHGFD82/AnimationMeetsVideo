@@ -79,12 +79,15 @@ extension EditingProject {
         }
         let chosen = (clip.effects + clip.audioEffects).filter { $0.kind != .patternClip && (ids?.contains($0.id) ?? true || drives($0)) }
         guard !chosen.isEmpty else { return nil }
+        // A group comes whole or not at all.
+        let groups = ids.map(clip.effects.wholeShapeGroups)
         let names = Dictionary(clip.effects.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
         return EffectBundle(
             effects: chosen.map { effect in
                 var bare = effect
                 bare.input = nil
                 bare.pasteChanges = []
+                if let groups, let group = bare.shapeGroup, !groups.contains(group.id) { bare.shapeGroup = nil }
                 return EffectBundle.Effect(
                     effect: bare,
                     inputName: effect.input.flatMap { name(of: $0) ?? "missing media" },
@@ -214,6 +217,16 @@ extension EditingProject {
             guard let part = pasted[p].part else { continue }
             pasted[p].part = newIDs[part.mask].map { MaskPart(mask: $0, mode: part.mode, within: part.within.flatMap { newIDs[$0] }) }
         }
+        // A group pasted is another one, numbered again as a shape is.
+        var groups: [UUID: ShapeGroup] = [:]
+        for p in pasted.indices {
+            guard let group = pasted[p].shapeGroup else { continue }
+            if groups[group.id] == nil {
+                let isNumbered = group.name.hasPrefix("Group ") && Int(group.name.dropFirst(6)) != nil
+                groups[group.id] = ShapeGroup(name: isNumbered ? (stack + pasted[..<p]).nextShapeGroupName : group.name)
+            }
+            pasted[p].shapeGroup = groups[group.id]
+        }
         // A Keyframing effect follows the control it wrote to when that came
         // along, and otherwise waits to be pointed at one. What it wrote
         // there is marked as the pasted effect's.
@@ -242,6 +255,7 @@ extension EditingProject {
         let at = (index ?? kept.count).clamped(between: 0, and: kept.count)
         stack.insert(contentsOf: pasted, at: at)
         stack.settleMaskParts()
+        stack.settleShapeGroups(of: Set(pasted.map(\.id)))
         pastedIDs += pasted.map(\.id)
         return stack
     }

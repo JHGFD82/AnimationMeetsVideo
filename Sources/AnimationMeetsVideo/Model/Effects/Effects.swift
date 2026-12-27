@@ -591,6 +591,8 @@ struct Effect: Identifiable, Equatable, Sendable {
     /// For a mask, key or matte that is part of a Combined Mask: which, and
     /// how it joins the rest. The stack skips it.
     var part: MaskPart?
+    /// For a shape in a group (docs/shape-designer.md, "Groups"): which.
+    var shapeGroup: ShapeGroup?
     /// For a Combined Mask in a project made for the viewer alone
     /// (`EditingProject.viewingMask`): its cut, or the matte to judge it
     /// by. Never saved.
@@ -992,6 +994,7 @@ extension EditingProject {
         }
         editClip(clipID, in: timelineID) { clip in
             clip[keyPath: stack].insert(effect, at: at)
+            clip[keyPath: stack].settleShapeGroups(of: [effect.id])
         }
         if kind.isKeyframing { regenerateKeyframes(ofEffect: effect.id, onClip: clipID, in: timelineID) }
         return effect.id
@@ -1056,6 +1059,7 @@ extension EditingProject {
             let effect = clip[keyPath: stack].remove(at: from)
             clip[keyPath: stack].insert(effect, clampedAt: index)
             clip[keyPath: stack].settleMaskParts()
+            clip[keyPath: stack].settleShapeGroups(of: [effectID])
         }
     }
 

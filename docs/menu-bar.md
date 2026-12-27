@@ -17,7 +17,7 @@ put together in `AnimationMeetsVideoApp.commands`.
 | **Timeline** (`TimelineCommands`) | *Add at Playhead*: New Layer, Record Audio. *Markers*. *Editing*: the tools, Snapping. Render Now |
 | **Design** (`DesignMenuItems`) | *Motion and Music*, *Picture* and *Patterns*: every designer, on what is selected |
 | **Pattern** (`PatternMenuItems`) | In Design's place while the window in front has the Pattern Designer open: what its bar does |
-| **Mask**, **Text**, **Motion**… (`DesignerMenuItems`) | In place of Clip, Timeline and Design while a designer's card is over the window in front, named for it: Loop Clip, Go to Clip Start and End, Show Beats, Done, Cancel. **Shape** has first *Arrange*, Hide, *Combine* and *Path* (`ShapeMenuItems`) |
+| **Mask**, **Text**, **Motion**… (`DesignerMenuItems`) | In place of Clip, Timeline and Design while a designer's card is over the window in front, named for it: Loop Clip, Go to Clip Start and End, Show Beats, Done, Cancel. **Shape** has first *Arrange*, Hide, *Group*, *Combine* and *Path* (`ShapeMenuItems`) |
 | **Scripts** (`ScriptCommands`) | *Project Scripts*; *Script Files*, with Run Recent; expressions and the console |
 
 A related set of items has a heading (`Section` with a name). One choice

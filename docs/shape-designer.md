@@ -17,7 +17,8 @@ undo step once Done, and Cancel puts it all back.
   own in one strip: the arrow, the pen, and each shape the Shape tool
   draws; and what acts on the shapes picked. `ShapeCombineBar` has Unite,
   Subtract, Intersect and Exclude, Separate, Merge and Divide, or one menu
-  of them where there isn't room. **Points** opens a pop-over with what
+  of them where there isn't room. **Group** (`ShapeGroupButton`) keeps the
+  shapes picked together ([Groups](#groups)), and is Ungroup for a group. **Points** opens a pop-over with what
   [Points](#points) has, for one path; for another shape, Convert to Path;
   for two open paths, Join Paths. A button that can't act is dimmed, and
   its help says what it needs.
@@ -44,6 +45,7 @@ place in the menu bar while the designer is open, and the keys:
 | ↑ / ↓ | In the list, pick the shape in front or behind; with ⌥ move the one picked, with ⇧⌥ all the way |
 | ⌘X / ⌘C / ⌘V / ⌘D | Cut, copy, paste in front of those picked, duplicate |
 | Delete | Delete the shapes picked, or the keyframes or the control picked in the settings |
+| ⌘G / ⇧⌘G | Group the shapes picked; ungroup, or take some out of their group |
 | ⌘A | Pick every shape; with the viewer active and a path picked, its points |
 | P / ⇧S | The pen, the Shape tool; again for the arrow |
 
@@ -53,7 +55,10 @@ Paste takes the shapes of a shape clip copied on the timeline too.
 **On the picture**, a click on a shape picks it, the one in front first,
 and a Shift-click adds it to those picked or takes it out
 (`[Effect].shape(at:)`). The others picked have a thin outline, and the
-one with the settings has the handles.
+one with the settings has the handles. Its Position handle, dragged or
+nudged, takes the others along (`TimelineClip.movingShapes`), but for one
+whose Position a Keyframing effect writes; a Path has that handle only
+while others are picked with it. The other handles change one shape.
 
 **Text** is an object among the shapes: the Text button adds one in front,
 and with one picked the settings have its words and font, as the Text
@@ -170,8 +175,52 @@ which the effects panel lists above it:
 - **Text** joined to others is one outline with them: colors of single
   letters give way to the first shape's fill and stroke.
 
-`[Effect].shapeGroups` says which shapes go together. SVG drawings, which
-paint their parts in colors of their own, can't be combined.
+`[Effect].shapeRuns` says which shapes go together, and `drawnOutlines`
+what is drawn. SVG drawings, which paint their parts in colors of their
+own, can't be combined.
+
+### Groups
+
+Shapes picked together can be made a **group** (⌘G). They stay shapes of
+their own, each with its fill, stroke and keyframes, and what is done to
+the group is done to each:
+
+- **A shape in front cuts all of them.** With Combine set to Subtract or
+  Intersect it is cut out of each shape of the group, or keeps each to
+  itself, and they keep their own colors. Several can. To set it up, pick the
+  group by its row and the shape in front of it, and press Subtract. Unite
+  and Exclude would need one fill for all, so they don't work on a group.
+- **In the list** a group has a row over its shapes. A click picks them all,
+  a double-click renames it, its arrow folds them away and its eye hides
+  them or shows them all. A row dragged under the group's row, or between
+  two of its shapes, goes into it.
+- **On the picture** a click on one of its shapes picks the group, and a
+  second click that shape alone.
+- **Arrange** passes a group as one shape. A shape of it goes by one, and
+  leaves it past its end.
+- **Copies** of a whole group are another group; one shape copied is in
+  none where it is pasted.
+- **Ungroup** (⇧⌘G) leaves the shapes where they are. With only some of a
+  group picked it takes those out, to right in front of it and of what
+  cuts it.
+- **Combining inside** one works as anywhere. The first shape of a group
+  never joins what is behind the group.
+- **Merge** on a group that is cut makes a path of what is left of each
+  shape, in the group still.
+- **What cuts a group** draws nothing itself, not even while the group is
+  hidden.
+
+An open path in a group isn't cut, having no inside. Groups don't hold
+other groups: grouping shapes of one takes them out of it. So a group and
+what cuts it can't be grouped until they are merged or separated, but
+picked together they move together.
+
+A group is a mark on its shapes (`Effect.shapeGroup`), which are next to
+each other in the clip's list of effects, and not an effect that holds
+them: whatever finds or walks effects needs to know nothing of it. Where
+shapes are moved, added or pasted, `settleShapeGroups` says which group
+they are in. In the project file it is `shapeGroup`, an `id` and a `name`
+on each shape.
 
 ### Merging and dividing
 

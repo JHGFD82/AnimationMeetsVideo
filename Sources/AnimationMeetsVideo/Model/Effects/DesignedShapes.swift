@@ -51,8 +51,14 @@ extension [Effect] {
     /// Moves the shapes `ids` together, in the order they have, to between
     /// two others: `gap` counts from 0, behind every shape, to the number of
     /// them, in front. What is between shapes in the stack, a Transform say,
-    /// stays behind those brought past it.
-    mutating func moveShapes(_ ids: Set<UUID>, toGap gap: Int) {
+    /// stays behind those brought past it. `place` says which group they are
+    /// in there.
+    mutating func moveShapes(_ ids: Set<UUID>, toGap gap: Int, _ place: ShapeGroupPlace = .automatic) {
+        reorderShapes(ids, toGap: gap)
+        settleShapeGroups(of: ids, place)
+    }
+
+    private mutating func reorderShapes(_ ids: Set<UUID>, toGap gap: Int) {
         let order = shapeOrder, moved = order.filter(ids.contains)
         guard let rearmost = moved.first.flatMap(order.firstIndex(of:)), (0...order.count).contains(gap) else { return }
         let behind = order[..<gap].last { !ids.contains($0) }, ahead = order[gap...].first { !ids.contains($0) }
@@ -77,15 +83,15 @@ extension [Effect] {
 
     /// Brings the shapes `ids` forward or sends them back, past the next one
     /// or all of them. Several stay together, from the frontmost or the
-    /// rearmost of them.
+    /// rearmost of them. A group is one to pass, but for shapes of it.
     mutating func arrangeShapes(_ ids: Set<UUID>, _ arrangement: ShapeArrangement) {
         guard canArrangeShapes(ids, arrangement) else { return }
         let order = shapeOrder, places = order.indices.filter { ids.contains(order[$0]) }
         guard let first = places.first, let last = places.last else { return }
         switch arrangement {
         case .toFront: moveShapes(ids, toGap: order.count)
-        case .forward: moveShapes(ids, toGap: Swift.min(last + 2, order.count))
-        case .backward: moveShapes(ids, toGap: Swift.max(first - 1, 0))
+        case .forward: moveShapes(ids, toGap: self.gap(Swift.min(last + 2, order.count), clearOfGroupsFor: ids, forward: true))
+        case .backward: moveShapes(ids, toGap: self.gap(Swift.max(first - 1, 0), clearOfGroupsFor: ids, forward: false))
         case .toBack: moveShapes(ids, toGap: 0)
         }
     }
@@ -127,6 +133,11 @@ extension EditingProject {
             return duplicateEffect(id, ofClip: clipID, in: timelineID)
         }
         let made = Set(paste(bundle, ontoClip: clipID, in: timelineID, at: block.upperBound + 1))
-        return clipAndLayer(clipID, in: timelineID)?.clip.designedShapes.first { made.contains($0.id) }?.id
+        guard let copy = clipAndLayer(clipID, in: timelineID)?.clip.designedShapes.first(where: { made.contains($0.id) })?.id else { return nil }
+        // In its group, as `duplicateEffect` leaves one.
+        editClip(clipID, in: timelineID) { clip in
+            if let index = clip.effects.index(of: copy) { clip.effects[index].shapeGroup = stack.first(id: id)?.shapeGroup }
+        }
+        return copy
     }
 }

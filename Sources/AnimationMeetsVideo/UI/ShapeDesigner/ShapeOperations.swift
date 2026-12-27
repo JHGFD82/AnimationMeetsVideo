@@ -10,6 +10,7 @@ struct ShapeCombineBar: View {
 
     var body: some View {
         let stack = actions.stack, picked = actions.picked
+        let refusals = Dictionary(uniqueKeysWithValues: ShapeCombining.joining.map { ($0, stack.whyNotCombined(picked, by: $0)) })
         let refusal = stack.whyNotCombined(picked), combined = stack.hasCombined(picked), undivided = stack.whyNotDivided(picked)
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Design.Space.step) {
@@ -17,17 +18,17 @@ struct ShapeCombineBar: View {
                     ForEach(ShapeCombining.joining) { combining in
                         PanelSegmentButton(
                             glyph: .drawn { StrokeGlyphs.combining(combining, &$0, $1, $2) }, name: combining.name, isOn: false,
-                            help: refusal ?? "\(combining.name): \(combining.help)"
+                            help: (refusals[combining] ?? nil) ?? "\(combining.name): \(combining.help)"
                         ) { actions.combine(combining) }
+                        .disabled((refusals[combining] ?? nil) != nil)
                     }
                 }
-                .disabled(refusal != nil)
                 rest(combined, undivided)
             }
             .fixedSize()
             Menu("Combine") {
                 ForEach(ShapeCombining.joining) { combining in
-                    Button(combining.name) { actions.combine(combining) }.disabled(refusal != nil)
+                    Button(combining.name) { actions.combine(combining) }.disabled((refusals[combining] ?? nil) != nil)
                 }
                 Divider()
                 rest(combined, undivided)
@@ -50,6 +51,23 @@ struct ShapeCombineBar: View {
         Button("Divide") { actions.divide() }
             .disabled(undivided != nil)
             .help(undivided ?? "Cut the shapes along each other\u{2019}s outlines, into a path for each part")
+    }
+}
+
+/// The toolbar's Group, which is Ungroup with a group picked or shapes of
+/// one. One that can't act now is dimmed, its help saying what it needs.
+struct ShapeGroupButton: View {
+    let actions: ShapeDesignActions
+
+    var body: some View {
+        let stack = actions.stack, picked = actions.picked
+        let ungroups = !stack.wholeShapeGroups(in: picked).isEmpty && stack.whyNotGrouped(picked) != nil
+        let refusal = ungroups ? stack.whyNotUngrouped(picked) : stack.whyNotGrouped(picked)
+        Button(ungroups ? "Ungroup" : "Group") { if ungroups { actions.ungroup() } else { actions.group() } }
+            .fixedSize()
+            .disabled(refusal != nil)
+            .help(refusal ?? (ungroups ? "Make the group separate shapes again (\u{21E7}\u{2318}G)"
+                    : "Keep the shapes together: they move as one, and a shape in front cuts each of them (\u{2318}G)"))
     }
 }
 

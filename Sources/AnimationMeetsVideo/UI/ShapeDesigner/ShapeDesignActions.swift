@@ -68,15 +68,13 @@ struct ShapeDesignActions {
         if let added { pick([added]) }
     }
 
-    /// Puts a copy right in front of each, and picks the copies.
+    /// Puts a copy right in front of each, or of a group picked whole, and
+    /// picks the copies.
     func duplicate(_ ids: Set<UUID>) {
         var made: [UUID] = []
         hud.history?.nameNextStep(ids.count > 1 ? "Duplicate Shapes" : "Duplicate Shape")
-        let order = shapes.map(\.id).filter(ids.contains)
-        guard !order.isEmpty else { return }
-        hud.onEdit { project in
-            made = order.compactMap { project.duplicateShape($0, ofClip: key.clipID, in: key.timelineID) }
-        }
+        guard shapes.contains(where: { ids.contains($0.id) }) else { return }
+        hud.onEdit { made = $0.duplicateShapes(ids, ofClip: key.clipID, in: key.timelineID) }
         if !made.isEmpty { pick(made) }
     }
 
@@ -154,17 +152,49 @@ struct ShapeDesignActions {
         reorder(arrangement.name) { $0.arrangeShapes(ids, arrangement) }
     }
 
-    /// To between two others, `gap` of them behind it.
-    func move(_ ids: Set<UUID>, toGap gap: Int) {
-        reorder("Reorder Shapes") { $0.moveShapes(ids, toGap: gap) }
+    /// To between two others, `gap` of them behind it, and into or out of a
+    /// group as `place` says.
+    func move(_ ids: Set<UUID>, toGap gap: Int, _ place: ShapeGroupPlace = .automatic) {
+        reorder("Reorder Shapes") { $0.moveShapes(ids, toGap: gap, place) }
     }
 
     private func reorder(_ name: String, _ change: (inout [Effect]) -> Void) {
         var after = stack
         change(&after)
-        guard after.map(\.id) != stack.map(\.id) else { return }
+        guard after.map(\.id) != stack.map(\.id) || after.map(\.shapeGroup) != stack.map(\.shapeGroup) else { return }
         hud.history?.nameNextStep(name)
         hud.onEdit { _ = $0.editShapes(ofClip: key.clipID, in: key.timelineID) { change(&$0) } }
+    }
+
+    // MARK: Groups
+
+    func group() {
+        let picked = picked
+        guard stack.whyNotGrouped(picked) == nil else { return }
+        edit("Group Shapes") { stack, _ in
+            stack.groupShapes(picked)
+            return picked
+        }
+    }
+
+    func ungroup() {
+        let picked = picked
+        guard stack.whyNotUngrouped(picked) == nil else { return }
+        edit("Ungroup Shapes") { stack, _ in
+            stack.ungroupShapes(picked)
+            return picked
+        }
+    }
+
+    func rename(group id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let group = stack.shapes(inGroup: id).first?.shapeGroup, group.name != name else { return }
+        hud.history?.nameNextStep("Rename Group")
+        hud.onEdit { project in
+            project.editShapes(ofClip: key.clipID, in: key.timelineID) { stack in
+                for index in stack.indices where stack[index].shapeGroup?.id == id { stack[index].shapeGroup?.name = name }
+            }
+        }
     }
 
     // MARK: Combining
@@ -227,9 +257,14 @@ struct ShapeMenuState: Equatable {
     var count: Int
     var canArrange: Set<ShapeArrangement>
     var areHidden: Bool
-    var canCombine: Bool
+    /// The ways they can be joined.
+    var canCombine: Set<ShapeCombining>
     var isCombined: Bool
     var canDivide: Bool
+    var canGroup: Bool
+    var canUngroup: Bool
+    /// Whether Ungroup undoes a group, rather than taking shapes out of one.
+    var isWholeGroup: Bool
     /// The one that could be a path, and isn't.
     var convertible: UUID?
     var canJoin: Bool
@@ -243,9 +278,12 @@ struct ShapeMenuState: Equatable {
         count = actions.shapes.count
         canArrange = Set(ShapeArrangement.allCases.filter { stack.canArrangeShapes(ids, $0) })
         areHidden = !shapes.isEmpty && shapes.allSatisfy { !$0.enabled }
-        canCombine = stack.whyNotCombined(ids) == nil
+        canCombine = Set(ShapeCombining.joining.filter { stack.whyNotCombined(ids, by: $0) == nil })
         isCombined = stack.hasCombined(ids)
         canDivide = stack.whyNotDivided(ids) == nil
+        canGroup = stack.whyNotGrouped(ids) == nil
+        canUngroup = stack.whyNotUngrouped(ids) == nil
+        isWholeGroup = !stack.wholeShapeGroups(in: ids).isEmpty
         convertible = shapes.count == 1 && Effect.convertibleToPath.contains(shapes[0].kind) ? shapes[0].id : nil
         canJoin = shapes.count == 2 && shapes.allSatisfy { $0.kind == .path } && stack.whyNotJoined(ids) == nil
         canPaste = ShapeDesignActions.copiedShapes != nil
@@ -325,10 +363,18 @@ struct ShapeMenuItems: View {
         }
         Button(state.areHidden ? "Show" : "Hide") { actions.toggleShown(state.ids) }
             .disabled(state.ids.isEmpty)
+        Section("Group") {
+            Button("Group") { onPicked { actions.group() } }
+                .keyboardShortcut(hasKeys ? KeyboardShortcut("g", modifiers: .command) : nil)
+                .disabled(!state.canGroup)
+            Button(state.isWholeGroup || !state.canUngroup ? "Ungroup" : "Take Out of Group") { onPicked { actions.ungroup() } }
+                .keyboardShortcut(hasKeys ? KeyboardShortcut("g", modifiers: [.command, .shift]) : nil)
+                .disabled(!state.canUngroup)
+        }
         Section("Combine") {
             ForEach(ShapeCombining.joining) { combining in
                 Button(combining.name) { onPicked { actions.combine(combining) } }
-                    .disabled(!state.canCombine)
+                    .disabled(!state.canCombine.contains(combining))
             }
             Button("Separate") { onPicked { actions.separate() } }.disabled(!state.isCombined)
             Button("Merge into Paths") { onPicked { actions.merge() } }.disabled(!state.isCombined)

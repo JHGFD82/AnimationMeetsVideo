@@ -8,14 +8,17 @@ import SwiftUI
 /// A click picks one, Command-click adds one, Shift-click picks up to one,
 /// and a double-click renames it. Dragging a row moves the shapes
 /// picked in front of others or behind them; from the keyboard the arrows
-/// go through the rows, and with Option move the shapes. Everything else is
-/// in the right-click menu (`ShapeMenuItems`) and has the designer's keys.
+/// go through the rows, and with Option move the shapes. A group has a row
+/// over its shapes', which picks them all, and an arrow that folds them away.
+/// Everything else is in the right-click menu (`ShapeMenuItems`) and has the
+/// designer's keys.
 struct ShapeList: View {
     let actions: ShapeDesignActions
 
     @FocusState private var isFocused: Bool
-    /// Where the arrows go on from.
+    /// Where the arrows go on from: a shape or a group.
     @State private var cursor: UUID?
+    @State private var folded: Set<UUID> = []
     @State private var renaming: UUID?
     /// The rows being dragged and where they would go: how many shapes are
     /// over the line, from the top of the list.
@@ -23,6 +26,8 @@ struct ShapeList: View {
     @State private var drag = EscapableDrag()
 
     static let rowHeight: CGFloat = 32
+    /// A group's shapes are in from its row by this.
+    private static let indent: CGFloat = 16
     private static let keys: Set<KeyEquivalent> = [.upArrow, .downArrow]
     private static let space = "ShapeList"
 
@@ -31,9 +36,15 @@ struct ShapeList: View {
 
     var body: some View {
         let shapes = actions.shapes, stack = actions.stack, time = hud.sourceTime(of: actions.key, followingPlay: false)
+        let rows = ShapeListRow.rows(of: shapes, folded: folded)
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(shapes.reversed()) { shape in row(shape, among: shapes, in: stack, at: time) }
+                ForEach(rows) { row in
+                    switch row {
+                    case .shape(let shape): self.row(shape, among: shapes, in: stack, at: time, rows: rows)
+                    case .group(let group, let members): groupRow(group, members, at: time, rows: rows)
+                    }
+                }
             }
             .overlay(alignment: .topLeading) {
                 if let dragged { InsertionLine().offset(y: CGFloat(dragged.line) * Self.rowHeight - 3.5) }
@@ -64,11 +75,12 @@ struct ShapeList: View {
         .accessibilityLabel("Shapes, front to back")
     }
 
-    private func row(_ shape: Effect, among shapes: [Effect], in stack: [Effect], at time: CMTime) -> some View {
-        let isPicked = canvas.shapePicks.contains(shape.id), joined = stack.isPainted(byAnother: shape)
+    private func row(_ shape: Effect, among shapes: [Effect], in stack: [Effect], at time: CMTime, rows: [ShapeListRow]) -> some View {
+        // One that cuts a group is beside it, not in it.
+        let isPicked = canvas.shapePicks.contains(shape.id), joined = stack.isPainted(byAnother: shape) && stack.groupCut(by: shape) == nil
         return HStack(spacing: Design.Space.close) {
             ShapeThumbnail(shape: shape, time: time)
-                .padding(.leading, joined ? Design.Space.step : 0)
+                .padding(.leading, (joined ? Design.Space.step : 0) + (shape.shapeGroup == nil ? 0 : Self.indent))
             if renaming == shape.id {
                 ShapeNameField(name: shape.displayName) { name in
                     renaming = nil
@@ -101,11 +113,11 @@ struct ShapeList: View {
             click(shape.id, flags: flags)
             if ClickKeys.clickCount == 2, flags.isDisjoint(with: [.command, .shift]) { renaming = shape.id }
         }
-        .gesture(dragging(shape.id, count: shapes.count))
+        .gesture(dragging(.shape(shape), rows: rows))
         .contextMenu { menu(shape) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(shape.displayName)
-        .accessibilityValue([shape.enabled ? nil : "hidden", stack.combiningNote(for: shape)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([shape.enabled ? nil : "hidden", shape.shapeGroup.map { "in \($0.name)" }, stack.combiningNote(for: shape)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityAction { click(shape.id, flags: []) }
         .accessibilityAction(named: isPicked ? "Take Out of Selection" : "Add to Selection") { click(shape.id, flags: .command) }
@@ -117,6 +129,79 @@ struct ShapeList: View {
             Button("Rename") { renaming = shape.id }
             Button("Delete") { actions.remove(actions.acted(on: shape.id)) }
         }
+    }
+
+    /// A group's: its arrow, name and eye. A click picks all its shapes.
+    private func groupRow(_ group: ShapeGroup, _ members: [Effect], at time: CMTime, rows: [ShapeListRow]) -> some View {
+        let ids = Set(members.map(\.id)), isPicked = ids.isSubset(of: canvas.shapePicks.items)
+        let isFolded = folded.contains(group.id), isShown = members.contains(where: \.enabled)
+        return HStack(spacing: Design.Space.close) {
+            Button { fold(group.id) } label: {
+                Image(systemName: "chevron.right").rotationEffect(.degrees(isFolded ? 0 : 90))
+            }
+            .buttonStyle(.icon)
+            .help(isFolded ? "Show the group\u{2019}s shapes in the list" : "Fold the group\u{2019}s shapes away")
+            .accessibilityLabel(isFolded ? "Unfold \(group.name)" : "Fold \(group.name)")
+            if renaming == group.id {
+                ShapeNameField(name: group.name) { name in
+                    renaming = nil
+                    if let name { actions.rename(group: group.id, to: name) }
+                    isFocused = true
+                }
+            } else {
+                Text(group.name)
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(isShown ? Design.textPrimary : Design.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("\(members.count)")
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(Design.textTertiary)
+            }
+            Spacer(minLength: 0)
+            Button { actions.toggleShown(ids) } label: { Image(systemName: isShown ? "eye" : "eye.slash") }
+                .buttonStyle(.icon)
+                .help(isShown ? "Hide this group" : "Show this group")
+                .accessibilityLabel(isShown ? "Hide \(group.name)" : "Show \(group.name)")
+        }
+        .padding(.horizontal, Design.Space.step)
+        .frame(height: Self.rowHeight)
+        .background(isPicked ? Design.accent.opacity(isFocused ? 0.32 : 0.2) : .clear)
+        .opacity(dragged.map { ids.isSubset(of: $0.ids) } == true ? 0.5 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            let flags = ClickKeys.current
+            click(group: group.id, members, flags: flags)
+            if ClickKeys.clickCount == 2, flags.isDisjoint(with: [.command, .shift]) { renaming = group.id }
+        }
+        .gesture(dragging(.group(group, members), rows: rows))
+        .contextMenu {
+            Button(isFolded ? "Unfold" : "Fold") { fold(group.id) }
+            Divider()
+            if let front = members.last { menu(front, acting: isPicked ? actions.picked : ids, renames: group.id) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(group.name)
+        .accessibilityValue("group of \(members.count)" + (isShown ? "" : ", hidden") + (isFolded ? ", folded" : ""))
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+        .accessibilityAction { click(group: group.id, members, flags: []) }
+        .accessibilityAction(named: isPicked ? "Take Out of Selection" : "Add to Selection") { click(group: group.id, members, flags: .command) }
+        .accessibilityActions {
+            ForEach(ShapeArrangement.allCases) { arrangement in
+                Button(arrangement.name) { actions.arrange(ids, arrangement) }
+            }
+            Button("Ungroup") {
+                click(group: group.id, members, flags: [])
+                actions.ungroup()
+            }
+            Button("Duplicate") { actions.duplicate(ids) }
+            Button("Rename") { renaming = group.id }
+            Button("Delete") { actions.remove(ids) }
+        }
+    }
+
+    private func fold(_ group: UUID) {
+        if folded.remove(group) == nil { folded.insert(group) }
     }
 
     /// How it joins those under it, as its Combine setting.
@@ -146,32 +231,34 @@ struct ShapeList: View {
 
     /// A right-click acts on those picked, or on the shape under it alone
     /// when it isn't one.
-    @ViewBuilder private func menu(_ shape: Effect) -> some View {
-        let ids = actions.acted(on: shape.id)
+    @ViewBuilder private func menu(_ shape: Effect, acting: Set<UUID>? = nil, renames: UUID? = nil) -> some View {
+        let ids = acting ?? actions.acted(on: shape.id)
         Button("Cut") { actions.cut(ids) }
         Button("Copy") { actions.copy(ids) }
         Button("Paste") { actions.paste() }.disabled(ShapeDesignActions.copiedShapes == nil)
         Button("Duplicate") { actions.duplicate(ids) }
         Button(ids.count > 1 ? "Delete \(ids.count) Shapes" : "Delete") { actions.remove(ids) }
         Divider()
-        Button("Rename") { renaming = shape.id }
+        Button("Rename") { renaming = renames ?? shape.id }
         Button("Select All") { actions.selectAll() }
         ShapeMenuItems(menu: ShapeMenu(actions: actions, state: ShapeMenuState(ids, in: actions)), hasKeys: false)
     }
 
     // MARK: Dragging
 
-    private func dragging(_ id: UUID, count: Int) -> some Gesture {
+    private func dragging(_ row: ShapeListRow, rows: [ShapeListRow]) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 guard drag.follow(onEscape: { dragged = nil }) else { return }
-                if dragged == nil, !canvas.shapePicks.contains(id) { click(id, flags: []) }
-                dragged = (actions.acted(on: id), Self.line(at: value.location.y, count: count))
+                let ids = Set(row.shapes.map(\.id))
+                if dragged == nil, !ids.isSubset(of: canvas.shapePicks.items) { click(row, flags: []) }
+                dragged = (ids.isSubset(of: actions.picked) ? actions.picked : ids, Self.line(at: value.location.y, count: rows.count))
             }
             .onEnded { _ in
                 defer { dragged = nil }
                 guard drag.end(), let dragged else { return }
-                actions.move(dragged.ids, toGap: count - dragged.line)
+                let to = ShapeListRow.place(ofLine: dragged.line, in: rows, moving: dragged.ids)
+                actions.move(dragged.ids, toGap: to.gap, to.group)
             }
     }
 
@@ -181,6 +268,22 @@ struct ShapeList: View {
     }
 
     // MARK: Picking
+
+    private func click(_ row: ShapeListRow, flags: NSEvent.ModifierFlags) {
+        switch row {
+        case .shape(let shape): click(shape.id, flags: flags)
+        case .group(let group, let members): click(group: group.id, members, flags: flags)
+        }
+    }
+
+    private func click(group: UUID, _ members: [Effect], flags: NSEvent.ModifierFlags) {
+        isFocused = true
+        let order = actions.shapes.map(\.id), ids = members.map(\.id)
+        canvas.shapePicks.clickAll(ids, adding: flags.contains(.command), extending: flags.contains(.shift), in: order)
+        cursor = group
+        let picked = canvas.shapePicks.ordered(in: order)
+        if let shown = ids.last(where: picked.contains) ?? picked.last { actions.effects.select(effect: shown) }
+    }
 
     private func click(_ id: UUID, flags: NSEvent.ModifierFlags) {
         isFocused = true
@@ -204,11 +307,81 @@ struct ShapeList: View {
             actions.arrange(picks.items, up ? (all ? .toFront : .forward) : (all ? .toBack : .backward))
             return true
         }
+        let rows = ShapeListRow.rows(of: actions.shapes, folded: folded)
+        if !press.modifiers.contains(.shift) {
+            let at = rows.firstIndex { $0.id == cursor && $0.shapes.allSatisfy { picks.contains($0.id) } }
+                ?? rows.firstIndex { $0.shapes.allSatisfy { picks.contains($0.id) } }
+            guard !rows.isEmpty else { return false }
+            click(rows[((at ?? (up ? rows.count : -1)) + (up ? -1 : 1)).clamped(between: 0, and: rows.count - 1)], flags: [])
+            return true
+        }
         let order = actions.shapes.reversed().map(\.id), from = cursor.flatMap { picks.contains($0) ? $0 : nil } ?? picks.ordered(in: order).first
-        guard let id = canvas.shapePicks.step(up ? -1 : 1, from: from, extending: press.modifiers.contains(.shift), in: order) else { return false }
+        guard let id = canvas.shapePicks.step(up ? -1 : 1, from: from, extending: true, in: order) else { return false }
         cursor = id
         actions.effects.select(effect: id)
         return true
+    }
+}
+
+/// A row of the list: a shape, or a group over its shapes.
+enum ShapeListRow: Identifiable {
+    case shape(Effect)
+    /// With its shapes, from the back.
+    case group(ShapeGroup, [Effect])
+
+    var id: UUID {
+        switch self {
+        case .shape(let shape): shape.id
+        case .group(let group, _): group.id
+        }
+    }
+
+    /// Those a click on it picks.
+    var shapes: [Effect] {
+        switch self {
+        case .shape(let shape): [shape]
+        case .group(_, let members): members
+        }
+    }
+
+    /// The rows for `shapes`, which are from the back, front first; those of
+    /// the groups `folded` left out.
+    static func rows(of shapes: [Effect], folded: Set<UUID>) -> [ShapeListRow] {
+        var rows: [ShapeListRow] = [], begun: Set<UUID> = []
+        for shape in shapes.reversed() {
+            if let group = shape.shapeGroup, begun.insert(group.id).inserted {
+                rows.append(.group(group, shapes.filter { $0.shapeGroup?.id == group.id }))
+            }
+            if shape.shapeGroup.map({ folded.contains($0.id) }) != true { rows.append(.shape(shape)) }
+        }
+        return rows
+    }
+
+    /// What dropping the shapes `ids` on the line under `line` rows does:
+    /// how many shapes are then behind them, and which group they are in.
+    /// Under a group's row or between two of its shapes is in it; under its
+    /// last shape is too for its own, and out of it for others.
+    static func place(ofLine line: Int, in rows: [ShapeListRow], moving ids: Set<UUID>) -> (gap: Int, group: ShapeGroupPlace) {
+        let line = line.clamped(between: 0, and: rows.count)
+        // A group's row stands for its shapes only while they are folded.
+        func own(_ index: Int) -> Int {
+            guard case .group(let group, let members) = rows[index] else { return 1 }
+            return isOpen(index, group) ? 0 : members.count
+        }
+        func isOpen(_ index: Int, _ group: ShapeGroup) -> Bool {
+            index + 1 < rows.count && { if case .shape(let shape) = rows[index + 1] { shape.shapeGroup?.id == group.id } else { false } }()
+        }
+        let gap = (line..<rows.count).reduce(0) { $0 + own($1) }
+        guard line > 0 else { return (gap, .outside) }
+        var over: UUID?
+        switch rows[line - 1] {
+        case .group(let group, _): over = isOpen(line - 1, group) ? group.id : nil
+        case .shape(let shape): over = shape.shapeGroup?.id
+        }
+        guard let over else { return (gap, .outside) }
+        if line < rows.count, case .shape(let under) = rows[line], under.shapeGroup?.id == over { return (gap, .into(over)) }
+        let moved = rows.flatMap(\.shapes).filter { ids.contains($0.id) }
+        return (gap, moved.allSatisfy { $0.shapeGroup?.id == over } ? .into(over) : .outside)
     }
 }
 

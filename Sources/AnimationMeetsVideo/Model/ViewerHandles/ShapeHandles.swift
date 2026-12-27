@@ -17,6 +17,8 @@ import Foundation
 struct ShapeHandles: ViewerHandleSet {
     let effectID: UUID
 
+    /// What it is for by itself. A path has it too, to move with other
+    /// shapes picked (`ViewerHandlesOverlay`).
     static func applies(to effect: Effect) -> Bool {
         [EffectKind.solid, .rectangle, .ellipse, .polygon, .star, .svg, .text].contains(effect.kind)
     }
@@ -76,7 +78,7 @@ struct ShapeHandles: ViewerHandleSet {
     }
 
     private func located(_ context: HandleContext) -> Shape? {
-        guard let found = PointControlHandles.locate(effectID, context), Self.applies(to: found.effect) else { return nil }
+        guard let found = PointControlHandles.locate(effectID, context), Self.applies(to: found.effect) || found.effect.kind == .path else { return nil }
         var values: [ControlKind: [Double]] = [:]
         for control in found.effect.controls {
             values[control.kind] = control.enabled ? control.values(at: context.sourceTime) : control.kind.defaultValues
@@ -93,6 +95,8 @@ struct ShapeHandles: ViewerHandleSet {
         case .rectangle: [.center, .width, .height, .size, .corners]
         case .ellipse, .svg: [.center, .width, .height, .size]
         case .polygon: [.center, .radius]
+        // Its points have the rest (`PathHandles`).
+        case .path: [.center]
         case .star: [.center, .radius, .inner]
         default: [.center, .wrap]
         }
@@ -127,7 +131,12 @@ struct ShapeHandles: ViewerHandleSet {
         let x = Double(shape.middle.x), y = Double(shape.middle.y)
         let (w, h) = shape.size
         switch part {
-        case .center: return shape.middle
+        case .center:
+            // A path's points are anywhere about its Position.
+            guard shape.effect.kind == .path, let box = ShapeStep(shape.effect, at: context.sourceTime, center: context.center)?.path.boundingBoxOfPath,
+                  !box.isNull
+            else { return shape.middle }
+            return CGPoint(x: box.midX, y: box.midY)
         case .width: return CGPoint(x: x + w / 2, y: y)
         case .height: return CGPoint(x: x, y: y + h / 2)
         case .size: return CGPoint(x: x + w / 2, y: y + h / 2)
@@ -235,7 +244,8 @@ struct ShapeHandles: ViewerHandleSet {
 
     /// The other shapes of its clip.
     func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] {
-        Part(handle) == nil ? [] : ShapeSnapTargets.shapes(context, excluding: effectID)
+        guard let part = Part(handle) else { return [] }
+        return ShapeSnapTargets.shapes(context, excluding: effectID, moving: part == .center ? context.movesAlong : [])
     }
 
     func area(at point: CGPoint, _ context: HandleContext) -> HandleID? { nil }
@@ -382,6 +392,9 @@ struct ShapeHandles: ViewerHandleSet {
                     control.linked = linked
                 }
             }
+        }
+        if part == .center, !context.movesAlong.isEmpty {
+            result = result.movingShapes(context.movesAlong, with: effectID, since: context.clip, at: context.sourceTime)
         }
         guard result != context.clip else { return nil }
         var after = shape
