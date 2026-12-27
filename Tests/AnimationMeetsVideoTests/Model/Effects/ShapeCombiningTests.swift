@@ -79,9 +79,9 @@ import Testing
         stack.arrangeShapes([text.id], .toBack)
         #expect(stack.map(\.id) == [text.id, motion.id, back.id, front.id])
         // Merged, it is its letters' outlines.
-        stack.combineShapes([text.id, back.id], by: .unite)
+        stack.combineShapes([text.id, back.id, front.id], by: .unite)
         #expect(stack.mergeShapes([text.id], at: .zero).count > 0)
-        #expect(stack.allSatisfy { $0.kind == .path || $0.kind == .rectangle })
+        #expect(!stack.isEmpty && stack.allSatisfy { $0.kind == .path })
     }
 
     @Test func theFirstPaintsThemAll() throws {

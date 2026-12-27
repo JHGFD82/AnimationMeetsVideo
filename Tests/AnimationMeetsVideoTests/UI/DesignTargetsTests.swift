@@ -41,13 +41,15 @@ struct DesignTargetsTests {
         #expect(DesignTargets.make(clips: [id], in: main, of: project, locked: [id]).effects.isEmpty)
     }
 
-    @Test func aShapeOpensInTheShapeDesignerAndATextDoesNot() throws {
+    /// Text can join shapes, so it opens there as well as in its own.
+    @Test func shapesAndTextOpenInTheShapeDesigner() throws {
         var project = EditingProject.empty
         let main = project.rootTimelineID
         let added = project.addShapeLayer(.star, to: main), words = project.addShapeLayer(.text, to: main)
         let id = try #require(added).clipID, wordsID = try #require(words).clipID
         #expect(DesignTargets.make(clips: [id], in: main, of: project).effects == [.shape: .init(clipID: id, picked: nil), .color: .init(clipID: id, picked: nil)])
-        #expect(DesignTargets.make(clips: [wordsID], in: main, of: project).effects[.shape] == nil)
+        let forWords = DesignTargets.make(clips: [wordsID], in: main, of: project).effects
+        #expect(forWords[.shape] == .init(clipID: wordsID, picked: nil) && forWords[.text] == .init(clipID: wordsID, picked: nil))
     }
 
     @Test func aWaveformOpensInTheWaveformDesigner() throws {
