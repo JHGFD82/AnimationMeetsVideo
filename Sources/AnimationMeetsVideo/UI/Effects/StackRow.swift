@@ -9,11 +9,16 @@ import SwiftUI
 /// through `RowContext.now`, never from what they captured. A row whose
 /// value is animated reads the playhead as it draws (`RowContext.sourceNow(animated:)`)
 /// and so is redrawn as it moves, with nothing above it.
+///
+/// It may hold several rows (a Fill, its Fill Type and its gradient), and
+/// stacks them itself: `.equatable()` makes one view of them, which the
+/// stack around it no longer lays out one by one, and in an overlay, as a
+/// designer's card is, SwiftUI would lay them over each other.
 struct StackRow<Key: Equatable, Content: View>: View, Equatable {
     let key: Key
     @ViewBuilder let content: () -> Content
 
-    var body: some View { content() }
+    var body: some View { VStack(alignment: .leading, spacing: 0) { content() } }
 
     nonisolated static func == (lhs: StackRow, rhs: StackRow) -> Bool {
         MainActor.assumeIsolated { lhs.key == rhs.key }

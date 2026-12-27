@@ -66,18 +66,21 @@ struct ShapeDesignerInteractionTests {
         var showsSettings = false
 
         var body: some View {
-            ShapeDesigner(hud: rig.hud, key: rig.key, effects: rig.effects, canvas: rig.canvas, playhead: rig.playhead) { shown in
-                if showsSettings {
-                    EffectsPanel(
-                        project: Binding(get: { rig.state.value }, set: { rig.state.value = $0 }), timelineID: rig.key.timelineID, selection: rig.selection,
-                        playhead: rig.playhead, state: rig.effects, onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown, controlWidth: 400
-                    )
-                } else {
-                    // Their room, so the list is at the left as it is beside them.
-                    Color.clear
+            // In an overlay, as the editor has the card.
+            Color.clear.overlay {
+                ShapeDesigner(hud: rig.hud, key: rig.key, effects: rig.effects, canvas: rig.canvas, playhead: rig.playhead) { shown in
+                    if showsSettings {
+                        EffectsPanel(
+                            project: Binding(get: { rig.state.value }, set: { rig.state.value = $0 }), timelineID: rig.key.timelineID, selection: rig.selection,
+                            playhead: rig.playhead, state: rig.effects, onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown, controlWidth: 400
+                        )
+                    } else {
+                        // Their room, so the list is at the left as it is beside them.
+                        Color.clear
+                    }
                 }
             }
-                .environment(rig.state)
+            .environment(rig.state)
         }
     }
 

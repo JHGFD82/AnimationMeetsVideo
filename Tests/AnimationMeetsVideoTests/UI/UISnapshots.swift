@@ -2953,7 +2953,9 @@ struct UISnapshots {
             }
             defer { hud.closeAll() }
             hud.designerCard?.liveFrame = CGRect(origin: .zero, size: size)
-            try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), name, size: size)
+            // In an overlay, as the editor has it, which changes how
+            // SwiftUI lays out views no stack holds.
+            try SnapshotSupport.render(Color.clear.overlay { DraftCardStage(card: hud.designerCard) }, name, size: size)
         }
         try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 450))
         try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 450))
