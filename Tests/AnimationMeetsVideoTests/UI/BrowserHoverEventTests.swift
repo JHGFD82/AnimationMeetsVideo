@@ -1,0 +1,143 @@
+import AppKit
+import CoreMedia
+import SwiftUI
+import Testing
+@testable import AnimationMeetsVideo
+
+extension EventSuites {
+/// The browser in the whole editor, with `InactiveMouse` installed as at
+/// launch (run with `UI_EVENTS=1`): moving over a clip skims it, and with
+/// the browser active the arrows stay in it rather than move the playhead.
+@MainActor
+@Suite(.serialized, .enabled(if: EventHarness.isEnabled), .eventsOneAtATime)
+struct BrowserHoverEventTests {
+    private struct Host: View {
+        @Bindable var state: ProjectState
+        let history: ProjectHistory
+        let playback: PlaybackModel
+        let skim: BrowserSkim
+        @State private var selection: TimelineSelection?
+        @State private var renderer = RenderScheduler()
+        @State private var imports = MediaImports()
+        @State private var beatMatch = BeatMatchController()
+        @State private var motionDesign = MotionDesignController()
+        @State private var sceneSplitter = SceneSplitter()
+        @State private var usesFinder = UsesFinder()
+        let access: ProjectAccess
+
+        var body: some View {
+            TimelineEditorSurface(
+                stored: $state.value, timelineID: state.value.rootTimelineID, selectTimeline: { _ in }, selection: $selection,
+                playback: playback, analysis: AssetAnalysis(), canvasState: ViewerCanvasState(), sharedGraphs: KeyframeGraphHUDs()
+            ) {
+                BrowserPanel(
+                    access: access, activeTimelineID: state.value.rootTimelineID, selection: $selection,
+                    analysis: AssetAnalysis(), replacement: MediaReplacementController(), packageURL: nil,
+                    onOpenTimeline: { _ in }, onOpenTimelineInNewWindow: nil,
+                    shown: BrowserPanel.Shown(structure: state.value.structure, activeTimelineID: state.value.rootTimelineID, selection: selection)
+                )
+            }
+            .environment(state)
+            .environment(\.projectHistory, history)
+            .environment(renderer).environment(imports).environment(beatMatch).environment(motionDesign)
+            .environment(skim).environment(sceneSplitter).environment(usesFinder)
+        }
+    }
+
+    private static let size = CGSize(width: 1400, height: 900)
+
+    private func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+
+    /// The browser's filmstrips, in the harness's top-left coordinates.
+    private func strips(in harness: EventHarness) throws -> [CGRect] {
+        let root = try #require(harness.window.contentView)
+        return all(root).filter { $0 is FilmstripMouseView.MouseView && $0.window != nil }.map { strip in
+            let rect = strip.convert(strip.visibleRect, to: nil)
+            return CGRect(x: rect.minX, y: harness.window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+        }.filter { $0.width > 20 && $0.height > 4 }
+    }
+
+    private func editor(_ movie: URL) async throws -> (EventHarness, BrowserSkim, PlaybackModel, ProjectState) {
+        try await writeMovie(to: movie, segments: [(luma: 60, frames: 48), (luma: 200, frames: 48)])
+        let footage = MediaClip(
+            name: "Hover.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        var project = EditingProject.empty
+        project.addMedia(footage)
+        project.timelines[0].layers = [TimelineLayer(customName: nil, kind: .video, clips: [
+            TimelineClip(source: .media(footage.id), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1)),
+        ])]
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let skim = BrowserSkim(), playback = PlaybackModel()
+        let access = ProjectAccess()
+        access.value = project
+        let harness = EventHarness(Host(state: state, history: history, playback: playback, skim: skim, access: access), size: Self.size)
+        try await harness.settle(1500)
+        return (harness, skim, playback, state)
+    }
+
+    /// Each strip hears the pointer from the moment it shows: it skimmed
+    /// nothing until a drag had AppKit go over the window's tracking
+    /// areas, since the strip's was added only when AppKit asked. The
+    /// window here is never key (the test process is never the active
+    /// app), so the move is given to the strip itself.
+    @Test func everyStripHearsThePointerFromTheStart() async throws {
+        InactiveMouse.install(isActive: { true }, comeForward: { _ in })
+        defer { InactiveMouse.uninstall() }
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-hover-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let (harness, skim, _, _) = try await editor(movie)
+
+        let views = all(try #require(harness.window.contentView)).filter { $0 is FilmstripMouseView.MouseView }
+        #expect(!views.isEmpty)
+        for view in views {
+            #expect(view.trackingAreas.contains { $0.options.contains(.mouseMoved) }, "a strip has no tracking area for the pointer")
+        }
+        let strip = try #require(views.first)
+        let event = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: strip.convert(CGPoint(x: strip.bounds.width * 0.4, y: 10), to: nil), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 0, pressure: 0
+        ))
+        strip.mouseMoved(with: event)
+        try await harness.settle(200)
+        #expect(skim.isActive, "moving over the clip didn't skim it")
+    }
+
+    /// With the browser active the arrows are its, in the whole editor:
+    /// the timeline's playhead stays where it is.
+    @Test func theArrowsLeaveThePlayheadWithTheBrowserActive() async throws {
+        InactiveMouse.install(isActive: { true }, comeForward: { _ in })
+        defer { InactiveMouse.uninstall() }
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-hover-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let (harness, _, playback, _) = try await editor(movie)
+        let strip = try #require(try strips(in: harness).first)
+        let right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let pastDoubleClick = Int(NSEvent.doubleClickInterval * 1000) + 300
+
+        // With the timeline active it steps a frame.
+        try await harness.click(at: CGPoint(x: 900, y: Self.size.height - 60))
+        try await harness.settle(pastDoubleClick)
+        let start = playback.currentTime
+        harness.key(code: 124, characters: right)
+        try await harness.settle(400)
+        #expect(playback.currentTime > start)
+
+        // A strip, and the room above the strips (never the bar over them,
+        // whose Import button opens a file panel the run would wait on).
+        for (name, point) in [("strip", CGPoint(x: strip.minX + 6, y: strip.midY)), ("room above the strips", CGPoint(x: 130, y: strip.minY - 6))] {
+            try await harness.click(at: point)
+            try await harness.settle(pastDoubleClick)
+            let before = playback.currentTime
+            harness.key(code: 124, characters: right)
+            try await harness.settle(400)
+            #expect(playback.currentTime == before, "Right Arrow moved the playhead after a click on the browser's \(name)")
+        }
+    }
+}
+}

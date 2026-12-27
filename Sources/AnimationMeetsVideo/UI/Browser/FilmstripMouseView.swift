@@ -76,13 +76,21 @@ struct FilmstripMouseView: NSViewRepresentable {
             return CGPoint(x: local.x, y: local.y + (configuration?.rowOffset ?? 0))
         }
 
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
+        /// Added once, as the view is made: `.inVisibleRect` keeps it to
+        /// what is shown however the view moves or resizes. Added only in
+        /// `updateTrackingAreas`, it waited for AppKit to ask, which it
+        /// doesn't for a view that appears already laid out, as each strip
+        /// does once its thumbnails are kept: the pointer skimmed nothing
+        /// until a drag made AppKit go over the window's areas again.
+        override init(frame: NSRect) {
+            super.init(frame: frame)
             addTrackingArea(NSTrackingArea(
-                rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self
             ))
         }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
         override func mouseMoved(with event: NSEvent) {
             let point = layoutPoint(event)
