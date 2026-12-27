@@ -275,7 +275,10 @@ struct EffectsPanel: View {
             )
             let _ = registerKeyframeClipboard()
 
-            VStack(spacing: 0) {
+            // From the left: with scroll bars always shown the list is wider
+            // than the panel by one, and centered over it the ruler would be
+            // half of that beside the lanes.
+            VStack(alignment: .leading, spacing: 0) {
                 if let picked = state.pickedClips, selection == nil {
                     PickedClipsBanner(count: picked.ids.count, shownName: project.clipName(clip.id, in: timelineID))
                 }
