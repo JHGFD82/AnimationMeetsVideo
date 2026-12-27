@@ -34,6 +34,38 @@ import Testing
         #expect(abs(viewport.x(atSeconds: middle.seconds) - 400) <= CGFloat(timeline.frameDuration.seconds) * viewport.pixelsPerSecond)
     }
 
+    /// The clips either side show with the one worked on, those out of sight
+    /// and on other layers don't.
+    @Test func theNeighborsOnItsLayerShow() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferredTimescale: 600) }
+        let added = project.addShapeLayer(.rectangle, to: main, duration: seconds(2))
+        let first = try #require(added)
+        let source = try #require(project.clipBundle(first.clipID, in: main))
+        let second = try #require(project.paste(source, in: main, onto: first.layerID, at: seconds(2)))
+        let third = try #require(project.paste(source, in: main, onto: first.layerID, at: seconds(20)))
+        project.addShapeLayer(.star, to: main, duration: seconds(30))
+        let timeline = try #require(project.timeline(id: main))
+
+        let near = DesignerClipLane.shown([second.clipID], in: timeline, within: 1.5...4.5)
+        #expect(near.map(\.id) == [first.clipID, second.clipID])
+        #expect(near.map(\.isWorkedOn) == [false, true])
+        #expect(DesignerClipLane.shown([second.clipID], in: timeline, within: 0...30).map(\.id) == [first.clipID, second.clipID, third.clipID])
+    }
+
+    /// Over the keyframe lanes the clip starts where the lanes do, `inset`
+    /// in, and goes with their scroll, at their scale.
+    @Test func theLanesTimelineLinesUpWithTheLanes() throws {
+        let (_, clip, timeline) = try placed()
+        let geometry = ClipLaneGeometry(clip: clip, timeline: timeline, width: 600)
+        for scrollX in [0, 140] as [CGFloat] {
+            let viewport = DesignerLaneTimeline.viewport(over: geometry, inset: 24, scrollX: scrollX, scale: geometry.pixelsPerSecond, width: 700)
+            let from = viewport.x(atSeconds: clip.startOffset.seconds), to = viewport.x(atSeconds: clip.endOffset.seconds)
+            #expect(abs(from - (24 - scrollX)) < 0.01 && abs(to - from - 600) < 0.01, "\(from) \(to)")
+        }
+    }
+
     /// The curve is over the transition's own time, with half a second
     /// either side, and a second of a long one.
     @Test func aTransitionsCurveIsOverItsTime() throws {

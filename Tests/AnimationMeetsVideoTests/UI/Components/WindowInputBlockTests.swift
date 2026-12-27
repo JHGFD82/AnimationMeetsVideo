@@ -68,6 +68,23 @@ struct WindowInputBlockTests {
         #expect(!block.contains(NSPoint(x: 50, y: 80)))
     }
 
+    /// The Shape Designer leaves two parts working, the viewer and the
+    /// browser. What spans both is in neither.
+    @Test func aCardCanLeaveTwoPartsLive() {
+        let (window, editor, _) = window()
+        let left = NSRect(x: 0, y: 70, width: 60, height: 30), right = NSRect(x: 100, y: 70, width: 100, height: 30)
+        let browser = Monitor(frame: left), viewer = Monitor(frame: right)
+        window.contentView?.addSubview(browser)
+        window.contentView?.addSubview(viewer)
+        let block = WindowInputBlock(window: window, except: { Self.card }, live: { [right, left] }) {}
+        defer { block.end() }
+
+        #expect(!WindowInputBlock.isBlocked(browser) && !WindowInputBlock.isBlocked(viewer))
+        #expect(WindowInputBlock.isBlocked(editor))
+        #expect(block.contains(NSPoint(x: 30, y: 85)) && block.contains(NSPoint(x: 150, y: 85)))
+        #expect(!block.contains(NSPoint(x: 80, y: 85)))
+    }
+
     @Test func theCardsEventsAreItsOwn() {
         let (window, editor, card) = window()
         let block = block(window)
