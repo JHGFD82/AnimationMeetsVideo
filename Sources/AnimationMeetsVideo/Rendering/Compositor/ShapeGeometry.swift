@@ -170,7 +170,9 @@ struct ShapeStep: Equatable, Sendable {
             return art.outline(into: rect)
         case .combined(let parts):
             guard let first = parts.first else { return CGMutablePath() }
-            return parts.dropFirst().reduce(path(of: first.outline)) { $1.combining.applied(to: $0, path(of: $1.outline)) }
+            return FlattenedOutlines.path(for: keyText(of: outline)) {
+                parts.dropFirst().reduce(path(of: first.outline)) { $1.combining.applied(to: $0, path(of: $1.outline)) }
+            }
         }
     }
 

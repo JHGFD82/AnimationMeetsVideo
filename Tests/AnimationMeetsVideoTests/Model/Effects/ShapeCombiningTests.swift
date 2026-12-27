@@ -43,6 +43,19 @@ import Testing
         #expect([-25, 25, 75].map { isIn(path, $0) } == filled)
     }
 
+    /// Worked out once and drawn like any path from then on, whichever frame
+    /// and whatever they are painted with; not once one of them changes.
+    @Test func anOutlineIsWorkedOutOnce() throws {
+        let back = square(101), front = square(at: 53, .subtract)
+        var red = back
+        red.changeControl(.fill) { $0.number = AnimatedValue(ComponentValue(values: [1, 0, 0, 1])) }
+        let first = try #require(shapes([back, front]).first).path
+        #expect(try #require(shapes([red, front]).first).path === first)
+        let moved = try #require(shapes([back, square(at: 60, .subtract)]).first).path
+        #expect(moved !== first)
+        #expect(!isIn(first, 5) && isIn(moved, 5))
+    }
+
     @Test func theFirstPaintsThemAll() throws {
         var back = square(), front = square(at: 50, .unite)
         back.changeControl(.fill) { $0.number = AnimatedValue(ComponentValue(values: [1, 0, 0, 1])) }
