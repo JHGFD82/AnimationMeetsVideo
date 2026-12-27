@@ -93,6 +93,23 @@ final class BrowserSkim {
 
     var isActive: Bool { target != nil }
 
+    /// The clip the browser's keys play while it is the active panel and
+    /// nothing is skimmed, and where from: the one last clicked or stepped
+    /// to (`ClipsTabInteraction.keyboardEntry`). Set by the Clips tab as
+    /// it draws, nil without it.
+    @ObservationIgnored var keyboardClip: (@MainActor () -> (target: Target, seconds: Double)?)?
+
+    /// Skims the browser's keyboard clip, silently, if nothing is skimmed;
+    /// whether something is skimmed now. So J, K, L and Space play the
+    /// clip picked in the active browser rather than the timeline.
+    @discardableResult
+    func skimKeyboardClip() -> Bool {
+        if isActive { return true }
+        guard let offer = keyboardClip?() else { return false }
+        skim(offer.target, at: offer.seconds, audible: false)
+        return isActive
+    }
+
     /// The time shown, in the asset's original time.
     var sourceTime: CMTime {
         CMTimeAdd(target?.start ?? .zero, CMTime(seconds: seconds, preferredTimescale: 600))

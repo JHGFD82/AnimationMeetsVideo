@@ -413,7 +413,10 @@ struct ClipsTab: View {
             // Lost to the clip bin, whose clip may be playing by now.
             if !focused, !ClipBinDrawer.isPlaying(in: skim) { skim?.end() }
         }
-        .onDisappear { skim?.end() }
+        .onDisappear {
+            skim?.end()
+            skim?.keyboardClip = nil
+        }
         .onChange(of: order) { _, order in
             interaction.picked.keep(only: order)
             coverageCache.keep(only: Set(project.clips.map(\.id)))
@@ -516,6 +519,11 @@ struct ClipsTab: View {
     /// Points the rows' actions at this redraw's state: rows that aren't
     /// drawn again keep the same object, so they act on it too.
     private func pointRowActions() {
+        skim?.keyboardClip = { [interaction, drawnSnapshot] in
+            guard let entry = interaction.keyboardEntry(drawnSnapshot) else { return nil }
+            let start = ClipsTabModel.rangePart(of: entry, picked: interaction.picked, snapshot: drawnSnapshot)?.span.start ?? 0
+            return (skimTarget(entry), entry.snapped(start))
+        }
         rowActions.perform = { action, entry in perform(action, on: entry) }
         rowActions.isRenaming = { renamingAsset == $0 }
         rowActions.isEditingInfo = { infoAsset == $0 }
