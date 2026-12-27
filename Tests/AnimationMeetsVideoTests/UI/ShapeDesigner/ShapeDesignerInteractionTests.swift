@@ -170,6 +170,16 @@ struct ShapeDesignerInteractionTests {
         #expect(rig.picks == [rig.front])
     }
 
+    /// A double-click on a row takes a new name for it.
+    @Test func aDoubleClickRenames() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(Card(rig: rig), size: Self.size, hearsScrolledTaps: true)
+        try await harness.settle(300)
+        try await harness.doubleClick(at: row(1))
+        #expect(rig.picks == [rig.back])
+        try await waitUntil("the name to be typed in") { harness.window.firstResponder is NSText }
+    }
+
     /// The pointer's place in the list, and the line it is nearest.
     @Test func dragsGoToTheNearestLine() {
         #expect(ShapeList.line(at: -20, count: 3) == 0)

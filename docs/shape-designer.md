@@ -26,7 +26,7 @@ undo step once Done, and Cancel puts it all back.
   worked through from the top, has them the other way up). Each has its
   Combine choice, but for the one at the back, and an eye. A click picks
   one, Command-click adds one, Shift-click picks up to one, and a
-  double-click on a name renames it. Dragging a row moves those picked in
+  double-click renames it. Dragging a row moves those picked in
   front of others or behind them. The right-click menu has everything else.
 - **The settings** of the shape picked last, as the effects panel has
   them, with their keyframes under the designer's one timeline

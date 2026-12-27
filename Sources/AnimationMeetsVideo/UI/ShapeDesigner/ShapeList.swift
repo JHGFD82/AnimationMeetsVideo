@@ -6,7 +6,7 @@ import SwiftUI
 /// it joins the ones under it, and whether it shows.
 ///
 /// A click picks one, Command-click adds one, Shift-click picks up to one,
-/// and a double-click on a name renames it. Dragging a row moves the shapes
+/// and a double-click renames it. Dragging a row moves the shapes
 /// picked in front of others or behind them; from the keyboard the arrows
 /// go through the rows, and with Option move the shapes. Everything else is
 /// in the right-click menu (`ShapeMenuItems`) and has the designer's keys.
@@ -81,7 +81,6 @@ struct ShapeList: View {
                     .foregroundStyle(shape.enabled ? Design.textPrimary : Design.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .onMouseDown { clicks in if clicks == 2 { renaming = shape.id } }
             }
             Spacer(minLength: 0)
             if shape.id != shapes.first?.id { combineMenu(shape) }
@@ -95,7 +94,13 @@ struct ShapeList: View {
         .background(isPicked ? Design.accent.opacity(isFocused ? 0.32 : 0.2) : .clear)
         .opacity(dragged?.ids.contains(shape.id) == true ? 0.5 : 1)
         .contentShape(Rectangle())
-        .onTapGesture { click(shape.id, flags: ClickKeys.current) }
+        // The second click of two is told here rather than by a gesture on
+        // the name, which kept the name's clicks and drags from the row.
+        .onTapGesture {
+            let flags = ClickKeys.current
+            click(shape.id, flags: flags)
+            if ClickKeys.clickCount == 2, flags.isDisjoint(with: [.command, .shift]) { renaming = shape.id }
+        }
         .gesture(dragging(shape.id, count: shapes.count))
         .contextMenu { menu(shape) }
         .accessibilityElement(children: .contain)
