@@ -72,7 +72,7 @@ extension [Effect] {
     func canArrangeShapes(_ ids: Set<UUID>, _ arrangement: ShapeArrangement) -> Bool {
         let order = shapeOrder, moved = order.filter(ids.contains)
         guard !moved.isEmpty else { return false }
-        return arrangement.isForward ? Array(order.suffix(moved.count)) != moved : Array(order.prefix(moved.count)) != moved
+        return !(arrangement.isForward ? order.suffix(moved.count) : order.prefix(moved.count)).elementsEqual(moved)
     }
 
     /// Brings the shapes `ids` forward or sends them back, past the next one
