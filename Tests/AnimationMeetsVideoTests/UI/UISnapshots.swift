@@ -202,7 +202,7 @@ struct UISnapshots {
             heightKey: "beatMatchCardSnapshotHeight",
             undo: DraftUndo(manager: session.undoManager, canUndo: { false }, canRedo: { false }, undo: {}, redo: {}),
             content: BeatMatchView(session: session),
-            onClose: {}
+            exits: AnyView(BeatMatchFooter(session: session, onConfirm: {}, onCancel: {})), onClose: {}
         )
         defer { card.end() }
         let editor = EditorView(

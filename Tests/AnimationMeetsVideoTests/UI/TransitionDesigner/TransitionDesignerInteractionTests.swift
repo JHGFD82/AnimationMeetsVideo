@@ -41,9 +41,9 @@ struct TransitionDesignerInteractionTests {
     private static let size = CGSize(width: 700, height: 370)
 
     /// Where a place on the curve is in the chart: over its row of tools,
-    /// and under the ruler and the loop bar.
+    /// and under the ruler, the loop bar and the row of clips.
     private static func spot(_ x: Double, _ y: Double, _ rig: Rig) throws -> CGPoint {
-        let project = rig.state.value, head = DesignerRuler.height + LoopBar.height
+        let project = rig.state.value, head = DesignerTimeStrip.height
         let timeline = try #require(project.timeline(id: rig.key.timelineID))
         let span = try #require(project.transitionSpan(at: rig.edge, of: rig.key.clipID, in: rig.key.timelineID))
         let viewport = TimelineViewport(showing: TransitionCurveChart.window(of: span), of: timeline, width: size.width)
