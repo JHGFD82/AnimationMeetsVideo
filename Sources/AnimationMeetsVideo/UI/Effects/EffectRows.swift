@@ -692,7 +692,13 @@ struct HeldColorWell: View {
             projectState.endHold()
             selection.wrappedValue = last
             isHolding = false
-            history?.endGesture()
+            // A designer that closed meanwhile has kept the color, or put
+            // back the one before it (`ProjectHistory.settleGesture`).
+            if history?.isInGesture != false {
+                projectState.endHold()
+                if let picked { selection.wrappedValue = picked }
+                history?.endGesture()
+            }
             // Until the project's color has reached the well.
             try? await Task.sleep(for: .milliseconds(100))
             if !isHolding { picked = nil }

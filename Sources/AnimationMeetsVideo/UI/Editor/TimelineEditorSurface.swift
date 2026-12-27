@@ -660,11 +660,15 @@ struct TimelineEditorSurface<Library: View>: View {
                     // With a pattern being designed, the card with its timeline
                     // and settings.
                     if let patternDesign, let patternSession {
+                        // A designer open on the art takes the keys, Done's
+                        // and Cancel's among them.
+                        let isResting = graphs.designerCard != nil
                         if let card = patternDesign.card {
                             DraftCardGrip(card: card, height: Binding(
                                 get: { resolvedTimelineHeight },
                                 set: { timelineHeight = Double($0.clamped(between: minTimelineHeight, and: maxTimelineHeight)) }
                             ))
+                            .disabled(isResting)
                             Design.hairline.frame(height: 1)
                         }
                         PatternDesignerBar(
@@ -674,6 +678,7 @@ struct TimelineEditorSurface<Library: View>: View {
                             hasRipple: timeline?.pattern?.ripples.contains(where: \.enabled) == true, duration: timeline.map { PatternDurationField(project: shown, timeline: $0, isLarge: false) },
                             onSeek: { scrub(to: $0) }
                         )
+                        .disabled(isResting)
                     }
                     HStack(spacing: 0) {
                         timelineView
@@ -804,6 +809,7 @@ struct TimelineEditorSurface<Library: View>: View {
             graphs.undoManager = undoManager
             graphs.projectState = projectState
             graphs.history = history
+            graphs.windowID = windowID
         }
         .onChange(of: musicView, initial: true) { _, _ in
             let project = shown

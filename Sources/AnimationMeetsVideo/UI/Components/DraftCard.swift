@@ -148,7 +148,7 @@ final class DraftCard {
     /// and keeps Undo and Close coming to the card. Typing in the card's
     /// own fields goes on.
     func focus() {
-        guard let window, let content = window.contentView else { return }
+        guard isTopmost, let window, let content = window.contentView else { return }
         insertResponder()
         if isInPlace, window.firstResponder !== window { return }
         if let text = window.firstResponder as? NSText, let frame = frameInWindow,
@@ -183,7 +183,7 @@ final class DraftCard {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             nonisolated(unsafe) let event = event
             let taken = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil else { return false }
+                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil, self.isTopmost else { return false }
                 let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
                 switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
                 case ("w", .command): self.onClose()
@@ -316,8 +316,12 @@ final class DraftCard {
     /// The cards open now, in the order they opened.
     private static var open: [DraftCard] = []
 
-    /// The card over `window`, for a test.
-    static func shown(over window: NSWindow) -> DraftCard? { open.first { $0.window === window } }
+    /// The card over `window`, the last opened of two: a designer may be
+    /// open on the art in the Pattern Designer.
+    static func shown(over window: NSWindow) -> DraftCard? { open.last { $0.window === window } }
+
+    /// Whether no other card is open over this one, which then has the keys.
+    private var isTopmost: Bool { window.map { Self.shown(over: $0) === self } ?? true }
 
     /// Whether a card works over `window`.
     static func isOpen(over window: NSWindow) -> Bool {
@@ -327,7 +331,7 @@ final class DraftCard {
     /// For a card that leaves the viewer working, which panel's keys a
     /// click at `point` (top left at zero) is for.
     static func panel(at point: CGPoint, of window: NSWindow) -> EditorPanel? {
-        guard let card = open.first(where: { $0.window === window && !$0.liveFrame.isNull }) else { return nil }
+        guard let card = open.last(where: { $0.window === window && !$0.liveFrame.isNull }) else { return nil }
         if card.frame.contains(point) { return .sidePanel }
         return card.liveFrame.contains(point) ? .viewer : nil
     }
@@ -336,7 +340,8 @@ final class DraftCard {
     /// or a retiming not yet kept saved, without a word. False when one
     /// is to stay open, which keeps the app open.
     static func confirmQuitting() -> Bool {
-        for card in open where !card.onQuit() { return false }
+        // One over another first: it ends into the one under it.
+        for card in open.reversed() where !card.onQuit() { return false }
         return true
     }
 

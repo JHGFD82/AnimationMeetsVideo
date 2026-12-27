@@ -535,6 +535,7 @@ struct EditorView: View {
             }
         }
         history.current = live.read
+        history.willSettle = { [projectState] in projectState?.letGo() }
         // Undo and redo can't take back clips the motion designer has open.
         history.canRestore = { [projectState] in projectState?.allows($0) ?? true }
         history.onRefused = ClipLockRefusal.signal

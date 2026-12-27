@@ -52,7 +52,7 @@ final class BeatMatchController {
     /// Opens the panel for an asset, or brings it to the front if it is
     /// open for that asset already. Nothing happens for an offline asset.
     func open(assetID: UUID, in project: EditingProject) {
-        guard history?.refusesDesigner != true else { return }
+        guard history?.refusesDesigner() != true else { return }
         if let session, session.assetID == assetID {
             bringToFront()
             return
