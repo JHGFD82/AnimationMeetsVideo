@@ -56,6 +56,34 @@ import Testing
         #expect(!isIn(first, 5) && isIn(moved, 5))
     }
 
+    /// Text joins the shapes as the outline of its letters, and stays text;
+    /// what animates it neither parts them nor is left behind.
+    @Test func textCombinesByItsLetters() throws {
+        var text = Effect(kind: .text)
+        text.text = TextContent(string: "I", fontName: "Helvetica-Bold")
+        text.changeControl(.fontSize) { $0.number = AnimatedValue(ComponentValue(values: [80])) }
+        text.combining = .subtract
+        let back = square(200), motion = Effect(kind: .textBehavior), front = square(40, at: 80, .subtract)
+        var stack = [back, text, motion, front]
+        #expect(stack.shapeGroups == [[0, 1, 3]])
+        let drawn = shapes(stack)
+        #expect(drawn.count == 1)
+        let path = try #require(drawn.first).path
+        #expect([-60, 0, 80].map { isIn(path, $0) } == [true, false, false])
+
+        stack.arrangeShapes([text.id], .toFront)
+        #expect(stack.map(\.id) == [back.id, front.id, text.id, motion.id])
+        stack.separateShapes([text.id])
+        #expect(stack.map(\.id) == [back.id, front.id, text.id, motion.id])
+        #expect(stack[2].combining == .separate && stack[2].text?.string == "I")
+        stack.arrangeShapes([text.id], .toBack)
+        #expect(stack.map(\.id) == [text.id, motion.id, back.id, front.id])
+        // Merged, it is its letters' outlines.
+        stack.combineShapes([text.id, back.id], by: .unite)
+        #expect(!stack.mergeShapes([text.id], at: .zero).isEmpty)
+        #expect(stack.allSatisfy { $0.kind == .path || $0.kind == .rectangle })
+    }
+
     @Test func theFirstPaintsThemAll() throws {
         var back = square(), front = square(at: 50, .unite)
         back.changeControl(.fill) { $0.number = AnimatedValue(ComponentValue(values: [1, 0, 0, 1])) }

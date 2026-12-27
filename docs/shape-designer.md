@@ -55,8 +55,14 @@ and a Shift-click adds it to those picked or takes it out
 (`[Effect].shape(at:)`). The others picked have a thin outline, and the
 one with the settings has the handles.
 
-Text and drawings from SVG files are not in the list: they can't be
-combined.
+**Text** is an object among the shapes: the Text button adds one in front,
+and with one picked the settings have its words and font, as the Text
+Designer does. Its letters' outlines join shapes as any outline does, and
+it stays text to edit. What animates its letters goes where it goes
+(`[Effect].shapeBlock`). A text clip opens here too, from its menu, though
+one made from the browser opens in the Text Designer.
+
+Drawings from SVG files are not in the list: they can't be combined.
 
 ## Drawing shapes
 
@@ -124,7 +130,7 @@ can't be joined, since the other's would have to come at the same times.
 
 ## Combining
 
-A Rectangle, Ellipse, Polygon, Star or closed Path has a **Combine**
+A Rectangle, Ellipse, Polygon, Star, closed Path or Text has a **Combine**
 setting that joins it to the shapes right behind it in its clip,
 which the effects panel lists above it:
 
@@ -157,9 +163,11 @@ which the effects panel lists above it:
 - **A shape of no size** adds, cuts and covers nothing, so one can grow in
   from nothing by keyframes.
 
-`[Effect].shapeGroups` says which shapes go together. Text and SVG
-drawings, which paint their parts in colors of their own, can't be
-combined.
+- **Text** joined to others is one outline with them: colors of single
+  letters give way to the first shape's fill and stroke.
+
+`[Effect].shapeGroups` says which shapes go together. SVG drawings, which
+paint their parts in colors of their own, can't be combined.
 
 ### Merging and dividing
 

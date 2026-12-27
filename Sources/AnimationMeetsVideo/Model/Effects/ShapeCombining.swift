@@ -48,8 +48,12 @@ enum ShapeCombining: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension EffectKind {
-    /// The shapes that have a Combine setting: those with one outline.
-    static let combinableShapes: Set<EffectKind> = [.rectangle, .ellipse, .polygon, .star, .path]
+    /// The shapes with one outline, which the Shape tool and the pen draw.
+    static let drawnShapes: Set<EffectKind> = [.rectangle, .ellipse, .polygon, .star, .path]
+
+    /// What has a Combine setting: those shapes, and text, whose outline is
+    /// its letters'.
+    static let combinableShapes = drawnShapes.union([.text])
 }
 
 extension Effect {
@@ -79,7 +83,8 @@ extension [Effect] {
     /// The combinable shapes, top of the stack first, each with those
     /// joined to it. What draws or changes the picture between two shapes
     /// keeps them apart, since it has worked on the first alone; what is
-    /// turned off, and Keyframing effects, which draw nothing, don't.
+    /// turned off, and Keyframing effects, which draw nothing, don't, nor
+    /// do the Text Animators and Behaviors of text among them.
     /// A shape turned off keeps its place: those joined to it don't jump
     /// to the shape above.
     var shapeGroups: [[Int]] {
@@ -93,11 +98,23 @@ extension [Effect] {
                     groups.append([index])
                     isOpen = true
                 }
-            } else if effect.enabled, !effect.kind.isKeyframing {
+            } else if effect.enabled, !effect.kind.isKeyframing, !effect.kind.animatesText {
                 isOpen = false
             }
         }
         return groups
+    }
+
+    /// The shape at `index` with what belongs to it in the stack: for text,
+    /// the Text Animators and Behaviors below it, which go where it goes.
+    func shapeBlock(at index: Int) -> ClosedRange<Int> {
+        guard self[index].kind == .text, let last = textAnimators(ofTextAt: index).last, let end = self.index(of: last.id) else { return index...index }
+        return index...end
+    }
+
+    /// The shapes `ids` and what belongs to them (`shapeBlock`).
+    func withShapeBlocks(_ ids: Set<UUID>) -> Set<UUID> {
+        ids.union(indices.filter { ids.contains(self[$0].id) }.flatMap { self[shapeBlock(at: $0)].map(\.id) })
     }
 
     /// The shapes drawn as one with the one at `index`, by the first of

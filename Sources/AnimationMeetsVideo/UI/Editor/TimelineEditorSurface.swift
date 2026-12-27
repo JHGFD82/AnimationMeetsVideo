@@ -435,7 +435,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 case .text:
                     TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, settings: settings)
                 case .shape:
-                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, settings: settings)
+                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, playhead: playhead, settings: settings)
                 case .waveform:
                     WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, settings: settings)
                 case .color:

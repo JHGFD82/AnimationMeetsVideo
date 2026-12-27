@@ -55,8 +55,17 @@ struct ShapeDesignActions {
         guard !ids.isEmpty else { return }
         hud.history?.nameNextStep(ids.count > 1 ? "Delete Shapes" : "Delete Shape")
         hud.onEdit { project in
-            for id in ids { project.removeEffect(id, fromClip: key.clipID, in: key.timelineID) }
+            let all = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.effects.withShapeBlocks(ids) ?? ids
+            for id in all { project.removeEffect(id, fromClip: key.clipID, in: key.timelineID) }
         }
+    }
+
+    /// Adds text in front of the shapes and picks it.
+    func addText() {
+        var added: UUID?
+        hud.history?.nameNextStep("Add Text")
+        hud.onEdit { added = $0.addEffect(.text, toClip: key.clipID, in: key.timelineID) }
+        if let added { pick([added]) }
     }
 
     /// Puts a copy right in front of each, and picks the copies.
@@ -66,13 +75,13 @@ struct ShapeDesignActions {
         let order = shapes.map(\.id).filter(ids.contains)
         guard !order.isEmpty else { return }
         hud.onEdit { project in
-            made = order.compactMap { project.duplicateEffect($0, ofClip: key.clipID, in: key.timelineID) }
+            made = order.compactMap { project.duplicateShape($0, ofClip: key.clipID, in: key.timelineID) }
         }
         if !made.isEmpty { pick(made) }
     }
 
     func copy(_ ids: Set<UUID>) {
-        guard let bundle = hud.project.bundle(ofEffects: ids, fromClip: key.clipID, in: key.timelineID) else { return }
+        guard let bundle = hud.project.bundle(ofEffects: stack.withShapeBlocks(ids), fromClip: key.clipID, in: key.timelineID) else { return }
         EditorClipboard.shared.copy(effects: bundle)
     }
 
@@ -85,7 +94,9 @@ struct ShapeDesignActions {
     /// clip copied last.
     static var copiedShapes: EffectBundle? {
         guard var bundle = EditorClipboard.shared.effects else { return nil }
-        bundle.effects.removeAll { !EffectKind.combinableShapes.contains($0.effect.kind) && !$0.effect.kind.isKeyframing }
+        bundle.effects.removeAll {
+            !EffectKind.combinableShapes.contains($0.effect.kind) && !$0.effect.kind.isKeyframing && !$0.effect.kind.animatesText
+        }
         return bundle.effects.contains { EffectKind.combinableShapes.contains($0.effect.kind) } ? bundle : nil
     }
 
@@ -93,7 +104,7 @@ struct ShapeDesignActions {
     func paste() {
         guard let bundle = Self.copiedShapes else { return }
         let stack = stack
-        let front = stack.last { picked.contains($0.id) }.flatMap { stack.index(of: $0.id) }
+        let front = stack.last { picked.contains($0.id) }.flatMap { stack.index(of: $0.id) }.map { stack.shapeBlock(at: $0).upperBound }
         var made: [UUID] = []
         hud.history?.nameNextStep("Paste Shapes")
         hud.onEdit { project in

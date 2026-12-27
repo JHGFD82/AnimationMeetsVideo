@@ -15,6 +15,7 @@ struct ShapeDesigner<Settings: View>: View {
     let key: KeyframeDesignerKey
     let effects: EffectsPanelState
     let canvas: ViewerCanvasState
+    let playhead: PlayheadState
     /// The settings of one effect of the clip.
     @ViewBuilder let settings: (UUID) -> Settings
 
@@ -37,6 +38,13 @@ struct ShapeDesigner<Settings: View>: View {
         VStack(spacing: 0) {
             EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key, showsTime: shown == nil) {
                 ShapeToolPicker(canvas: canvas)
+                PanelTrack {
+                    PanelSegmentButton(
+                        glyph: .symbol(EffectKind.text.systemImage), name: "Add Text", isOn: false,
+                        help: "Add text in front of the shapes: its letters are an outline to combine with them, and stay text to edit"
+                    ) { actions.addText() }
+                }
+                .fixedSize()
                 Groove(axis: .vertical).frame(height: 18)
                 ShapeCombineBar(actions: actions)
                 ShapePointsButton(actions: actions)
@@ -45,7 +53,11 @@ struct ShapeDesigner<Settings: View>: View {
                 ShapeList(actions: actions)
                     .frame(width: 210)
                 Groove(axis: .vertical)
-                if let shown {
+                if let clip = actions.clip, let shown, let text = shapes.first(where: { $0.id == shown && $0.kind == .text }) {
+                    // The words and their font, as the Text Designer has them.
+                    TextDesignerText(hud: hud, key: key, text: text, clip: clip, effects: effects, playhead: playhead, settings: settings)
+                        .id(shown)
+                } else if let shown {
                     settings(shown)
                         .id(shown)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

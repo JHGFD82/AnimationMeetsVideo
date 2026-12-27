@@ -66,7 +66,7 @@ struct ShapeDesignerInteractionTests {
         var showsSettings = false
 
         var body: some View {
-            ShapeDesigner(hud: rig.hud, key: rig.key, effects: rig.effects, canvas: rig.canvas) { shown in
+            ShapeDesigner(hud: rig.hud, key: rig.key, effects: rig.effects, canvas: rig.canvas, playhead: rig.playhead) { shown in
                 if showsSettings {
                     EffectsPanel(
                         project: Binding(get: { rig.state.value }, set: { rig.state.value = $0 }), timelineID: rig.key.timelineID, selection: rig.selection,

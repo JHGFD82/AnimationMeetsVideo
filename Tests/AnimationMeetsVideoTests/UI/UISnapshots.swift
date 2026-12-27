@@ -2944,10 +2944,10 @@ struct UISnapshots {
             hud.update(project: project)
             let playhead = PlayheadState(time: .zero)
             hud.showEffectDesigner(.shape, key, effect: first) { _, _ in
-                ShapeDesigner(hud: hud, key: key, effects: state, canvas: canvas) { shown in
+                ShapeDesigner(hud: hud, key: key, effects: state, canvas: canvas, playhead: playhead) { shown in
                     EffectsPanel(
                         project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
-                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown
+                        onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: shown, controlWidth: 400
                     )
                 }
             }
@@ -2958,6 +2958,9 @@ struct UISnapshots {
         try render(picked: [first, ellipse.id], "shape-designer-combined", size: CGSize(width: 1300, height: 450))
         try render(picked: [path.id], points: [0, 1, 2], "shape-designer-points", size: CGSize(width: 1300, height: 450))
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 360))
+        // Text among them, with its words and font.
+        let text = project.addEffect(.text, toClip: placed.clipID, in: id)
+        try render(picked: [try #require(text)], "shape-designer-text", size: CGSize(width: 1300, height: 530))
         // Its gradient's stops, angle and settings, in what room there is.
         let fill = project.clipAndLayer(placed.clipID, in: id)?.clip.effect(id: first)?.control(.fill)?.id
         try render(picked: [first], control: fill, "shape-designer-gradient", size: CGSize(width: 1000, height: 530))
@@ -5144,6 +5147,22 @@ struct UISnapshots {
         let list = GeneratorsList(onAdd: { _ in }, onAddToSelected: nil)
             .panelSurface(.base)
         try SnapshotSupport.render(list.preferredColorScheme(.dark), "generators-list", size: CGSize(width: 280, height: 420))
+        // With the project's own shapes under them.
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        for kind in [EffectKind.star, .ellipse, .text] {
+            let added = project.addShapeLayer(kind, to: main)
+            let placed = try #require(added)
+            guard kind == .ellipse else { continue }
+            var cut = Effect(kind: .rectangle)
+            cut.changeControl(.shapePosition) { $0.number = AnimatedValue(ComponentValue(values: [300, 0])) }
+            cut.combining = .subtract
+            project.editClip(placed.clipID, in: main) { $0.effects.append(cut) }
+        }
+        let placed = GeneratorsList(onAdd: { _ in }, onAddToSelected: nil, placed: (main, { _ in }))
+            .panelSurface(.base)
+            .environment(ProjectState(project))
+        try SnapshotSupport.render(placed.preferredColorScheme(.dark), "generators-list-shapes", size: CGSize(width: 280, height: 420))
     }
 
     /// The timeline's view options, with skimming beside zoom and the

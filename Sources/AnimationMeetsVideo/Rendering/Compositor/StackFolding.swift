@@ -263,11 +263,13 @@ enum StackFolding {
                 // Text takes the Text Animators and Behaviors directly below it.
                 let animators = effects.textAnimators(ofTextAt: position)
                 // And the outline of the last shape above it, to follow.
-                let followed = effect.kind == .text ? pathAbove(steps) : nil
                 let group = combined.first { $0.contains(position) } ?? [position]
                 guard group.first == position else { continue }
+                let followed = group.contains { effects[$0].kind == .text } ? pathAbove(steps) : nil
                 let made = group.count > 1
-                    ? ShapeStep.combined(group.map { effects[$0] }, at: time, center: center)
+                    ? ShapeStep.combined(
+                        group.map { effects[$0] }, animators: group.map { effects.textAnimators(ofTextAt: $0) }, followed: followed, at: time, center: center
+                    )
                     : ShapeStep(effect, at: time, center: center, animators: animators, followed: followed)
                 guard let shape = made else { continue }
                 flush()

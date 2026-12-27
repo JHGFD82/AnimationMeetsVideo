@@ -47,7 +47,7 @@ extension EditingProject {
 
 extension [Effect] {
     /// The shapes a Waveform can be drawn along: those with one outline.
-    var followableShapes: [Effect] { filter { EffectKind.combinableShapes.contains($0.kind) } }
+    var followableShapes: [Effect] { filter { EffectKind.drawnShapes.contains($0.kind) } }
 
     /// The shape the Waveform `id` is drawn along with its Shape set to
     /// Path: the last one above it that draws and isn't text, as the

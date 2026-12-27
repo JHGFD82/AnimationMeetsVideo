@@ -892,7 +892,9 @@ struct EffectsPanel: View {
     /// Whether these are the settings of one shape in the Shape Designer,
     /// whose keys cut, copy, paste and delete whole shapes.
     private var isOfDesignedShape: Bool {
-        onlyEffect.flatMap { selectedClip?.effect(id: $0) }.map { EffectKind.combinableShapes.contains($0.kind) } ?? false
+        guard let onlyEffect, let shown = selectedClip?.effect(id: onlyEffect) else { return false }
+        // Text has a designer of its own too.
+        return EffectKind.drawnShapes.contains(shown.kind) || shown.kind == .text && graphs?.effectDesign?.kind == .shape
     }
 
     /// Delete removes the selected control, or else the selected effect;

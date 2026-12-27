@@ -140,7 +140,7 @@ extension EffectKind {
     static let textSections: [ControlSection] = [
         ControlSection("Character", characterControls, holdsFontAxes: true),
         ControlSection("Paragraph", paragraphControls + [.shapePosition]),
-        ControlSection("Path", pathControls),
+        ControlSection("Path", pathControls + [.shapeCombine]),
         ControlSection("OpenType", openTypeControls),
         ControlSection("Fill & Stroke", paintControls),
     ]

@@ -19,7 +19,8 @@ extension TimelineClip {
 
 extension [Effect] {
     /// The outline of the shape at `index` where it is drawn, in the
-    /// frame's pixels; nil for one that draws nothing.
+    /// frame's pixels; the box round its letters for text, which is easier
+    /// to click. Nil for one that draws nothing.
     func shapeOutline(at index: Int, _ context: HandleContext) -> CGPath? {
         guard indices.contains(index), self[index].enabled,
               let step = ShapeStep(self[index], at: context.sourceTime, center: context.center),
@@ -27,7 +28,9 @@ extension [Effect] {
                   after: index, effects: self, anchorPoint: context.clip.anchorPoint, at: context.sourceTime, center: context.center
               )
         else { return nil }
-        return step.path.copy(using: &matrix)
+        let outline = step.path
+        guard self[index].kind == .text, !outline.isEmpty else { return outline.copy(using: &matrix) }
+        return CGPath(rect: outline.boundingBoxOfPath, transform: &matrix)
     }
 
     /// The shape in front at `point`, in the frame's pixels: inside its
@@ -54,12 +57,12 @@ extension [Effect] {
         guard let rearmost = moved.first.flatMap(order.firstIndex(of:)), (0...order.count).contains(gap) else { return }
         let behind = order[..<gap].last { !ids.contains($0) }, ahead = order[gap...].first { !ids.contains($0) }
         guard behind != nil || ahead != nil else { return }
-        let shapes = filter { moved.contains($0.id) }
-        removeAll { moved.contains($0.id) }
+        let blocks = withShapeBlocks(Set(moved)), shapes = filter { blocks.contains($0.id) }
+        removeAll { blocks.contains($0.id) }
         // Right past what they were brought in front of, or right behind
         // what they were sent behind.
         if let behind, rearmost < gap || ahead == nil, let index = index(of: behind) {
-            insert(contentsOf: shapes, at: index + 1)
+            insert(contentsOf: shapes, at: shapeBlock(at: index).upperBound + 1)
         } else if let ahead, let index = index(of: ahead) {
             insert(contentsOf: shapes, at: index)
         }
@@ -111,5 +114,19 @@ enum ShapeArrangement: CaseIterable, Identifiable, Sendable {
         case .backward: "Send Backward"
         case .toBack: "Send to Back"
         }
+    }
+}
+
+extension EditingProject {
+    /// Puts a copy of the shape `id` right in front of it, text with what
+    /// animates it. Returns the copy.
+    mutating func duplicateShape(_ id: UUID, ofClip clipID: UUID, in timelineID: UUID) -> UUID? {
+        guard let stack = clipAndLayer(clipID, in: timelineID)?.clip.effects, let index = stack.index(of: id) else { return nil }
+        let block = stack.shapeBlock(at: index)
+        guard block.count > 1, let bundle = bundle(ofEffects: stack.withShapeBlocks([id]), fromClip: clipID, in: timelineID) else {
+            return duplicateEffect(id, ofClip: clipID, in: timelineID)
+        }
+        let made = Set(paste(bundle, ontoClip: clipID, in: timelineID, at: block.upperBound + 1))
+        return clipAndLayer(clipID, in: timelineID)?.clip.designedShapes.first { made.contains($0.id) }?.id
     }
 }

@@ -115,10 +115,15 @@ struct ShapeStep: Equatable, Sendable {
 
     /// The combinable shapes `members`, the first of which paints them,
     /// joined into one outline; nil when none has a size. One with no size
-    /// now has nothing to add, cut out or overlap.
-    static func combined(_ members: [Effect], at time: CMTime, center: CGPoint) -> ShapeStep? {
+    /// now has nothing to add, cut out or overlap. Text among them has the
+    /// `animators` at its place, and follows `followed` while it is On Path.
+    static func combined(
+        _ members: [Effect], animators: [[Effect]] = [], followed: TextPath? = nil, at time: CMTime, center: CGPoint
+    ) -> ShapeStep? {
         guard let first = members.first else { return nil }
-        let steps = members.map { ShapeStep($0, at: time, center: center) }
+        let steps = members.enumerated().map { index, member in
+            ShapeStep(member, at: time, center: center, animators: animators.indices.contains(index) ? animators[index] : [], followed: followed)
+        }
         guard members.count > 1, var step = steps.lazy.compactMap({ $0 }).first else { return steps[0] }
         step.outline = .combined(zip(members, steps).map { effect, own in
             Outline.Part(combining: effect.combining, outline: own?.outline ?? .path(FreePath(), origin: center))
