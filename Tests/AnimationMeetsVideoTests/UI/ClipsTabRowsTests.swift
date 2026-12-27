@@ -141,7 +141,7 @@ import Testing
 
     /// Two of the three scenes fit across, so the third is under the first.
     @Test func sideBySideDownGoesToTheRowBelowAndRightAlongIt() {
-        var shelf = Shelf(gridWidth: 210)
+        var shelf = Shelf(gridWidth: 210 + Model.nameIndent)
         let first = shelf.scenes(shelf.first), second = shelf.scenes(shelf.second)
         shelf.interaction.click(first[1], flags: [], snapshot: shelf.snapshot)
         shelf.press(.downArrow)

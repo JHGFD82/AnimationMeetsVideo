@@ -150,6 +150,7 @@ extension EffectsPanel {
                     summaryAction: control.kind.isPath ? penAction(control, of: effect, in: clip) : nil,
                     method: methodBadge(.control(effectID: effect.id, controlID: control.id), c),
                     onOpenMethod: { openDesigner(on: .control(effectID: effect.id, controlID: control.id), of: clip) },
+                    onDesign: designOnDoubleClick(control, of: effect, in: clip),
                     menu: menu
                 ),
                 lane: ParameterLane(

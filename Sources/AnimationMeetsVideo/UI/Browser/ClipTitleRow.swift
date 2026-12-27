@@ -14,6 +14,8 @@ final class ClipRowActions {
         case select
         /// A press on the title, with the keys held as the event has them.
         case mouseDown
+        /// Split Scenes for a video, Beat Match for a song.
+        case design
         case addToTimeline
         /// Puts the clip, or what it is picked with, in the clip bin.
         case addToClipBin

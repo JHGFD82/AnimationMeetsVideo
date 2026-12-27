@@ -34,7 +34,7 @@ struct ClipsTabEventTests {
 
     private func harness(
         _ project: EditingProject, picks: Picks, access: ProjectAccess = ProjectAccess(), memory: TimelineViewMemory? = nil,
-        hearsScrolledTaps: Bool = false
+        hearsScrolledTaps: Bool = false, splitter: SceneSplitter? = nil
     ) async throws -> EventHarness {
         access.value = project
         let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-events"))
@@ -47,6 +47,7 @@ struct ClipsTabEventTests {
         )
         .defaultAppStorage(defaults)
         .environment(\.timelineViewMemory, memory)
+        .environment(splitter)
         let harness = EventHarness(tab, size: Self.size, hearsScrolledTaps: hearsScrolledTaps)
         try await harness.settle(300)
         return harness
@@ -78,6 +79,21 @@ struct ClipsTabEventTests {
         try await harness.settle(pastDoubleClick)
         #expect(picks.value.items == [.asset(clip.id)], "picked counts \(picks.counts); \(harness.delivered)")
         #expect(picks.value.range == nil)
+    }
+
+    /// A double-click on a video opens it in Split Scenes.
+    @Test func aDoubleClickOnAStripOpensSplitScenes() async throws {
+        let (project, clip) = project()
+        let splitter = SceneSplitter()
+        let harness = try await harness(project, picks: Picks(), splitter: splitter)
+        let strip = try stripFrame(in: harness)
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        #expect(!splitter.isOpen)
+        try await harness.settle(pastDoubleClick)
+        try await harness.doubleClick(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        try await waitUntil("Split Scenes to open; \(harness.delivered)") { splitter.isOpen }
+        #expect(splitter.focus?.assetID == clip.id)
+        splitter.close()
     }
 
     /// Sorted by series, a click on a series' heading picks every file in

@@ -27,7 +27,7 @@ struct DisclosureChevron: View {
                 .font(Design.Typeface.glyphSmall)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 .editorAnimation(Design.Motion.select, value: isExpanded)
-                .frame(width: 12, height: 12)
+                .frame(width: Self.side, height: Self.side)
                 .contentShape(Rectangle())
         }
         .buttonStyle(ChevronStyle())
@@ -36,6 +36,7 @@ struct DisclosureChevron: View {
         .accessibilityValue(isExpanded ? "Shown" : "Hidden")
     }
 
+    nonisolated static let side: CGFloat = 12
     /// How far the hover fill reaches past the chevron's square.
     static let hoverOutset: CGFloat = 3
 

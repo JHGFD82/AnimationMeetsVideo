@@ -2,15 +2,17 @@ import CoreMedia
 import SwiftUI
 
 /// The project's shapes and text at the end of the browser's Assets tab, a
-/// tile each: double-clicked one puts a copy at the playhead of the timeline
-/// or pattern in front, and dragged one where it is dropped. The copy is its
-/// own; changing one leaves the other.
+/// tile each: double-clicked one opens in its designer, on the timeline it
+/// is on. Its menu and Return put a copy at the playhead of the timeline or
+/// pattern in front, and a drag puts one where it is dropped. The copy is
+/// its own; changing one leaves the other.
 struct ShapeAssets: View {
     let timelineID: UUID
     let width: CGFloat
     /// A click on one, which takes the place of what is picked above.
     let onPick: () -> Void
     let onAdd: (PlacedShape) -> Void
+    let onDesign: (PlacedShape) -> Void
 
     /// Read here and not handed in: the browser is drawn again only when
     /// the project's structure changes, and these when they look different.
@@ -24,7 +26,7 @@ struct ShapeAssets: View {
                     .font(Design.Typeface.groupTitle)
                     .foregroundStyle(Design.textSecondary)
                     .accessibilityAddTraits(.isHeader)
-                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPick: onPick, onAdd: onAdd)
+                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPick: onPick, onAdd: onAdd, onDesign: onDesign)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -35,17 +37,23 @@ struct ShapeAssets: View {
 struct ShapeAssetGrid: View {
     let shapes: [PlacedShape]
     let width: CGFloat
-    /// What a double-click does, as its menu and VoiceOver say it.
+    /// What `onAdd` does, as its menu and VoiceOver say it.
     let action: String
     var isDraggable = false
     var onPick: () -> Void = {}
     let onAdd: (PlacedShape) -> Void
+    /// Opens one in its designer, for a double-click; nil has that add it.
+    var onDesign: ((PlacedShape) -> Void)?
 
     var body: some View {
         let count = max(1, Int((width + Design.Space.step) / (GeneratorsList.minimumTileWidth + Design.Space.step)))
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Design.Space.step), count: count), spacing: Design.Space.step) {
             ForEach(shapes) { shape in
-                ShapeAssetTile(shape: shape, action: action, isDraggable: isDraggable, onPick: onPick) { onAdd(shape) }.equatable()
+                ShapeAssetTile(
+                    shape: shape, action: action, isDraggable: isDraggable, onPick: onPick,
+                    onDesign: onDesign.map { design in { design(shape) } }, onAdd: { onAdd(shape) }
+                )
+                .equatable()
             }
         }
     }
@@ -90,6 +98,7 @@ private struct ShapeAssetTile: View, Equatable {
     let action: String
     let isDraggable: Bool
     let onPick: () -> Void
+    let onDesign: (() -> Void)?
     let onAdd: () -> Void
 
     @State private var isHovering = false
@@ -103,7 +112,7 @@ private struct ShapeAssetTile: View, Equatable {
     var body: some View {
         // The clicks go inside the drag, which else never starts.
         let clicked = face
-            .onTapGesture(count: 2, perform: onAdd)
+            .onTapGesture(count: 2, perform: onDesign ?? onAdd)
             .onTapGesture {
                 onPick()
                 isFocused = true
@@ -123,14 +132,20 @@ private struct ShapeAssetTile: View, Equatable {
             return .handled
         }
         .onHover { isHovering = $0 }
-        .contextMenu { Button(action, action: onAdd) }
-        .help("\(shape.name), from \u{201C}\(shape.timelineName)\u{201D}. Double-click: \(action.lowercased()).")
+        .contextMenu {
+            if let onDesign { Button("\(designer.name)…", action: onDesign) }
+            Button(action, action: onAdd)
+        }
+        .help("\(shape.name), from \u{201C}\(shape.timelineName)\u{201D}. Double-click: \(onDesign == nil ? action.lowercased() : "open in the \(designer.name)").")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(shape.name), from \(shape.timelineName)")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("\(action).")
         .accessibilityAction { onAdd() }
+        .accessibilityActions { if let onDesign { Button(designer.openAction, action: onDesign) } }
     }
+
+    private var designer: EffectDesignerKind { .main(ofDrawing: shape.effects) }
 
     private var face: some View {
         VStack(spacing: Design.Space.close) {

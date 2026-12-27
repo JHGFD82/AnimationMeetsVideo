@@ -90,6 +90,9 @@ struct ParameterRow<MenuContent: View>: View {
     /// the Keyframe Designer.
     var method: KeyframeMethodBadgeInfo?
     var onOpenMethod: () -> Void = {}
+    /// Opens the Keyframe Designer on it, for a double-click on its name;
+    /// nil where that isn't offered.
+    var onDesign: (() -> Void)?
     @ViewBuilder let menu: () -> MenuContent
 
     var body: some View {
@@ -126,6 +129,9 @@ struct ParameterRow<MenuContent: View>: View {
                 .foregroundStyle(Design.textSecondary)
                 .lineLimit(1)
                 .frame(width: 74, alignment: .leading)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onDesign?() }, including: onDesign == nil ? .subviews : .all)
+                .help(onDesign == nil ? name : "\(name): double-click for the Keyframe Designer")
 
             if let linked {
                 LinkToggle(isLinked: linked, action: onToggleLink)

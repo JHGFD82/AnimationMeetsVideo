@@ -113,7 +113,8 @@ struct ClipBlockHandlers {
     /// down (1).
     var onMoveLayers: (Int) -> Void = { _ in }
     /// For a nested timeline's clip: goes into the timeline it plays (a
-    /// double-click, the menu's Open Timeline).
+    /// double-click, the menu's Open Timeline); `ClipDoubleClick` has what
+    /// one opens on other clips.
     var onOpenNested: (() -> Void)?
     var resolveMove: (CMTime, CGPoint) -> ClipMovePreview?
     var resolveTrimStart: (CMTime) -> TimelineClip?

@@ -341,6 +341,13 @@ extension EffectsPanel {
         graphs?.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clip.id), target: target)
     }
 
+    /// What a double-click on a control's name does: the Keyframe Designer
+    /// on it, as its menu's item. Not inside another designer.
+    func designOnDoubleClick(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> (() -> Void)? {
+        guard graphs != nil, onlyEffect == nil, control.isDrivable, !effect.kind.isKeyframing, project.hasEffectStack(clip) else { return nil }
+        return { openDesigner(on: .control(effectID: effect.id, controlID: control.id), of: clip) }
+    }
+
     /// Convert to Path, for a Rectangle, Ellipse, Polygon or Star: the same
     /// shape as a Path, in its place in the stack, its points the shape's
     /// at the playhead, to edit with the pen (see docs/pen-tool.md).

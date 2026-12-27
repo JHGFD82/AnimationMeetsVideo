@@ -43,6 +43,8 @@ struct ParameterRowHeaders: View {
     /// some, and pastes the keyframes copied last on every clip it acts on.
     var onCopyKeyframes: (TimelineParameterRow) -> Void = { _ in }
     var onPasteKeyframes: (TimelineParameterRow) -> Void = { _ in }
+    /// Opens the Keyframe Designer on the row's control.
+    var onDesign: (TimelineParameterRow) -> Void = { _ in }
 
     var body: some View {
         // Tab goes from value to value within this panel.
@@ -89,6 +91,9 @@ struct ParameterRowHeaders: View {
                 .foregroundStyle(Design.textSecondary)
                 .lineLimit(1)
                 .frame(width: 92, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { if shown.canDesign { onDesign(row) } }
+                .help(shown.canDesign ? "\(row.name): double-click for the Keyframe Designer" : row.name)
             if let values = shown.values {
                 ForEach(Array(values.enumerated()), id: \.offset) { index, value in
                     NumericField(
@@ -120,7 +125,7 @@ struct ParameterRowHeaders: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Copy or paste keyframes, or take the row off the timeline")
+            .help("Design, copy or paste keyframes, or take the row off the timeline")
             .accessibilityLabel("\(row.name) options")
         }
         .padding(.leading, 34)
@@ -129,11 +134,17 @@ struct ParameterRowHeaders: View {
         .contextMenu { rowMenu(row, shown) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.name)
-        .accessibilityAction(named: "Remove from Timeline") { onRemove(row) }
+        .accessibilityActions {
+            if shown.canDesign { Button("Open in keyframe designer") { onDesign(row) } }
+            Button("Remove from Timeline") { onRemove(row) }
+        }
     }
 
     @ViewBuilder
     private func rowMenu(_ row: TimelineParameterRow, _ shown: ParameterRowState) -> some View {
+        Button("Keyframe Designer…") { onDesign(row) }
+            .disabled(!shown.canDesign)
+        Divider()
         Button("Copy Keyframes") { onCopyKeyframes(row) }
             .disabled(!shown.isAnimated)
         KeyframeClipboardMenuItems(count: 0, onCopy: {}, onPaste: { onPasteKeyframes(row) })
@@ -149,6 +160,8 @@ struct ParameterRowState {
     /// or there are none.
     var values: [Double]?
     var actingClipCount: Int
+    /// Whether the Keyframe Designer can make its keyframes.
+    var canDesign = false
     var isAnimated: Bool
     /// Every keyframe of every clip on the row, in the timeline's time.
     var keyframeTimes: [CMTime]

@@ -37,6 +37,8 @@ struct ClipsTabInteraction {
         case none
         /// Show `entry` in the viewer at `at` seconds into it.
         case skim(BrowserEntry, at: Double)
+        /// A double-click: open what `entry` is worked on in.
+        case open(BrowserEntry)
     }
 
     enum KeyEffect: Equatable {
@@ -145,13 +147,14 @@ struct ClipsTabInteraction {
         _ press: FilmstripPress, entry: BrowserEntry, layout: FilmstripLayout, snapshot: Snapshot, skimming: Bool
     ) -> PressEffect {
         switch press {
-        case .click(let point, let flags, _):
+        case .click(let point, let flags, let clickCount):
             rangeDrag = nil
             if !flags.isDisjoint(with: [.command, .shift]) {
                 click(entry.id, flags: flags, snapshot: snapshot)
             } else if picked.range == nil || fixedEnd(entry: entry, layout: layout, at: point, snapshot: snapshot) == nil {
                 let seconds = layout.seconds(at: point)
                 click(entry.id, flags: flags, snapshot: snapshot, at: seconds)
+                if clickCount == 2 { return .open(entry) }
                 if !skimming { return .skim(entry, at: seconds) }
             } else {
                 cursor = entry.id

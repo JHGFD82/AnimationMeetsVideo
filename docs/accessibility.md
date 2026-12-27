@@ -234,8 +234,10 @@ playhead to the middle of the view when it lands out of view.
   it.
 - **Keyframes** read their time and ease; pressing moves the playhead to
   one, and actions apply an ease or delete it.
+- **Double-clicks** that open designers ([timeline.md](timeline.md#double-clicking-a-clip))
+  all have an action or a menu item that does the same.
 - **Joined transitions** read their kind, length and curve; pressing
-  selects, and actions open the footage, set a curve or remove it.
+  selects, and actions open its designer or the footage, set a curve or remove it.
 - **Property values** in the rows and the inspector read as what they are
   ("Position X") and their value; pressing one opens it for typing
   (`NumericField`'s `accessibilityName`).

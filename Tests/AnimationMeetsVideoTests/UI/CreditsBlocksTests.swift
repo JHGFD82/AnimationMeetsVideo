@@ -81,8 +81,7 @@ import Testing
         ])
     }
 
-    /// Each heading is set in under the one it belongs to; pictures keep
-    /// the list's width.
+    /// Each heading is set in under the one it belongs to.
     @Test func headingsAreSetInByWhatTheyAreUnder() {
         var single = F.clip("Single")
         single.info = MediaInfo(series: "Show")
@@ -102,6 +101,36 @@ import Testing
         #expect(depths == [
             "0 Show", "1 Openings", "2 OP", "1 S01", "2 S1E1", "1 Single", "0 Not in a Series", "1 Loose",
         ])
+    }
+
+    /// Pictures line up with the name of the video, opening or season they
+    /// are under, and rows are cut to the room that leaves.
+    @Test(arguments: [CGFloat?.none, 400]) func picturesLineUpWithTheNameOverThem(_ gridWidth: CGFloat?) {
+        let shown = snapshot([episode(1, [(.opening, op, 0, 5)]), F.clip("Loose")])
+        let lines = ClipsTabModel.lines(snapshot: shown, used: [:], gridWidth: gridWidth) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 400)
+        }
+        let level = ClipsTabModel.levelIndent, name = ClipsTabModel.nameIndent
+        var over: CGFloat = 0
+        var checked = 0
+        for line in lines {
+            let indent = ClipsTabModel.indent(of: line, snapshot: shown)
+            switch line {
+            case .heading, .credits, .group: over = indent + name
+            case .title: over = indent
+            case .strip: #expect(indent == over)
+            case .grid(let cells):
+                #expect(indent == over)
+                let width = cells.map(\.columnWidth).reduce(0, +) + CGFloat(cells.count - 1) * ClipsTabModel.gridSpacing
+                #expect(indent + width <= 400.5)
+            case .note: break
+            }
+            if case .strip = line { checked += 1 }
+            if case .grid = line { checked += 1 }
+        }
+        #expect(checked >= 3)
+        // The last is a video under "Not in a Series".
+        #expect(over == level + name)
     }
 
     /// Openings and Endings close as a season does, and a rule parts them

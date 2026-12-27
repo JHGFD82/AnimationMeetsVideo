@@ -115,6 +115,32 @@ struct ClipBlockInteractionTests {
         return time.seconds
     }
 
+    /// Footage opens in the Color Designer with the arrow, its edge's handle
+    /// included, and in the Motion Designer with the retime tool.
+    @Test func aDoubleClickOpensADesignerByTheTool() async throws {
+        let calls = Calls()
+        var opened: [String] = []
+        var handlers = ClipBlockHandlers.inert(onSelect: { calls.selects += 1 })
+        handlers.effectDesigners = [.color]
+        handlers.onDesignEffect = { opened.append($0.name) }
+        handlers.onMotionDesign = { opened.append("Motion") }
+        let tool = Tool(.arrow)
+        let harness = EventHarness(Block(tool: tool, box: LiveClipHandlers(handlers)), size: CGSize(width: 400, height: 40))
+        try await harness.doubleClick(at: middle)
+        try await waitUntil("the middle to open; \(harness.delivered)") { opened.count == 1 }
+        try await harness.settle(Int(NSEvent.doubleClickInterval * 1000) + 100)
+        try await harness.doubleClick(at: CGPoint(x: 197, y: 20))
+        try await waitUntil("the edge to open; \(harness.delivered)") { opened.count == 2 }
+        #expect(opened == ["Color Designer", "Color Designer"])
+
+        tool.tool = .retime
+        try await waitUntil("the block to be drawn with the retime tool") { tool.drawn == .retime }
+        try await harness.settle(Int(NSEvent.doubleClickInterval * 1000) + 100)
+        try await harness.doubleClick(at: middle)
+        try await waitUntil("the retime tool to open; \(harness.delivered)") { opened.count == 3 }
+        #expect(opened.last == "Motion")
+    }
+
     @Test func aClickSelectsWithTheArrowAndCutsWithTheBlade() async throws {
         let calls = Calls()
         let tool = Tool(.arrow)

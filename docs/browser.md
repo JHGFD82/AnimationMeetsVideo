@@ -72,8 +72,10 @@ wide in each.
   video again. A series' and a season's heading (see
   [file-info.md](file-info.md)) has a triangle too, and closes and is
   picked the same way, and so have Openings and Endings, beside the
-  seasons. A double-click on any of these headings opens or closes it
-  too. A click on a triangle with Option opens or closes
+  seasons. A double-click on any of those headings opens or closes it
+  too; on a video's name it opens the whole video in Split Scenes, as one
+  on a scene or a clip opens that. A song's opens Beat Match, which is in
+  its menu as well. A click on a triangle with Option opens or closes
   every heading of its level: all the videos, all the seasons (openings
   and endings with them) or all the series, which is in the menus of the
   last two as well. What is closed is remembered with the window's
@@ -187,9 +189,12 @@ drawn as it is (`ShapeAssets`, `EditingProject.placedShapes(activeIn:)`).
 A shape is there as long as a clip of it is; copies left as they were are
 listed once.
 
-- **Double-clicked**, or with Return once picked, a copy goes at the
-  playhead of the timeline in front, or in the pattern being designed for
-  all of its length: the way to bring a shape into a pattern.
+- **Double-clicked**, it opens in its designer (Shape, Text or Waveform),
+  on the timeline it is on, which is shown first.
+- **Add a Copy at the Playhead** in its menu, or Return once it is picked,
+  puts a copy at the playhead of the timeline in front, or in the pattern
+  being designed for all of its length: the way to bring a shape into a
+  pattern.
 - **Dragged** onto the timeline's video area, a copy goes where it lands,
   as long as the original; dropped on a clip, on a new layer over it.
 - The copy is its own: changing one leaves the other.
@@ -263,8 +268,8 @@ Pro, so a long clip takes more rows rather than a wider panel.
   and a clip (or scene) shorter than one interval, which is one thumbnail.
   A shortened thumbnail is too small to read.
 - **Side by side.** At **All**, each clip is its title over its one
-  thumbnail, and clips sit side by side, as many to a row as fit the
-  browser's width, 12 points apart across and down
+  thumbnail, and clips sit side by side, as many to a row as fit
+  beside the indent of the name they are under, 12 points apart across and down
   (`ClipsTabModel.gridSpacing`), instead of one clip a row. Clips differ
   in width (see Thumbnail size), so a row takes them until the next
   wouldn't fit. Each takes at least 56 points across

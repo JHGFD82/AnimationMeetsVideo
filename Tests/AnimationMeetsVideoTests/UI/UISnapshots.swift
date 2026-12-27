@@ -5162,7 +5162,7 @@ struct UISnapshots {
             cut.combining = .subtract
             project.editClip(placed.clipID, in: main) { $0.effects.append(cut) }
         }
-        let shapes = ShapeAssets(timelineID: main, width: 256, onPick: {}, onAdd: { _ in })
+        let shapes = ShapeAssets(timelineID: main, width: 256, onPick: {}, onAdd: { _ in }, onDesign: { _ in })
             .padding(Design.Space.group)
             .frame(maxHeight: .infinity, alignment: .top)
             .panelSurface(.base)

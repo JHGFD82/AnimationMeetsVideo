@@ -416,16 +416,13 @@ struct ClipBlockView: View {
                     .onEnded { _ in dragEnded(liveX: liveX) },
                 including: model.isLocked ? .none : ClipDragBook.gestureMask(for: model.tool)
             )
-            // A double-click on a nested timeline goes into it, except on
-            // one of its transitions: the click selected that, and its
-            // details stay up, as on any other clip. Other clips don't
-            // watch for double-clicks at all.
+            // A double-click opens the designer of what is under it, or
+            // goes into a nested timeline (`ClipDoubleClick`).
             .simultaneousGesture(
                 SpatialTapGesture(count: 2, coordinateSpace: .named(space)).onEnded { value in
-                    guard model.tool == .arrow, transitionEdge(atX: value.location.x, liveX: liveX) == nil else { return }
-                    handlers.onOpenNested?()
+                    doubleClicked(over: transitionEdge(atX: value.location.x, liveX: liveX))
                 },
-                including: Self.doubleClickMask(opensNested: offered.openNested)
+                including: Self.doubleClickMask(for: model.tool)
             )
             // A click selects the clip, or the transition under it.
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(space)).onEnded { value in
@@ -758,11 +755,11 @@ struct ClipBlockView: View {
         width >= 3 * trimHandleWidth ? trimHandleWidth : max(2, width / 4)
     }
 
-    /// Whether the block watches for double-clicks: only a nested
-    /// timeline's, which a double-click opens. Off is `.subviews`, never
-    /// `.none`, which would switch off the gestures inside the block too.
-    static func doubleClickMask(opensNested: Bool) -> GestureMask {
-        opensNested ? .all : .subviews
+    /// Whether the block watches for double-clicks: only with the tools
+    /// they open something with. Off is `.subviews`, never `.none`, which
+    /// would switch off the gestures inside the block too.
+    static func doubleClickMask(for tool: TimelineTool) -> GestureMask {
+        ClipDoubleClick.watches(tool) ? .all : .subviews
     }
 
     /// The pointer over the block: an open hand with the arrow (and the
@@ -792,6 +789,29 @@ struct ClipBlockView: View {
         case .toggle: handlers.onToggleInGroup()
         case .extend: handlers.onSelectRange()
         case .only: handlers.onSelect()
+        }
+    }
+
+    /// The second click of a double-click, over the transition at `edge` or
+    /// the clip itself. With Command or Shift it goes on picking clips.
+    func doubleClicked(over edge: TransitionEdge?) {
+        guard SelectClick.current == .only else { return }
+        let handlers = handlers
+        let opens = ClipDoubleClick.opening(
+            model.clip, with: model.tool, over: edge, isLocked: model.isLocked,
+            offered: handlers.offered, designers: handlers.effectDesigners
+        )
+        switch opens {
+        case .nested: handlers.onOpenNested?()
+        case .beatMatch: handlers.onBeatMatch?()
+        case .motion: handlers.onMotionDesign?()
+        case .transition(let edge): handlers.onDesignTransition(edge)
+        case .effect(let kind): handlers.onDesignEffect(kind)
+        case nil:
+            if model.isLocked { ClipLockRefusal.signal() }
+            else if model.tool == .retime, model.clip.isReversed {
+                RefusalNotice.shared.tell("A clip that plays backwards can\u{2019}t open in the Motion Designer.")
+            }
         }
     }
 
@@ -1217,7 +1237,15 @@ struct ClipBlockView: View {
                 return edge == .leading ? handlers.onTrimStart(source) : handlers.onTrimEnd(source)
             }
         } else {
-            if !isTrimming { clicked() }
+            if !isTrimming {
+                clicked()
+                // The edge's handle has the click, not the clip under it.
+                if ClickKeys.clickCount == 2 {
+                    let end: TransitionEdge = edge == .leading ? .leading : .trailing
+                    let isJoined = edge == .leading && model.joinedLead != nil
+                    doubleClicked(over: !isJoined && model.clip.transition(at: end) != nil ? end : nil)
+                }
+            }
             endDrop()
         }
         if isTrimming {

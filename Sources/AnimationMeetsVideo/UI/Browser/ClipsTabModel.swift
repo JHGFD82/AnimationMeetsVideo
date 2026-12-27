@@ -367,7 +367,7 @@ enum ClipsTabModel {
     /// to hide it under, so it shows as ever. A closed series shows only
     /// its name, and a closed season only its.
     ///
-    /// Given `gridWidth`, the room across, clips of one thumbnail each sit
+    /// Given `gridWidth`, the room across the list, clips of one thumbnail each sit
     /// side by side, `gridSpacing` apart, as many to a row as fit: a
     /// video's scenes under its heading, and each run of clips listed
     /// whole between headings.
@@ -381,7 +381,7 @@ enum ClipsTabModel {
         // Each clip is as wide as its footage's shape, so a row takes clips
         // until the next wouldn't fit, and never none.
         func endRun() {
-            guard let gridWidth else { return }
+            guard let gridWidth = run.first.map({ (gridWidth ?? 0) - pictureIndent(of: $0.entry, inGrid: true, snapshot: snapshot) }) else { return }
             var row: [GridCell] = []
             var taken: CGFloat = 0
             for cell in run {
@@ -470,20 +470,61 @@ enum ClipsTabModel {
     /// How far each level of the headings sits in from the one over it.
     static let levelIndent: CGFloat = 14
 
+    /// From a heading's triangle to its name, clear of the box set around
+    /// the name while it is selected.
+    static let chevronGap = FileNameBox.inset.width + Design.Space.tight
+    /// How far in a heading's name is, past its triangle: where what is
+    /// under it lines up.
+    static let nameIndent = DisclosureChevron.side + chevronGap
+
+    /// How far in from the list's edge `line` is shown: a heading by its
+    /// depth, and pictures in line with the name they are under.
+    static func indent(of line: Line, snapshot: Snapshot) -> CGFloat {
+        switch line {
+        case .group, .heading, .title, .credits: CGFloat(depth(of: line, snapshot: snapshot)) * levelIndent
+        case .strip(let entry, _, _, _): pictureIndent(of: entry, inGrid: false, snapshot: snapshot)
+        case .grid(let cells): cells.first.map { pictureIndent(of: $0.entry, inGrid: true, snapshot: snapshot) } ?? 0
+        case .note(let id, _):
+            snapshot.entriesByAsset[id]?.first.map { CGFloat(depth(of: $0.clip, snapshot: snapshot)) * levelIndent + nameIndent } ?? 0
+        }
+    }
+
+    /// How far in the pictures of `entry` are: in line with the name of its
+    /// video, or of its opening or ending. A file listed whole has its own
+    /// title over its strip; side by side (`inGrid`), titles are part of
+    /// the cells, so those line up with the season's name or the series'.
+    static func pictureIndent(of entry: BrowserEntry, inGrid: Bool, snapshot: Snapshot) -> CGFloat {
+        if let sequence = snapshot.creditsOf[entry.id] {
+            return CGFloat(creditsDepth(sequence, snapshot: snapshot)) * levelIndent + nameIndent
+        }
+        let depth = depth(of: entry.clip, snapshot: snapshot)
+        if snapshot.coverage[entry.clip.id] != nil { return CGFloat(depth) * levelIndent + nameIndent }
+        return inGrid && depth > 0 ? CGFloat(depth - 1) * levelIndent + nameIndent : CGFloat(depth) * levelIndent
+    }
+
     /// How many headings deep `line` is shown: a series at the list's edge,
     /// its seasons, openings and endings in from it, and the files and
-    /// credits under those in again. Pictures aren't set in: they keep the
-    /// list's whole width, under the heading that says where they belong.
+    /// credits under those in again. Pictures go by the heading they are
+    /// under (`pictureIndent`), so they have none.
     static func depth(of line: Line, snapshot: Snapshot) -> Int {
         guard snapshot.groupsBySeries else { return 0 }
-        func depth(of clip: MediaClip) -> Int { isUnderSeason(clip, snapshot: snapshot) ? 2 : 1 }
         return switch line {
         case .group(let group): group.level == .series ? 0 : 1
-        case .heading(let clip, _): depth(of: clip)
-        case .title(let entry, _): depth(of: entry.clip)
-        case .credits(let block): snapshot.seriesCredits[block.sequence.id] == nil ? 1 : 2
+        case .heading(let clip, _): depth(of: clip, snapshot: snapshot)
+        case .title(let entry, _): depth(of: entry.clip, snapshot: snapshot)
+        case .credits(let block): creditsDepth(block.sequence.id, snapshot: snapshot)
         case .strip, .grid, .note: 0
         }
+    }
+
+    private static func depth(of clip: MediaClip, snapshot: Snapshot) -> Int {
+        guard snapshot.groupsBySeries else { return 0 }
+        return isUnderSeason(clip, snapshot: snapshot) ? 2 : 1
+    }
+
+    private static func creditsDepth(_ sequence: UUID, snapshot: Snapshot) -> Int {
+        guard snapshot.groupsBySeries else { return 0 }
+        return snapshot.seriesCredits[sequence] == nil ? 1 : 2
     }
 
     /// `clips`, in the order chosen, with every file of a series brought

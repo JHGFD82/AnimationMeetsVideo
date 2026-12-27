@@ -65,6 +65,8 @@ struct BrowserPanel: View {
     /// The editor's playhead, where a double-clicked generator starts.
     @Environment(PlayheadState.self) private var playhead: PlayheadState?
     @State private var showingSettings = false
+    /// A shape to open in its designer once its timeline is shown.
+    @State private var awaitingDesign: PlacedShape?
     /// Footage from Show in Assets, for the Assets tab to pick.
     @State private var revealing: MediaPiece?
     /// What the Assets tab's filter bar lets through, kept while the window
@@ -123,6 +125,10 @@ struct BrowserPanel: View {
         // never file URLs.
         .dropDestination(for: URL.self) { (urls, _) -> Bool in !designsShapes && importDropped(urls) }
         .messageAlert("Import Failed", message: $importError)
+        .onChange(of: activeTimelineID) { _, shown in
+            if let shape = awaitingDesign, shape.timelineID == shown { openDesigner(of: shape) }
+            awaitingDesign = nil
+        }
         .focusedSceneValue(\.importMedia, FileMenuAction(subject: menuSubject, run: importMedia))
         .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
     }
@@ -158,7 +164,7 @@ struct BrowserPanel: View {
                     ClipsTab(
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
-                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy, keywordFilter: $keywordFilter
+                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy, onDesignShape: design, keywordFilter: $keywordFilter
                     )
                 }
             case .timelines: timelinesList
@@ -300,6 +306,20 @@ struct BrowserPanel: View {
         }
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
         newObjects?.show(created)
+    }
+
+    /// Opens a shape in its designer. A designer opens on the timeline shown,
+    /// so one on another timeline waits until that is.
+    private func design(_ shape: PlacedShape) {
+        guard shape.timelineID != activeTimelineID else { return openDesigner(of: shape) }
+        awaitingDesign = shape
+        onOpenTimeline(shape.timelineID)
+    }
+
+    private func openDesigner(of shape: PlacedShape) {
+        graphs?.openEffectDesigner(
+            .main(ofDrawing: shape.effects), KeyframeDesignerKey(timelineID: shape.timelineID, clipID: shape.clipID)
+        )
     }
 
     /// Makes an empty pattern with the active timeline's settings and opens

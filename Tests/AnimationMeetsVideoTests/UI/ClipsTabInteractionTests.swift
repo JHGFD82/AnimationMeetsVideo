@@ -42,6 +42,22 @@ import Testing
         #expect(interaction.handleKey(.return, modifiers: [], snapshot: snapshot, skim: .none) == .unhandled)
     }
 
+    /// A double-click on a clip opens it; with Command or Shift it goes on
+    /// picking.
+    @Test func aDoubleClickOpensTheClip() {
+        var interaction = ClipsTabInteraction()
+        let scene = entry(1)
+        let layout = FilmstripLayout(duration: scene.seconds, interval: .all, cellSize: CGSize(width: 80, height: 45), width: 300)
+        let point = CGPoint(x: 20, y: 20)
+        func press(_ flags: NSEvent.ModifierFlags, _ count: Int) -> ClipsTabInteraction.PressEffect {
+            interaction.pressed(.click(point, flags, clickCount: count), entry: scene, layout: layout, snapshot: snapshot, skimming: true)
+        }
+        #expect(press([], 1) == .none)
+        #expect(press([], 2) == .open(scene))
+        #expect(interaction.picked.items == [scene.id])
+        #expect(press(.shift, 2) == .none)
+    }
+
     @Test func eAddsWhatIsPicked() {
         var interaction = ClipsTabInteraction()
         interaction.picked.click(.asset(song.id))

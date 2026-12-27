@@ -33,6 +33,10 @@ extension TimelineView {
                 onPasteKeyframes: { row in
                     let acting = project.parameterActingClips(row, on: layer, selected: selectedClipIDs, at: time)
                     pasteKeyframes(onto: acting.compactMap { parameterKey(row, ofClip: $0.id) }, at: time)
+                },
+                onDesign: { row in
+                    guard let (clipID, target) = designed(row, on: layer, at: time) else { return }
+                    graphs?.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), target: target)
                 }
             )
         }
@@ -143,6 +147,7 @@ extension TimelineView {
         return ParameterRowState(
             values: acting.isEmpty ? nil : project.parameterValue(row.key, of: acting, at: time, frame: project.timeline(id: timelineID)?.frameDuration ?? .zero),
             actingClipCount: acting.count,
+            canDesign: designed(row, on: layer, at: time) != nil,
             isAnimated: acting.contains { $0.parameter(row.key)?.control.isAnimated == true },
             keyframeTimes: ParameterLaneMarks(row.key, of: clips, frame: project.timeline(id: timelineID)?.frameDuration ?? .zero) { _ in "" }.marks.map(\.time),
             unit: kind?.unit ?? "",
@@ -150,6 +155,17 @@ extension TimelineView {
             range: kind?.range,
             componentNames: kind?.componentNames ?? []
         )
+    }
+
+    /// What the Keyframe Designer opens on for `row`: its control on the
+    /// first clip it acts on at `time`, or with none there, the first clip
+    /// that has it. Nil for one no method can drive.
+    func designed(_ row: TimelineParameterRow, on layer: TimelineLayer, at time: CMTime) -> (clipID: UUID, target: KeyframingTarget)? {
+        let acting = project.parameterActingClips(row, on: layer, selected: selectedClipIDs, at: time).first
+        guard let clip = acting ?? layer.clips.first(where: { row.clips.contains($0.id) }), project.hasEffectStack(clip),
+              let parameter = clip.parameter(row.key), parameter.control.isDrivable
+        else { return nil }
+        return (clip.id, .control(effectID: parameter.effect.id, controlID: parameter.control.id))
     }
 
     /// Changes `row`'s control on each clip it acts on at `time`, at the

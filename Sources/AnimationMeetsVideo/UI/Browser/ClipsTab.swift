@@ -92,6 +92,8 @@ struct ClipsTab: View {
     /// Puts a copy of one of the project's shapes at the playhead; nil to
     /// list no shapes.
     var onAddShape: ((PlacedShape) -> Void)? = nil
+    /// Opens one of them in its designer, on the timeline it is on.
+    var onDesignShape: (PlacedShape) -> Void = { _ in }
     /// Told what is picked each time the person picks something, for the
     /// event tests, which can't see the tab's own state.
     var onPicked: ((BrowserSelection<BrowserItemID>) -> Void)? = nil
@@ -156,6 +158,7 @@ struct ClipsTab: View {
     /// Splits and merges scenes, showing what is picked here; absent where
     /// there is no editor (previews, tests).
     @Environment(SceneSplitter.self) private var splitter: SceneSplitter?
+    @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Files on their way in, listed after the clips.
     @Environment(MediaImports.self) private var imports: MediaImports?
     @Environment(\.stillReimport) private var stillReimport
@@ -254,7 +257,7 @@ struct ClipsTab: View {
                 snapshot: snapshot, used: used, collapsed: key.collapsed,
                 // One thumbnail a clip: the clips sit side by side.
                 gridWidth: key.interval == .all ? contentWidth : nil,
-                layoutProvider: layout(of:)
+                layoutProvider: { layout(of: $0, in: snapshot) }
             )
         }
     }
@@ -267,12 +270,16 @@ struct ClipsTab: View {
         return ClipsTabModel.thumbnailSize(height: thumbnailSize.height, ratio: ratio)
     }
 
-    private func layout(of entry: BrowserEntry) -> FilmstripLayout {
-        FilmstripLayout(duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry), width: contentWidth)
+    private func layout(of entry: BrowserEntry, in snapshot: Snapshot) -> FilmstripLayout {
+        let isGrid = interval == .all
+        return FilmstripLayout(
+            duration: entry.seconds, interval: interval, cellSize: cellSize(of: entry),
+            width: contentWidth - ClipsTabModel.pictureIndent(of: entry, inGrid: isGrid, snapshot: snapshot)
+        )
     }
 
-    /// The room across for clips: the list's, since only headings are set
-    /// in (`ClipsTabModel.depth`).
+    /// The room across the list, which headings and pictures are set into
+    /// (`ClipsTabModel.indent`).
     private var contentWidth: CGFloat { width - Self.padding * 2 }
 
     // MARK: - Body
@@ -316,7 +323,7 @@ struct ClipsTab: View {
                     }
                     // Keywords are footage's, so a filter hides these.
                     if let onAddShape, !filter.wrappedValue.isActive {
-                        ShapeAssets(timelineID: activeTimelineID, width: contentWidth, onPick: { interaction.picked.clear() }, onAdd: onAddShape)
+                        ShapeAssets(timelineID: activeTimelineID, width: contentWidth, onPick: { interaction.picked.clear() }, onAdd: onAddShape, onDesign: onDesignShape)
                             .padding(.top, Design.Space.step)
                     }
                 }
@@ -545,7 +552,11 @@ struct ClipsTab: View {
         }
         rowActions.pressed = { press, entry, layout in
             let effect = interaction.pressed(press, entry: entry, layout: layout, snapshot: drawnSnapshot, skimming: skimming)
-            if case .skim(let entry, let seconds) = effect { skim(entry, at: seconds) }
+            switch effect {
+            case .none: break
+            case .skim(let entry, let seconds): skim(entry, at: seconds)
+            case .open(let entry): design(entry)
+            }
         }
         rowActions.dragText = { entry, layout, point, flags in dragText(entry, layout: layout, at: point, flags: flags) }
         rowActions.isOnHandle = { entry, layout, point in
@@ -565,6 +576,25 @@ struct ClipsTab: View {
         }
     }
 
+    /// Opens what a clip in the browser is worked on in: a video's scenes,
+    /// or the one double-clicked, in Split Scenes, and a song in Beat
+    /// Match. A still has neither.
+    private func design(_ entry: BrowserEntry) {
+        switch entry.clip.kind {
+        case .video:
+            splitter?.show(
+                ClipsTabModel.splitterFocus(for: [entry.id], snapshot: drawnSnapshot),
+                selecting: ClipsTabModel.sceneIDs([entry.id], of: entry.clip.id)
+            )
+        case .audio: beatMatch?.open(assetID: entry.clip.id, in: project)
+        case .image: break
+        }
+    }
+
+    private func splitScenes(of clip: MediaClip) {
+        splitter?.show(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.sourceEnd))
+    }
+
     private func perform(_ action: ClipRowActions.Action, on entry: BrowserEntry) {
         switch action {
         case .select:
@@ -574,6 +604,10 @@ struct ClipsTab: View {
             focused = true
             guard !rowActions.isOverRowButton else { return }
             interaction.click(entry.id, flags: ClickKeys.current, snapshot: drawnSnapshot)
+            // Not one that picks a word of a name being typed.
+            if ClickKeys.clickCount == 2, ClickKeys.current.isEmpty, renamingAsset != entry.clip.id { design(entry) }
+        case .design:
+            design(entry)
         case .addToTimeline:
             addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
         case .addToClipBin:
@@ -661,6 +695,10 @@ struct ClipsTab: View {
             .accessibilityAction(named: "Remove from Project") { actions.perform(.removeFromProject, entry) }
             .accessibilityAction(named: "Find All") { actions.perform(.findAll, entry) }
             .accessibilityAction(named: "Edit Keywords") { actions.perform(.editKeywords, entry) }
+            .accessibilityActions {
+                if entry.clip.kind == .video { Button("Split Scenes") { actions.perform(.design, entry) } }
+                if entry.clip.kind == .audio { Button("Beat Match") { actions.perform(.design, entry) } }
+            }
             .modifier(FrameRateAction(clip: entry.clip) { actions.perform(.matchFrameRate, entry) })
             .modifier(CreditsActions(
                 isVideo: entry.clip.kind == .video, isCredits: entry.credits != nil, adds: creditsAdding(entry),
@@ -700,13 +738,13 @@ struct ClipsTab: View {
         )
     }
 
-    /// One line of the list, with the room around it, a heading set in
-    /// under those over it.
+    /// One line of the list, with the room around it, set in under the
+    /// headings over it.
     private func lineView(
         _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
     ) -> some View {
         lineContent(line, rule: rule, picked: picked, snapshot: snapshot)
-            .padding(.leading, CGFloat(ClipsTabModel.depth(of: line, snapshot: snapshot)) * ClipsTabModel.levelIndent)
+            .padding(.leading, ClipsTabModel.indent(of: line, snapshot: snapshot))
     }
 
     @ViewBuilder
@@ -775,7 +813,7 @@ struct ClipsTab: View {
         // The chevron stands apart from the name, clear of the box set
         // around the name while it is selected; what goes under the name
         // lines up with it, not with the chevron.
-        return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
+        return HStack(alignment: .firstTextBaseline, spacing: ClipsTabModel.chevronGap) {
             DisclosureChevron(
                 isExpanded: isOpen, label: "Scenes of \(clip.name)",
                 help: isOpen ? "Hide the scenes of \(clip.name)" : "Show the scenes of \(clip.name)",
@@ -812,7 +850,7 @@ struct ClipsTab: View {
             focused = true
             guard !rowActions.isOverRowButton else { return }
             pickWhole(clip.id, flags: ClickKeys.current)
-            if clicks == 2, ClickKeys.current.isEmpty { toggleScenes(of: clip.id) }
+            if clicks == 2, ClickKeys.current.isEmpty, renamingAsset != clip.id { splitScenes(of: clip) }
         }
         .contextMenu {
             DeferredMenu {
@@ -832,6 +870,7 @@ struct ClipsTab: View {
         // The count isn't on screen; VoiceOver still says it.
         .accessibilityValue(scenesValue)
         .accessibilityAction(named: "Select Whole File") { pickWhole(clip.id, flags: []) }
+        .accessibilityAction(named: "Split Scenes") { splitScenes(of: clip) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
             addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.sourceEnd)])
@@ -858,7 +897,7 @@ struct ClipsTab: View {
         let pick = { (flags: NSEvent.ModifierFlags) in
             interaction.pick(line, flags: flags, snapshot: drawnSnapshot)
         }
-        return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
+        return HStack(alignment: .firstTextBaseline, spacing: ClipsTabModel.chevronGap) {
             DisclosureChevron(
                 isExpanded: isOpen, label: "Scenes of \(sequence.title)",
                 help: isOpen ? "Hide the scenes of \(sequence.title)" : "Show the scenes of \(sequence.title)",
@@ -1042,7 +1081,7 @@ struct ClipsTab: View {
         let editFiles = {
             if count > 1 { editInfo(ofAssets: group.assetIDs) } else if let id = group.assetIDs.first { editInfo(of: id) }
         }
-        return HStack(alignment: .firstTextBaseline, spacing: FileNameBox.inset.width + Design.Space.tight) {
+        return HStack(alignment: .firstTextBaseline, spacing: ClipsTabModel.chevronGap) {
             DisclosureChevron(
                 isExpanded: isOpen, label: credits == nil ? "Files of \(named)" : named,
                 help: (isOpen ? "Hide " : "Show ") + (credits == nil ? "the files of \(named)" : named)
@@ -1356,9 +1395,7 @@ struct ClipsTab: View {
             .disabled(MediaInfo.detected(fromName: clip.name) == nil)
         if clip.kind == .video {
             Divider()
-            Button("Split Scenes…") {
-                splitter?.show(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.sourceEnd))
-            }
+            Button("Split Scenes…") { splitScenes(of: clip) }
             if clip.skipsSceneDetection {
                 Button("Detect Scenes") { project.setDetectsScenes(true, ofAsset: clip.id) }
             } else {
@@ -1372,6 +1409,10 @@ struct ClipsTab: View {
                 // Stops a search under way, too; undoable, as any edit.
                 Button("Don't Detect Scenes") { project.setDetectsScenes(false, ofAsset: clip.id) }
             }
+        }
+        if clip.kind == .audio, clip.url != nil, let beatMatch {
+            Divider()
+            Button("Beat Match…") { beatMatch.open(assetID: clip.id, in: project) }
         }
         if let problem = analysis.persistenceProblem(for: clip.id) {
             Button(problem.kind == .unreadableProject ? "Retry Reading Results" : "Retry Saving Results") {

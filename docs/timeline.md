@@ -1124,8 +1124,10 @@ are edited or a transition is dropped on them again. A nested timeline's
 spare footage is all of it beyond its trims, and sound on its own isn't
 held to scenes.
 
-Double-clicking the box (or **Expand Transition** in its menu) expands
-it under the layer. The **Transition video** lane shows the outgoing clip
+Double-clicking the box opens it in the
+[Transition Designer](transition-designer.md). **Expand Transition** in its
+menu expands it under the layer, as a double-click does for a sound's
+crossfade, which has no designer. The **Transition video** lane shows the outgoing clip
 on top and the incoming one below, each with its spare footage drawn
 faintly, the transition across both and the cut as a white line. While
 either clip's sound is attached to its picture, a **Transition audio**
@@ -1627,14 +1629,36 @@ The lasso's rectangle fades out when the button comes up.
   past the last layer they get a new one (see "Past the last layer").
 - Trimming and slipping still act on the one clip dragged.
 
+## Double-clicking a clip
+
+A double-click opens the designer of what is under it (`ClipDoubleClick`):
+
+| Double-clicked | Opens |
+| --- | --- |
+| A shape, or shapes with text | Shape Designer |
+| Text | Text Designer |
+| A waveform | Waveform Designer |
+| A pattern | Pattern Designer |
+| A nested timeline | That timeline |
+| A song on a Music layer | Beat Match |
+| Any other clip with a picture | Color Designer |
+| A transition, on one clip or joining two | Transition Designer |
+| Any clip but a song, with the Retime tool | Motion Designer |
+| The name of a parameter's row | Keyframe Designer |
+
+Footage opens in the Color Designer whatever text or shapes are over it.
+With Command or Shift held, a double-click goes on picking clips, and the
+Blade, Slip and Loop tools open nothing. Everything here is in the clips'
+menus and the Design menu too.
+
 ## Going into a nested timeline
 
 A **pattern** ([pattern-designer.md](pattern-designer.md)) opens in
 its designer, by a double-click or Edit in Pattern Designer in its menu.
 
 **Double-click a nested timeline's clip** (Arrow tool) to go into the
-timeline it plays (except on one of its transitions, where the click
-selects the transition and shows its details, as on any clip); **Open Timeline** in its right-click menu and its
+timeline it plays (except on one of its transitions, which opens that, as
+on any clip); **Open Timeline** in its right-click menu and its
 VoiceOver action do the same. The header bar then shows a **breadcrumb**
 before the timeline's name: the timelines gone through to get here,
 outermost first, each a button that goes back out to it (`trail` in

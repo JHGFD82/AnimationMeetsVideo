@@ -3,9 +3,10 @@ import SwiftUI
 
 /// A transition joining two clips, drawn over the cut on top of both: the
 /// shaded area is its curve, the line the cut. Click to select,
-/// double-click to expand it below the layer (its
-/// footage, and its sound when attached; `TransitionSoundLane`),
-/// right-click for curves, and drop another transition on it to swap kinds.
+/// double-click to open it in the Transition Designer (a sound's, which
+/// has none, expands below the layer instead), right-click for curves and
+/// to expand it (its footage, and its sound when attached;
+/// `TransitionSoundLane`), and drop another transition on it to swap kinds.
 struct JoinedTransitionBridge: View {
     let joint: TransitionJoint
     let isSelected: Bool
@@ -62,7 +63,7 @@ struct JoinedTransitionBridge: View {
                 .strokeBorder(isSelected || isDropTarget ? Design.accent : Design.textOnColor.opacity(0.6), lineWidth: isSelected || isDropTarget ? 1.5 : 1)
         )
         .contentShape(Rectangle())
-        .gesture(TapGesture(count: 2).onEnded(onEdit).exclusively(before: TapGesture().onEnded(onSelect)))
+        .gesture(TapGesture(count: 2).onEnded(transition.kind.isAudio ? onEdit : onDesign).exclusively(before: TapGesture().onEnded(onSelect)))
         .contextMenu {
             let current = transition.curve.preset
             ForEach(TransitionCurve.Preset.allCases) { preset in
@@ -92,7 +93,7 @@ struct JoinedTransitionBridge: View {
             let canTake = onHoverTransition($0)
             isDropTarget = $0 && canTake
         }
-        .help("\(transition.kind.name) joining two clips: drag a side to resize it about its center, double-click to expand its video and audio")
+        .help("\(transition.kind.name) joining two clips: drag a side to resize it about its center, \(transition.kind.isAudio ? "double-click to expand it" : "double-click for the Transition Designer, right-click to expand its video and audio")")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(transition.kind.name) joining two clips")
         .accessibilityValue("\(transition.duration.formatted) long, \(transition.curve.preset?.name ?? "custom curve")")
@@ -142,7 +143,7 @@ struct JoinedTransitionBridge: View {
 }
 
 /// The footage a joining transition draws on, opened under the layer by
-/// double-clicking the transition. The top row is the outgoing clip, the
+/// Expand Transition in the transition's menu. The top row is the outgoing clip, the
 /// bottom the incoming one; the faint parts are their spare footage past
 /// the trims, which the transition plays. Drag the transition to move it
 /// across the cut, either edge to resize it about its center, and the cut line

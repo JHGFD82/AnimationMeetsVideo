@@ -133,14 +133,15 @@ over each of its seasons ("S01"); files in no series come last under
 headings of their own beside its seasons ([credits.md](credits.md)).
 Each heading is set in from the one it is under (`ClipsTabModel.depth`):
 the seasons, Openings and Endings from the series, and the files and the
-credits from those. The pictures themselves aren't, so they keep the
-list's whole width. The sizes step down too: the series'
+credits from those. Pictures line up with the name of what they are under
+(`ClipsTabModel.pictureIndent`), past its triangle: a video, an opening or
+an ending, or, for files side by side, their season or series. The sizes step down too: the series'
 name largest (`Design.Typeface.seriesTitle`), its seasons a size under
 in the same primary ink (`seasonTitle`), the files' names under those,
 each season close under its series' name and over its first file.
 Sorting by Series differs only in putting
 the files in no series by name. With no file in a series there are no
-headings and nothing is set in. A rule runs over each series'
+headings, and only the scenes of a video are set in, under its name. A rule runs over each series'
 heading, not between it and its first season, and parts the openings and
 endings from the seasons. A triangle beside each
 heading hides and shows what is under it, as a double-click on the

@@ -12,8 +12,8 @@ how one is placed ([timeline.md](timeline.md#transitions)).
 
 It is a card along the bottom of the editor, under the viewer, which goes
 on working (`UI/TransitionDesigner`). It opens on a transition of pictures:
-from the Design menu with a clip or a transition selected, from the clip's
-menu, the transition's own or a joined transition's ("Transition
+by double-clicking it on the timeline, from the Design menu with a clip or
+a transition selected, from the clip's menu, the transition's own or a joined transition's ("Transition
 Designer…"), VoiceOver's actions, or the button beside the transition in
 the inspector. From a clip's menu it is the transition the menu was opened
 over, or the nearest to it, one joining the next clip included

@@ -55,12 +55,13 @@ struct ClipDragTests {
         }
     }
 
-    /// Only a nested timeline's clip watches for double-clicks; others
-    /// switch it off with `.subviews`, never `.none`.
-    @Test func onlyNestedClipsWatchForDoubleClicks() {
-        #expect(ClipBlockView.doubleClickMask(opensNested: true) == .all)
-        #expect(ClipBlockView.doubleClickMask(opensNested: false) == .subviews)
-        #expect(ClipBlockView.doubleClickMask(opensNested: false) != .none)
+    /// Only the arrow and the retime tool watch for double-clicks; the
+    /// others switch it off with `.subviews`, never `.none`.
+    @Test func onlyTheToolsThatOpenDesignersWatchForDoubleClicks() {
+        for tool in TimelineTool.allCases {
+            let watches = tool == .arrow || tool == .retime
+            #expect(ClipBlockView.doubleClickMask(for: tool) == (watches ? .all : .subviews))
+        }
     }
 
     @Test func aCancelledDragIgnoresTheRestUntilTheButtonComesUp() {

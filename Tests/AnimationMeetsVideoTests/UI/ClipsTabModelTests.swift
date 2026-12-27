@@ -288,7 +288,7 @@ enum ClipsTabFixtures {
         let snapshot = F.snapshot([video], found: [video.id: F.coverage(cuts: [0, 10, 20, 30, 40, 50], end: 60)])
         func rows(used: Double, picked: BrowserSelection<BrowserItemID> = .init()) -> [ClipsTabModel.GridRowInputs] {
             let uses = [video.id: [CMTimeRange(start: F.s(1), end: F.s(used))]]
-            return ClipsTabModel.lines(snapshot: snapshot, used: uses, gridWidth: 320) {
+            return ClipsTabModel.lines(snapshot: snapshot, used: uses, gridWidth: 320 + ClipsTabModel.nameIndent) {
                 FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 320)
             }.compactMap { line in
                 guard case .grid(let cells) = line else { return nil }
@@ -358,8 +358,9 @@ enum ClipsTabFixtures {
         let song = F.clip("Song", .audio, seconds: 20, frameRate: 0)
         let snapshot = F.snapshot([video, whole, song], found: [video.id: F.coverage(cuts: [0, 4, 8, 12, 16], end: 20)])
         let cell = CGSize(width: 96, height: 54)
-        // 330 points hold three 96-point clips 12 apart, not four.
-        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:], gridWidth: 330) {
+        // 330 points, beside the scenes' indent, hold three 96-point clips
+        // 12 apart, not four.
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:], gridWidth: 330 + ClipsTabModel.nameIndent) {
             FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: cell, width: 330)
         }
         let rows = lines.map { line -> String in

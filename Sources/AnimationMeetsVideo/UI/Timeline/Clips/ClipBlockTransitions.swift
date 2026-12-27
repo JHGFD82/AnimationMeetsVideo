@@ -87,6 +87,7 @@ extension ClipBlockView {
                         transitionDraft = nil
                     }
             )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { doubleClicked(over: edge) })
             .pointerStyle(.transitionLength)
             .help("Drag to change the transition's length")
     }
@@ -114,7 +115,7 @@ private struct TransitionMark: View {
                 .foregroundStyle(Design.textOnColor.opacity(0.85))
         }
         .contentShape(Rectangle())
-        .help("\(kind.name): click to select, right-click for curves")
+        .help("\(kind.name): click to select, \(kind.isAudio ? "" : "double-click for the Transition Designer, ")right-click for curves")
     }
 }
 

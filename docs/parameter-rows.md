@@ -88,7 +88,10 @@ other than Keyframing ones, and of its sound effects.
   (drag it, or click to type, arithmetic and all; "Mixed" where the
   clips it acts on differ, a dash with none), and the previous, add and
   next keyframe buttons, which go to the keyframes of every clip on the
-  row. Its ⋯ menu has Remove from Timeline; Keyframe Designer…, Show in
+  row. A double-click on its name, or Keyframe Designer… in its ⋯ menu,
+  opens the [Keyframe Designer](keyframing-effects.md) on it, for the first
+  clip it acts on, as a double-click on a control's name in the effects
+  panel does. The menu has Remove from Timeline too; Show in
   Graph Editor and Reveal in Effects Panel are not built yet.
 - **The label column** widens to fit the rows while any are shown, as
   it does for the volume rows.
