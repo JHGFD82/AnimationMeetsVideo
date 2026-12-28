@@ -158,7 +158,9 @@ to repeat is ignored.
 `MediaDraw` gains a `still`: the decoded picture, held by a shared cache
 (`StillImages`) keyed by the file, its stamp on disk, the timeline's color
 space and the decoded size. It is decoded while the composition is built,
-off the main actor, never while a frame is drawn. A media draw with a
+off the main actor, never while a frame is drawn. The next build finds it
+without opening the file, whose size in pixels is remembered for each
+version of it: opening a PNG decodes it all. A media draw with a
 still has no track: `trackIDs` leaves it out, and `sourcePicture` returns
 the still instead of reading a frame. Everything after that (the stack,
 transitions, motion blur, trails) is the same code footage goes through.

@@ -53,7 +53,64 @@ extension DrawingFixture {
     }
 }
 
+/// Overwrites the file at `url` with as many bytes that are no picture, its
+/// date as it was: it can no longer be read, and nothing on disk says so.
+func spoilKeepingStamp(_ url: URL) throws {
+    let stamp = try #require(FileStamp(url: url))
+    let bytes = Data(repeating: 0x2A, count: Int(stamp.byteCount))
+    let modified = try #require(stamp.modified)
+    try bytes.write(to: url)
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: modified)], ofItemAtPath: url.path)
+    #expect(FileStamp(url: url) == stamp)
+}
+
+/// Gives the file at `url` a date in whole seconds, which can be set again
+/// exactly.
+func setStamp(of url: URL, to seconds: Double = 1_700_000_000) throws {
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: url.path)
+}
+
 @Suite struct StillTests {
+    /// Opening a picture decodes it, which took each build of a timeline
+    /// about 50 ms for every freeze frame in it.
+    @Test func aKeptStillIsDrawnWithoutOpeningItsFile() async throws {
+        let fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let url = fixture.directory.appending(path: "still.png")
+        try writeStill(to: url) { _, _ in (200, 255) }
+        try setStamp(of: url)
+        let stills = StillImages(), frame = CGSize(width: 1920, height: 1080)
+        let first = try #require(await stills.picture(at: url, frameSize: frame, colorSpace: .rec709))
+
+        try spoilKeepingStamp(url)
+        let second = await stills.picture(at: url, frameSize: frame, colorSpace: .rec709)
+        #expect(second === first)
+        // Never enlarged, so it is kept at the same size for a larger frame.
+        let larger = await stills.picture(at: url, frameSize: CGSize(width: 3840, height: 2160), colorSpace: .rec709)
+        #expect(larger === first)
+        #expect(await stills.count == 1)
+        // Forgotten, it has to be opened again, and can't be.
+        await stills.forget(url)
+        #expect(await stills.picture(at: url, frameSize: frame, colorSpace: .rec709) == nil)
+    }
+
+    @Test func aStillChangedOnDiskIsDecodedAgain() async throws {
+        let fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let url = fixture.directory.appending(path: "still.png")
+        try writeStill(to: url) { _, _ in (200, 255) }
+        try setStamp(of: url)
+        let stills = StillImages(), frame = CGSize(width: 1920, height: 1080)
+        let first = try #require(await stills.picture(at: url, frameSize: frame, colorSpace: .rec709))
+        #expect(first.size == CGSize(width: 64, height: 36))
+
+        try writeStill(to: url, width: 32, height: 48) { _, _ in (90, 255) }
+        try setStamp(of: url, to: 1_700_000_001)
+        let second = try #require(await stills.picture(at: url, frameSize: frame, colorSpace: .rec709))
+        #expect(second !== first)
+        #expect(second.size == CGSize(width: 32, height: 48))
+    }
+
     @Test func importingAPictureMakesAStill() async throws {
         let fixture = try DrawingFixture()
         defer { fixture.cleanUp() }

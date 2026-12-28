@@ -56,7 +56,33 @@ actor StillImages {
         }
     }
 
+    /// A version of a file, and the page asked for.
+    private struct Source: Hashable {
+        var path: String
+        var stamp: FileStamp
+        var page: Int
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(path)
+            hasher.combine(stamp.byteCount)
+            hasher.combine(stamp.modified)
+            hasher.combine(page)
+        }
+    }
+
+    /// What a key needs that only the file says.
+    private struct Shown {
+        /// The picture's size as it is shown, before it is made to fit.
+        var size: CGSize
+        /// The page it is of: the last, when one past it was asked for.
+        var page: Int
+    }
+
     private var entries: [Key: StillPicture] = [:]
+    /// Of each file opened, so that a kept picture is found without opening
+    /// its file again: Core Image decodes all of a PNG to open it, some
+    /// 50 ms for a freeze frame, each time a timeline is built.
+    private var shown: [Source: Shown] = [:]
     /// Least recently used first.
     private var order: [Key] = []
 
@@ -86,29 +112,45 @@ actor StillImages {
     func forgetAll() {
         entries = [:]
         order = []
+        shown = [:]
     }
 
     /// The picture of the still at `url` for a timeline whose frame is
     /// `frameSize`, in `colorSpace`; for a PDF, of `page`. Nil when the
     /// file can't be read.
     func picture(at url: URL, page: Int = 1, frameSize: CGSize, colorSpace: ProjectColorSpace) -> StillPicture? {
-        if DocumentPages.isDocument(url) { return pagePicture(at: url, page: page, frameSize: frameSize, colorSpace: colorSpace) }
+        // Looked at before the file is opened: if it is replaced meanwhile,
+        // the picture is kept as the version that is gone.
+        let source = FileStamp(url: url).map { Source(path: url.path, stamp: $0, page: page) }
+        if let source, let known = shown[source], let kept = kept(key(source, known, frameSize: frameSize, colorSpace: colorSpace)) { return kept }
+        if DocumentPages.isDocument(url) { return pagePicture(at: url, page: page, from: source, frameSize: frameSize, colorSpace: colorSpace) }
         var options: [CIImageOption: Any] = [.applyOrientationProperty: true]
         // An HDR picture's gain map is applied only where it can be shown.
         if colorSpace.isHDR { options[.expandToHDR] = true }
-        // Reading the header only: the pixels are decoded when rendered.
-        guard let image = CIImage(contentsOf: url, options: options), !image.extent.isEmpty, !image.extent.isInfinite else {
+        guard let source, let image = CIImage(contentsOf: url, options: options), !image.extent.isEmpty, !image.extent.isInfinite else {
             return nil
         }
-        let size = Self.keptSize(of: image.extent.size, frameSize: frameSize)
-        let key = Key(path: url.path, stamp: FileStamp(url: url), colorSpace: colorSpace, size: size)
-        if let cached = entries[key] {
-            order.removeAll { $0 == key }
-            order.append(key)
-            return cached
-        }
-        guard let picture = decode(image, to: size, in: colorSpace) else { return nil }
+        let known = Shown(size: image.extent.size, page: 1)
+        shown[source] = known
+        let key = key(source, known, frameSize: frameSize, colorSpace: colorSpace)
+        if let kept = kept(key) { return kept }
+        guard let picture = decode(image, to: key.size, in: colorSpace) else { return nil }
         return keep(picture, as: key)
+    }
+
+    private func key(_ source: Source, _ known: Shown, frameSize: CGSize, colorSpace: ProjectColorSpace) -> Key {
+        Key(
+            path: source.path, stamp: source.stamp, colorSpace: colorSpace, size: Self.keptSize(of: known.size, frameSize: frameSize),
+            page: known.page
+        )
+    }
+
+    /// The picture kept as `key`, now the most recently used.
+    private func kept(_ key: Key) -> StillPicture? {
+        guard let picture = entries[key] else { return nil }
+        order.removeAll { $0 == key }
+        order.append(key)
+        return picture
     }
 
     private func keep(_ picture: StillPicture, as key: Key) -> StillPicture {
@@ -121,21 +163,20 @@ actor StillImages {
     /// A page of a PDF, drawn at the size a large picture would be kept at,
     /// however small the page says it is, so it is as sharp in a 4K
     /// timeline as in an HD one.
-    private func pagePicture(at url: URL, page number: Int, frameSize: CGSize, colorSpace: ProjectColorSpace) -> StillPicture? {
-        guard let page = (try? DocumentPages.open(url)).flatMap({ DocumentPages.page(number, of: $0) }) else { return nil }
-        let shown = DocumentPages.size(of: page)
-        guard shown.width > 0, shown.height > 0 else { return nil }
-        let grown = Self.maximumSide / max(shown.width, shown.height)
-        let size = Self.keptSize(of: CGSize(width: shown.width * grown, height: shown.height * grown), frameSize: frameSize)
-        let key = Key(path: url.path, stamp: FileStamp(url: url), colorSpace: colorSpace, size: size, page: page.pageNumber)
-        if let cached = entries[key] {
-            order.removeAll { $0 == key }
-            order.append(key)
-            return cached
-        }
+    private func pagePicture(
+        at url: URL, page number: Int, from source: Source?, frameSize: CGSize, colorSpace: ProjectColorSpace
+    ) -> StillPicture? {
+        guard let source, let page = (try? DocumentPages.open(url)).flatMap({ DocumentPages.page(number, of: $0) }) else { return nil }
+        let points = DocumentPages.size(of: page)
+        guard points.width > 0, points.height > 0 else { return nil }
+        let grown = Self.maximumSide / max(points.width, points.height)
+        let known = Shown(size: CGSize(width: points.width * grown, height: points.height * grown), page: page.pageNumber)
+        shown[source] = known
+        let key = key(source, known, frameSize: frameSize, colorSpace: colorSpace)
+        if let kept = kept(key) { return kept }
         // Drawn in sRGB, for the conversion a picture's pixels go through.
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let image = DocumentPages.image(of: page, size: size, in: space),
-              let picture = decode(CIImage(cgImage: image), to: size, in: colorSpace, page: page.pageNumber)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let image = DocumentPages.image(of: page, size: key.size, in: space),
+              let picture = decode(CIImage(cgImage: image), to: key.size, in: colorSpace, page: page.pageNumber)
         else { return nil }
         return keep(picture, as: key)
     }
@@ -145,6 +186,7 @@ actor StillImages {
     func forget(_ url: URL) {
         entries = entries.filter { $0.key.path != url.path }
         order.removeAll { $0.path == url.path }
+        shown = shown.filter { $0.key.path != url.path }
     }
 
     /// The size a picture `size` big is kept at for a frame `frameSize`: at

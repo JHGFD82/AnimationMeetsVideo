@@ -76,6 +76,29 @@ import Testing
         }
     }
 
+    /// Each page, and one past the last, which is the last.
+    @Test func aKeptPageIsDrawnWithoutOpeningItsFile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-pdf-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Page.pdf")
+        try writePDF(to: url)
+        try setStamp(of: url)
+        let stills = StillImages(), frame = CGSize(width: 640, height: 360)
+        var kept: [StillPicture] = []
+        for page in [1, 2, 9] {
+            kept.append(try #require(await stills.picture(at: url, page: page, frameSize: frame, colorSpace: .rec709)))
+        }
+        #expect(kept.map(\.page) == [1, 2, 2])
+        #expect(kept[1] === kept[2])
+
+        try spoilKeepingStamp(url)
+        for (page, picture) in zip([1, 2, 9], kept) {
+            let again = await stills.picture(at: url, page: page, frameSize: frame, colorSpace: .rec709)
+            #expect(again === picture, "page \(page)")
+        }
+    }
+
     @Test func aTurnedPageIsDrawnUpright() throws {
         // The page as it is, and each quarter turn, drawn by the page's own
         // rotation: the white half goes left, top, right, bottom.
