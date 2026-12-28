@@ -349,7 +349,8 @@ Requirements for the file:
   a video's sound has been detached, `soundMuted` (`true`) only while a
   clip's sound is muted, and `transitionIn` / `transitionOut`
   (`{"kind": "crossDissolve", "duration": "1s"}`) only when the clip has
-  one. A looped clip's `loop` (`{"start": "0s", "length": "10/24s"}`) is
+  one. A clip of shapes or text copied or split from another has `copyOf`,
+  the ID of the first, which may be gone since. A looped clip's `loop` (`{"start": "0s", "length": "10/24s"}`) is
   the part of its source it repeats, in source time, which its trims run
   on past; it is absent for any other clip, and a length of zero is read
   as none (see [clip-loop.md](clip-loop.md#saving-and-scripts)). A version

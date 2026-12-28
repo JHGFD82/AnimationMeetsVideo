@@ -189,8 +189,10 @@ wide in each.
 At the end of the Assets tab, **Shapes** has a tile for every clip of
 shapes, text or a drawing on the project's timelines and in its patterns,
 drawn as it is (`ShapeAssets`, `EditingProject.placedShapes(activeIn:)`).
-A shape is there as long as a clip of it is; copies left as they were are
-listed once.
+A shape is there as long as a clip of it is. Its copies, pasted, dragged or
+split off (`TimelineClip.copyOf`), are listed as one with it however they
+are changed since, by the original while there is one; only text that says
+something else is apart.
 
 - **Double-clicked**, it opens in its designer (Shape, Text or Waveform),
   on the timeline it is on, which is shown first. While a pattern is

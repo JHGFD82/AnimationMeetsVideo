@@ -210,7 +210,8 @@ extension ProjectStore {
                                 music: layer.kind == .music ? nil : clip.music.map(ProjectFile.MusicEntry.init),
                                 followsMusic: clip.followsMusic ? nil : false,
                                 color: clip.color?.hex,
-                                markers: ProjectFile.MarkerEntry.entries(clip.markers)
+                                markers: ProjectFile.MarkerEntry.entries(clip.markers),
+                                copyOf: clip.copyOf
                             )
                         },
                         volume: layer.kind.isAudio && layer.volume != AnimatedValue(0.0)

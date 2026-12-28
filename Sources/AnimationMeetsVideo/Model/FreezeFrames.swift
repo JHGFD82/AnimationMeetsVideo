@@ -88,8 +88,8 @@ extension EditingProject {
         if mediaClip(id: still.id) == nil { addMedia(still) }
 
         var freeze = clip.frozen(at: target.sourceTime)
-        freeze.id = UUID()
         freeze.source = .media(still.id)
+        freeze.becomeCopy(of: clip)
         freeze.startOffset = target.time
         freeze.trimStart = .zero
         freeze.trimEnd = length

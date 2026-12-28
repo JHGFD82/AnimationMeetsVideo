@@ -21,11 +21,17 @@ struct PlacedShape: Identifiable, Equatable {
 }
 
 extension EditingProject {
-    /// Every clip of shapes, text or a drawing on the project's timelines,
-    /// those of the timeline `timelineID` last. One alike another listed
-    /// already, a copy left as it was, is left out.
+    /// The shapes, text and drawings on the project's timelines, those of
+    /// the timeline `timelineID` last. A shape and its copies, however they
+    /// were changed since, are listed once, by the original while it is
+    /// there; text that says something else is listed apart. So is one alike
+    /// another left out, for copies made before clips knew they were.
     func placedShapes(activeIn timelineID: UUID) -> [PlacedShape] {
-        var found: [PlacedShape] = [], named: [String: [Int]] = [:]
+        struct Family: Hashable {
+            var original: UUID
+            var says: [String]
+        }
+        var found: [PlacedShape] = [], named: [String: [Int]] = [:], families: [Family: Int] = [:]
         let ordered = timelines.filter { $0.id != timelineID } + timelines.filter { $0.id == timelineID }
         for timeline in ordered {
             for clip in timeline.layers.flatMap(\.clips) where clip.source == .graphic {
@@ -35,7 +41,13 @@ extension EditingProject {
                     timelineID: timeline.id, clipID: clip.id, name: drawn.reversed().map(\.displayName).joined(separator: ", "),
                     timelineName: timeline.name, effects: clip.effects, time: clip.trimStart
                 )
+                let family = Family(original: clip.copyOf ?? clip.id, says: drawn.compactMap(\.text?.string))
+                if let known = families[family] {
+                    if clip.id == family.original { found[known] = shape }
+                    continue
+                }
                 guard named[shape.name]?.contains(where: { found[$0].looksLike(shape) }) != true else { continue }
+                families[family] = found.count
                 named[shape.name, default: []].append(found.count)
                 found.append(shape)
             }
@@ -57,6 +69,7 @@ extension EditingProject {
         else { return nil }
         paste(bundle, ontoClip: made.clipID, in: timelineID, replacingStack: true)
         editClip(made.clipID, in: timelineID) { clip in
+            clip.copyOf = original.copyOf ?? original.id
             clip.anchorPoint = original.anchorPoint
             clip.color = original.color
         }

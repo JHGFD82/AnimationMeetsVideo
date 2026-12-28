@@ -27,7 +27,7 @@ extension TimelineClip {
     /// (`keepingJoins`).
     func duplicated(keepingJoins: Bool = false) -> TimelineClip {
         var copy = self
-        copy.id = UUID()
+        copy.becomeCopy(of: self)
         var effectIDs: [UUID: UUID] = [:]
         var controlIDs: [UUID: UUID] = [:]
         func renew(_ stack: [Effect]) -> [Effect] {

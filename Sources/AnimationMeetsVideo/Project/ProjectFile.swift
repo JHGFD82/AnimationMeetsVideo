@@ -119,6 +119,8 @@ struct ProjectFile: Codable {
         var color: String? = nil
         /// In its source time; absent while it has none.
         var markers: [MarkerEntry]? = nil
+        /// The clip one of shapes was first copied from; absent for others.
+        var copyOf: UUID? = nil
     }
 
     /// A marker (`TimelineMarker`), in the time of what it is on.
@@ -2192,6 +2194,7 @@ extension ProjectFile {
             ]))),
             .optional("followsMusic", .bool),
             .optional("color", .color), .optional("markers", MarkerEntry.shape),
+            .optional("copyOf", .uuid),
             .optional("time", .object(object([
                 .optional("speed", property(.number)),
                 .optional("frameBlending", .choice(["blend", "opticalFlow"], noun: "frame blending")),

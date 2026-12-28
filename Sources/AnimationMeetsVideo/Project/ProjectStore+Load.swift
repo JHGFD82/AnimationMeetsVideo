@@ -160,7 +160,8 @@ extension ProjectStore {
                                 music: clipEntry.followsMusic == false ? nil : clipEntry.music?.attachment,
                                 followsMusic: clipEntry.followsMusic ?? true,
                                 color: clipEntry.color.flatMap(BarColor.init(hex:)),
-                                markers: ProjectFile.MarkerEntry.markers(clipEntry.markers)
+                                markers: ProjectFile.MarkerEntry.markers(clipEntry.markers),
+                                copyOf: clipEntry.copyOf
                             )
                         },
                         volume: layerEntry.volume?.property(default: 0.0) { AudioLevel.clamped($0) } ?? AnimatedValue(0.0),

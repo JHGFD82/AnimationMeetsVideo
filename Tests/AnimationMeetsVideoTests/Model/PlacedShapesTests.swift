@@ -30,12 +30,35 @@ import Testing
         #expect(copy.anchorPoint.value.x == 12)
         // All of the pattern, as any art in it.
         #expect(copy.startOffset == .zero && copy.endOffset == project.timeline(id: pattern)?.duration)
-        // A copy left as it was isn't listed beside its original; one
-        // changed is.
+        // The copy isn't listed beside its original, changed or not.
         #expect(project.placedShapes(activeIn: pattern).count == 1)
         project.editEffect(copy.effects[0].id, ofClip: copy.id, in: pattern) { $0.enabled = false }
-        #expect(project.placedShapes(activeIn: pattern).map(\.clipID) == [ellipse.clipID, copy.id])
+        #expect(project.placedShapes(activeIn: pattern).map(\.clipID) == [ellipse.clipID])
         #expect(project.clipAndLayer(ellipse.clipID, in: main)?.clip.effects[0].enabled == true)
+    }
+
+    /// Copies and halves are one shape with what they came from, for as long
+    /// as any is there, but for text that says something else.
+    @Test func editedCopiesAreOneShape() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.ellipse, to: main), title = project.addShapeLayer(.text, to: main)
+        let ellipse = try #require(added).clipID, text = try #require(title).clipID
+        #expect(project.placedShapes(activeIn: main).count == 2)
+        let again = try #require(project.duplicateClip(ellipse, in: main)), third = try #require(project.duplicateClip(again, in: main))
+        for (id, layers) in [(again, 1), (third, 2)] {
+            project.editClip(id, in: main) { clip in
+                clip.effects += (0..<layers).map { _ in Effect(kind: .rectangle) }
+            }
+        }
+        #expect(Set(project.placedShapes(activeIn: main).map(\.clipID)) == [ellipse, text])
+        project.deleteClips([ellipse], in: main)
+        #expect(project.placedShapes(activeIn: main).count == 2)
+
+        let other = try #require(project.duplicateClip(text, in: main))
+        #expect(project.placedShapes(activeIn: main).count == 2)
+        project.editClip(other, in: main) { $0.effects[0].text?.string = "Something else" }
+        #expect(project.placedShapes(activeIn: main).count == 3)
     }
 
     @Test func aShapeDraggedToATimelineLandsWhereItIsDropped() throws {

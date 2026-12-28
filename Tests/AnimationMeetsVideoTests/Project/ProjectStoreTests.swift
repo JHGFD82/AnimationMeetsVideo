@@ -606,6 +606,18 @@ private struct Sandbox {
         #expect(loaded.project.clipAndLayer(added.clipID, in: t)?.clip.reach == mediaLayer)
     }
 
+    @Test func copiesOfShapesAreStillCopiesWhenOpened() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, _) = sandbox.makeProject()
+        let main = project.rootTimelineID, added = project.addShapeLayer(.star, to: main)
+        let star = try #require(added).clipID, copy = try #require(project.duplicateClip(star, in: main))
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.clipAndLayer(copy, in: main)?.clip.copyOf == star)
+        #expect(loaded.project.clipAndLayer(star, in: main)?.clip.copyOf == nil)
+    }
+
     @Test func plainClipsWriteNoStackAnchorOrVolume() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }

@@ -92,6 +92,10 @@ struct TimelineClip: Identifiable, Equatable {
     /// Moments marked on the clip, in its source time like its keyframes.
     /// They play and draw nothing.
     var markers: [TimelineMarker] = []
+    /// For shapes and text: the clip this one was first copied or split
+    /// from, itself perhaps gone since; nil for one made new. The browser
+    /// lists a shape and its copies as one (`placedShapes(activeIn:)`).
+    var copyOf: UUID?
 
     /// The length of the part of the source the clip plays. How long it lasts
     /// on the timeline is `placedDuration`, which differs when it is retimed.
@@ -101,6 +105,12 @@ struct TimelineClip: Identifiable, Equatable {
 
     var endOffset: CMTime {
         CMTimeAdd(startOffset, placedDuration)
+    }
+
+    /// Makes it another clip than `original`, which it was a copy of.
+    mutating func becomeCopy(of original: TimelineClip) {
+        id = UUID()
+        copyOf = source == .graphic ? original.copyOf ?? original.id : nil
     }
 }
 
@@ -123,11 +133,11 @@ extension [TimelineClip] {
         // The first half keeps the way in, the second the way out.
         // (A backwards clip plays the later footage first.)
         var first = clip
-        first.id = UUID()
+        first.becomeCopy(of: clip)
         if clip.isReversed { first.trimStart = time } else { first.trimEnd = time }
         first.transitionOut = nil
         var second = clip
-        second.id = UUID()
+        second.becomeCopy(of: clip)
         second.startOffset = secondStart
         if clip.isReversed { second.trimEnd = time } else { second.trimStart = time }
         second.transitionIn = nil
