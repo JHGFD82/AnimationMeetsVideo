@@ -7,6 +7,12 @@ private func seconds(_ value: Double) -> CMTime {
     CMTime(seconds: value, preferredTimescale: 600)
 }
 
+/// The ID of the scene starting where the splitter cut at `value`. IDs spell
+/// out the time's scale, and the splitter's cuts have one of their own.
+private func splitSceneID(_ value: Double) -> String {
+    CMTime(seconds: value, preferredTimescale: 6000).sceneID
+}
+
 /// A splitter open (without a panel) on a ten-second video with hand cuts
 /// at `cuts`, editing `project` in place as the editor does.
 @MainActor
@@ -143,7 +149,7 @@ private final class Harness {
         #expect(splitter.selection.items.isEmpty)
         splitter.click(atSeconds: 3.5)
         #expect(splitter.lead?.isPick == true)
-        let before = harness.project, both: Set = [seconds(2).sceneID, seconds(3.5).sceneID]
+        let before = harness.project, both: Set = [seconds(2).sceneID, splitSceneID(3.5)]
         splitter.split()
         #expect(harness.starts == [0, 2, 3.5, 5])
         #expect(splitter.selection.items == both)
@@ -171,8 +177,8 @@ private final class Harness {
         #expect(harness.starts == [0, 4])
         #expect(splitter.selection.items.count == 2 && splitter.lead != nil)
         // What the browser picks next is its own.
-        splitter.follow(SceneSplitter.Focus(assetID: harness.footage.id, start: seconds(4), end: seconds(10)), selecting: [seconds(4).sceneID])
-        #expect(splitter.selection.items == [seconds(4).sceneID] && splitter.lead == nil)
+        splitter.follow(SceneSplitter.Focus(assetID: harness.footage.id, start: seconds(4), end: seconds(10)), selecting: [splitSceneID(4)])
+        #expect(splitter.selection.items == [splitSceneID(4)] && splitter.lead == nil)
     }
 
     @Test func aMirroredPickIsNotThePersons() {
