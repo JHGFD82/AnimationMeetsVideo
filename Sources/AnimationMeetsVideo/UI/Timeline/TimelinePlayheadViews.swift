@@ -31,6 +31,7 @@ struct LivePlayheadRail: View {
                     originX: viewport.x(atSeconds: 0),
                     seconds: viewport.contentSeconds,
                     generation: playback.followGeneration,
+                    isLooping: playback.loop.activeRange != nil,
                     onLeaveView: onLeaveView
                 )
             }

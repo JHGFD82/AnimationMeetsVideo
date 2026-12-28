@@ -75,6 +75,29 @@ struct LoopTurnerTests {
         }
     }
 
+    /// The timeline's playhead goes on with whichever player plays.
+    @Test func thePlayheadFollowsEveryTurn() async throws {
+        try await looping(24..<42) { playback, _, _ in
+            let rail = PlayheadRail.RailView(frame: CGRect(x: 0, y: 0, width: 600, height: 80))
+            playback.togglePlayback()
+            for turn in 1...3 {
+                try await wait("turn \(turn)", playback) { playback.turner.turns >= turn }
+                rail.apply(playheadX: 0, snapX: nil, height: 80, headTop: 0, following: PlayheadRail.Following(
+                    player: playback.player, pixelsPerSecond: 100, originX: 20, seconds: 6, generation: playback.followGeneration,
+                    isLooping: playback.loop.activeRange != nil
+                ))
+                for _ in 0..<2 {
+                    let before = playback.player.currentTime().seconds
+                    rail.placeByTime()
+                    let after = playback.player.currentTime().seconds
+                    #expect(rail.placedX >= 20 + 100 * before - 0.01 && rail.placedX <= 20 + 100 * after + 0.01)
+                    #expect(before >= 1 && after < 1.8)
+                }
+            }
+            rail.apply(playheadX: nil, snapX: nil, height: 80, headTop: 0, following: nil)
+        }
+    }
+
     /// How long the player stood still over `count` turns of a loop: the
     /// time that went by less the time played.
     private func stood(over count: Int, sound: Bool, turnsItself: Bool) async throws -> Double {

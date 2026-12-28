@@ -358,7 +358,9 @@ the player. The line runs on the player's own clock: it sits in an
 Animation across the timeline, so it moves on every display frame and
 stays with play, pause and seeks without any view being redrawn
 (`PlayheadRail.Following`). The animation is replaced only when the zoom,
-scroll or player item changes. The rest of the editor reads the parked
+scroll or player item changes. While a loop plays, whose turns go on in
+another player, it is placed on each display frame instead, by the time of
+the player playing then (`Following.isLooping`). The rest of the editor reads the parked
 playhead, which catches up when playback stops, so playback doesn't
 redraw every layer on every tick. It stops on a frame, the one the viewer
 shows, so the line, the timecode and where edits land agree

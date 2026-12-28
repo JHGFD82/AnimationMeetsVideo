@@ -342,7 +342,8 @@ sound and picture turned back and the line ran on, as it had after an
 item swapped in while playing. So once the jump's seek has landed,
 `jump(to:)` counts it (`PlaybackModel.playingJumps`), and the line's
 `Following.generation` is `followGeneration`, the swaps and the jumps
-together, which binds it to the item again.
+together, which binds it to the item again. (While a region repeats the
+line no longer uses the layer; see "The turn".)
 
 What else follows a jump already works, since each watches the player
 rather than a caller:
@@ -381,7 +382,10 @@ it without a seek, by a second player:
   other one from then on: the model's time, status and item observers, the
   loop's boundary observer, the beat tick, the viewer's display and the
   Motion Designer's stop at its window's end (`playerChanged`) move over,
-  and `playingJumps` has the playhead line bind to it. So nothing may keep
+  and the playhead line goes by its time: while a region repeats, the
+  line is placed on each display frame (`Following.isLooping`), since in
+  the Pattern Designer an `AVSynchronizedLayer` bound to the item of a
+  player just set going was seen to stand still. So nothing may keep
   the player in a constant. The one that ended goes back to the start.
 - Pausing, turning the region off or changing it, playing backward, a
   recording, and an item swapped in all let the waiting players go. A

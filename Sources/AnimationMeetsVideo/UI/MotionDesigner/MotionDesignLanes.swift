@@ -1001,7 +1001,8 @@ private struct MotionPlayhead: View {
                     pixelsPerSecond: CGFloat(1 / session.secondsPerPoint),
                     originX: session.x(of: 0),
                     seconds: session.window.end,
-                    generation: session.playback.followGeneration
+                    generation: session.playback.followGeneration,
+                    isLooping: session.playback.loop.activeRange != nil
                 )
                 : nil
         )

@@ -25,6 +25,10 @@ import SwiftUI
 /// on every display frame — in step with play, pause, rate changes and
 /// seeks — and nothing on the main thread runs while it plays. Only a
 /// change of zoom, scroll or item replaces the animation.
+///
+/// While a loop plays it is placed on each display frame instead, where the
+/// player is then: a turn goes on in another player (`LoopTurner`), and a
+/// layer bound anew to an item set going for a later moment didn't move.
 struct PlayheadRail: NSViewRepresentable {
     /// Where the playhead is, in the track area's visible coordinates.
     let playheadX: CGFloat
@@ -55,6 +59,9 @@ struct PlayheadRail: NSViewRepresentable {
         /// which binds the playhead to it again
         /// (`PlaybackModel.followGeneration`).
         var generation = 0
+        /// Whether a loop is played, so the player may be another at any
+        /// moment: the playhead is placed on each display frame.
+        var isLooping = false
         /// Called with the player's time when the playhead leaves the rail's
         /// width (or is already outside it when following starts), so the
         /// view can page after it. Nil not to follow.
@@ -100,6 +107,19 @@ struct PlayheadRail: NSViewRepresentable {
         private var readyObservation: NSKeyValueObservation?
         private var boundaryObserver: Any?
         private var jumpObserver: NSObjectProtocol?
+        /// Places the playhead while a loop plays.
+        private var link: CADisplayLink?
+        /// Whether the view was asked to page after the playhead since it
+        /// was last in it.
+        private var hasLeft = false
+
+        /// Where the playhead was placed last, for tests.
+        var placedX: CGFloat { playhead.position.x }
+
+        private final class Proxy: NSObject {
+            weak var rail: RailView?
+            @MainActor @objc func step(_ link: CADisplayLink) { rail?.placeByTime() }
+        }
 
         /// The grabbable tab at the top of the playhead.
         static let headWidth: CGFloat = 13
@@ -143,6 +163,7 @@ struct PlayheadRail: NSViewRepresentable {
         }
 
         isolated deinit {
+            stopLink()
             unbind()
         }
 
@@ -162,7 +183,7 @@ struct PlayheadRail: NSViewRepresentable {
             CATransaction.setDisableActions(true)
             synchronized.frame = bounds
             CATransaction.commit()
-            if following != nil, bounds.width != boundWidth { refollow() }
+            if let following, !following.isLooping, bounds.width != boundWidth { refollow() }
         }
 
         func apply(playheadX: CGFloat?, snapX: CGFloat?, height: CGFloat, headTop: CGFloat, following: Following?) {
@@ -183,11 +204,16 @@ struct PlayheadRail: NSViewRepresentable {
                 // Outside the rail it is clipped, not hidden: the animation
                 // carries it back in on its own.
                 playhead.isHidden = false
-                if following.player !== boundPlayer || following.player.currentItem !== boundItem
+                if following.isLooping {
+                    unbind()
+                    placeByTime(pages: false)
+                    startLink()
+                } else if link != nil || following.player !== boundPlayer || following.player.currentItem !== boundItem
                     || following.mapping != boundMapping || bounds.width != boundWidth {
                     refollow()
                 }
             } else {
+                stopLink()
                 unbind()
                 if let playheadX {
                     playhead.position = CGPoint(x: (playheadX - 0.75).rounded() + 1, y: 0)
@@ -212,13 +238,48 @@ struct PlayheadRail: NSViewRepresentable {
             CATransaction.commit()
         }
 
+        // MARK: Following a loop
+
+        private func startLink() {
+            guard link == nil else { return }
+            let proxy = Proxy()
+            proxy.rail = self
+            let link = displayLink(target: proxy, selector: #selector(Proxy.step(_:)))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        private func stopLink() {
+            link?.invalidate()
+            link = nil
+            hasLeft = false
+        }
+
+        /// Puts the playhead where the player is now, and with `pages` has
+        /// the view page after it when it goes out of it.
+        func placeByTime(pages: Bool = true) {
+            guard let following, following.isLooping else { return }
+            let time = following.player.currentTime()
+            guard time.isNumeric else { return }
+            let x = following.originX + following.pixelsPerSecond * CGFloat(time.seconds)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playhead.position = CGPoint(x: x, y: 0)
+            CATransaction.commit()
+            guard pages else { return }
+            let isOut = x < 0 || x > bounds.width
+            defer { hasLeft = isOut }
+            if isOut, !hasLeft { following.onLeaveView?(time) }
+        }
+
         // MARK: Following the player
 
         /// Binds to the player's current item and lays one animation across
         /// the timeline. Called when following starts and whenever what it
         /// depends on changes.
         private func refollow() {
-            guard let following else { return }
+            guard let following, !following.isLooping else { return }
+            stopLink()
             let player = following.player
             if player !== boundPlayer {
                 unbind()
