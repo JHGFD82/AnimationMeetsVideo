@@ -68,6 +68,15 @@ enum SnapshotSupport {
         try rep.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent(name + ".png"))
     }
 
+    /// This test process's own folder, for songs made outside a snapshot
+    /// run. Deleted as the process exits: a whole run writes over 100 MB
+    /// of them. A run that crashes or is killed leaves its folder behind.
+    private nonisolated static let ownFolder: URL = {
+        atexit { try? FileManager.default.removeItem(at: SnapshotSupport.ownFolder) }
+        return FileManager.default.temporaryDirectory
+            .appendingPathComponent("AnimationMeetsVideoTests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+    }()
+
     /// A song to draw: a click every half second (120 BPM) with every
     /// fourth one louder, over a quiet hum, written to `<name>.caf` in
     /// the snapshot folder. Each caller names its own file, so tests
@@ -75,8 +84,7 @@ enum SnapshotSupport {
     /// snapshot run the folder is this test process's own, so test runs
     /// of other checkouts at the same time don't either.
     static func clickSong(named name: String, seconds: Double = 40) throws -> MediaClip {
-        let directory = directory ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent("AnimationMeetsVideoTests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        let directory = directory ?? ownFolder
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(name + ".caf")
         let rate = 44_100.0
