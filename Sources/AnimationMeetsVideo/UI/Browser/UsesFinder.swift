@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 /// Find All: a floating panel listing where the timelines use what is
-/// picked in the browser (an asset, a scene of one, or a timeline), one row
+/// picked in the browser (an asset, a scene of one, a timeline or a shape), one row
 /// per use with its timeline, layer, start, end and duration. It follows
 /// the project as it is edited, and double-clicking a row (or Return)
 /// opens its timeline with the clip selected. See docs/browser.md,
@@ -136,6 +136,7 @@ final class UsesFinder {
             switch query.item {
             case .media(let id): project.mediaClip(id: id) != nil
             case .timeline(let id): project.timeline(id: id) != nil
+            case .shape: project.isUsed(query.item)
             }
         }
         if present != queries {

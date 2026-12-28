@@ -67,4 +67,49 @@ import Testing
         #expect(finder.queries.isEmpty)
         #expect(finder.rows.isEmpty)
     }
+
+    /// A shape is there because a timeline has it, so deleting one always
+    /// asks, with Find All listing it and its copies.
+    @Test func deletingAShapeAsks() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.star, to: main)
+        let star = try #require(added).clipID
+        _ = project.duplicateClip(star, in: main)
+        let shape = try #require(project.placedShapes(activeIn: main).first)
+        let request = try #require(RemovalRequest.deleting(shape, in: project, perform: {}))
+        #expect(request.title == "Delete “\(shape.name)”?")
+        #expect(request.message == "It is used 2 times, in Main. Deleting it also deletes those 2 clips. You can undo this.")
+
+        let finder = UsesFinder()
+        finder.update(project: project)
+        finder.showWithoutPanel(request.queries)
+        #expect(finder.rows.count == 2)
+        project.deleteShapes(shape.family)
+        finder.update(project: project)
+        #expect(finder.queries.isEmpty)
+    }
+
+    /// A pattern nothing uses goes at once; one a timeline uses asks.
+    @Test func deletingAPatternAsksWhenItIsUsed() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let made = project.addNewPattern(like: main)
+        let pattern = try #require(made)
+        #expect(RemovalRequest.deleting(timelines: [pattern], noun: "pattern", in: project, perform: {}) == nil)
+        _ = project.addCopyOfStar(to: pattern)
+        let embedded = project.embedTimeline(pattern, intoTimeline: main)
+        try #require(embedded != nil)
+        let request = try #require(RemovalRequest.deleting(timelines: [pattern], noun: "pattern", in: project, perform: {}))
+        #expect(request.queries.map(\.item) == [.timeline(pattern)])
+        #expect(request.message.hasPrefix("It is used once, in Main."))
+    }
+}
+
+private extension EditingProject {
+    /// Something in a pattern, since an empty one can't be embedded.
+    mutating func addCopyOfStar(to pattern: UUID) -> UUID? {
+        guard let star = addShapeLayer(.star, to: rootTimelineID) else { return nil }
+        return addCopy(ofShapes: star.clipID, in: rootTimelineID, to: pattern, from: .zero, beside: nil)?.clipID
+    }
 }

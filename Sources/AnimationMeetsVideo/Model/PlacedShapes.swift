@@ -7,6 +7,8 @@ import Foundation
 struct PlacedShape: Identifiable, Equatable {
     var timelineID: UUID
     var clipID: UUID
+    /// It and its copies.
+    var family: ShapeFamily
     /// Its shapes' names, front to back.
     var name: String
     var timelineName: String
@@ -18,6 +20,72 @@ struct PlacedShape: Identifiable, Equatable {
 
     /// Whether any of it can be worked on in the Shape Designer.
     var hasDesignedShapes: Bool { effects.contains { EffectKind.combinableShapes.contains($0.kind) } }
+
+    /// The heading it is listed under.
+    var type: ShapeAssetType { .of(effects) }
+}
+
+/// What a clip of shapes is, for the browser to list each type apart.
+enum ShapeAssetType: CaseIterable, Identifiable {
+    case shapes, text, waveforms, drawings
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .shapes: "Shapes"
+        case .text: "Text"
+        case .waveforms: "Waveforms"
+        case .drawings: "Drawings"
+        }
+    }
+
+    /// One of them, in the question before deleting it.
+    var noun: String {
+        switch self {
+        case .shapes: "shape"
+        case .text: "text"
+        case .waveforms: "waveform"
+        case .drawings: "drawing"
+        }
+    }
+
+    /// The type of what `effects` draws. Text beside a shape is part of the
+    /// shape's design, and a drawing is one whatever is drawn over it.
+    static func of(_ effects: [Effect]) -> ShapeAssetType {
+        let kinds = Set(effects.map(\.kind).filter(\.drawsShape))
+        if kinds.contains(.svg) { return .drawings }
+        if kinds.contains(.waveform) { return .waveforms }
+        return kinds == [.text] ? .text : .shapes
+    }
+}
+
+/// A shape and its copies, however they were changed since, which the
+/// browser lists as one: by the clip they all come from, and what text among
+/// them says, since text that says something else is listed apart.
+struct ShapeFamily: Hashable {
+    var original: UUID
+    var says: [String]
+}
+
+extension TimelineClip {
+    /// The family of a clip of shapes; nil for any other clip.
+    var shapeFamily: ShapeFamily? {
+        guard source == .graphic else { return nil }
+        let drawn = effects.filter(\.kind.drawsShape)
+        return drawn.isEmpty ? nil : ShapeFamily(original: copyOf ?? id, says: drawn.compactMap(\.text?.string))
+    }
+
+    /// The shapes as listed, on `timeline`.
+    fileprivate func placedShape(on timeline: Timeline) -> PlacedShape? {
+        shapeFamily.map { family in
+            PlacedShape(
+                timelineID: timeline.id, clipID: id, family: family,
+                name: effects.filter(\.kind.drawsShape).reversed().map(\.displayName).joined(separator: ", "),
+                timelineName: timeline.name, effects: effects, time: trimStart
+            )
+        }
+    }
 }
 
 extension EditingProject {
@@ -27,21 +95,12 @@ extension EditingProject {
     /// there; text that says something else is listed apart. So is one alike
     /// another left out, for copies made before clips knew they were.
     func placedShapes(activeIn timelineID: UUID) -> [PlacedShape] {
-        struct Family: Hashable {
-            var original: UUID
-            var says: [String]
-        }
-        var found: [PlacedShape] = [], named: [String: [Int]] = [:], families: [Family: Int] = [:]
+        var found: [PlacedShape] = [], named: [String: [Int]] = [:], families: [ShapeFamily: Int] = [:]
         let ordered = timelines.filter { $0.id != timelineID } + timelines.filter { $0.id == timelineID }
         for timeline in ordered {
-            for clip in timeline.layers.flatMap(\.clips) where clip.source == .graphic {
-                let drawn = clip.effects.filter(\.kind.drawsShape)
-                guard !drawn.isEmpty else { continue }
-                let shape = PlacedShape(
-                    timelineID: timeline.id, clipID: clip.id, name: drawn.reversed().map(\.displayName).joined(separator: ", "),
-                    timelineName: timeline.name, effects: clip.effects, time: clip.trimStart
-                )
-                let family = Family(original: clip.copyOf ?? clip.id, says: drawn.compactMap(\.text?.string))
+            for clip in timeline.layers.flatMap(\.clips) {
+                guard let shape = clip.placedShape(on: timeline) else { continue }
+                let family = shape.family
                 if let known = families[family] {
                     if clip.id == family.original { found[known] = shape }
                     continue
@@ -56,6 +115,20 @@ extension EditingProject {
             }
         }
         return found
+    }
+
+    /// The clips listed as the one shape: the family's, and those alike it
+    /// from before clips knew what they were copies of.
+    func clips(ofShape family: ShapeFamily) -> Set<UUID> {
+        let all = timelines.flatMap { timeline in
+            timeline.layers.flatMap(\.clips).compactMap { clip in clip.placedShape(on: timeline).map { (clip: clip, shape: $0) } }
+        }
+        let members = all.filter { $0.shape.family == family }
+        guard let head = members.first(where: { $0.clip.id == family.original }) ?? members.first else { return [] }
+        var ids = Set(members.map(\.clip.id))
+        guard head.clip.copyOf != head.clip.id else { return ids }
+        for other in all where other.clip.copyOf != other.clip.id && other.shape.looksLike(head.shape) { ids.insert(other.clip.id) }
+        return ids
     }
 
     /// Duplicates a clip of shapes as a shape of its own: on a new layer

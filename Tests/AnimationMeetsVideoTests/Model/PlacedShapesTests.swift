@@ -124,4 +124,55 @@ import Testing
         #expect(ClipDropPayload(url: payload.url).generator == nil)
         #expect(ShapeDragPayload(url: GeneratorDragPayload(kind: .star).url) == nil)
     }
+
+    /// Each type of object is listed apart.
+    @Test func shapesAreListedByType() throws {
+        func type(_ kinds: EffectKind...) -> ShapeAssetType { .of(kinds.map { Effect(kind: $0) }) }
+        #expect(type(.ellipse) == .shapes && type(.text) == .text)
+        #expect(type(.waveform) == .waveforms && type(.svg) == .drawings)
+        // Text over a shape is one design, and looks change nothing.
+        #expect(type(.rectangle, .text) == .shapes)
+        #expect(type(.text, .glow) == .text)
+    }
+
+    /// Deleting one takes its copies too, wherever they are, and leaves the
+    /// layers and every other shape.
+    @Test func deletingAShapeDeletesItsCopies() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let first = project.addShapeLayer(.ellipse, to: main), second = project.addShapeLayer(.star, to: main)
+        let ellipse = try #require(first), star = try #require(second)
+        let made = project.addNewPattern(like: main)
+        let pattern = try #require(made)
+        let placed = project.addCopy(ofShapes: ellipse.clipID, in: main, to: pattern, from: .zero, beside: nil)
+        let copy = try #require(placed)
+
+        let shape = try #require(project.placedShapes(activeIn: main).first { $0.clipID == ellipse.clipID })
+        let item = UsedItem.shape(shape.family)
+        #expect(project.isUsed(item))
+        #expect(Set(project.uses(of: item).map(\.timelineID)) == [main, pattern])
+        let layers = project.timeline(id: main)?.layers.count
+
+        let deleted = project.deleteShapes(shape.family)
+        #expect(deleted == [ellipse.clipID, copy.clipID])
+        #expect(!project.isUsed(item) && project.uses(of: item).isEmpty)
+        #expect(project.placedShapes(activeIn: main).map(\.clipID) == [star.clipID])
+        #expect(project.timeline(id: main)?.layers.count == layers)
+    }
+
+    /// Text that says something else is another text, with uses of its own.
+    @Test func aReworkedTextIsNotUsedWithItsOriginal() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.text, to: main)
+        let text = try #require(added).clipID
+        let copied = project.duplicateClip(text, in: main)
+        let copy = try #require(copied)
+        let effect = try #require(project.clipAndLayer(copy, in: main)?.clip.effects.first { $0.kind == .text }?.id)
+        project.editEffect(effect, ofClip: copy, in: main) { $0.text?.string = "Another" }
+        let shape = try #require(project.placedShapes(activeIn: main).first { $0.clipID == text })
+        #expect(project.uses(of: .shape(shape.family)).count == 1)
+        project.deleteShapes(shape.family)
+        #expect(project.placedShapes(activeIn: main).map(\.clipID) == [copy])
+    }
 }

@@ -150,10 +150,8 @@ wide in each.
     drag as clips do (see "Dragging").
   - **Tree**: the tree described above, each row its icon, name, duration
     and settings, with no pictures.
-- A **pattern** ([pattern-designer.md](pattern-designer.md)) is among the
-  timelines, with a grid as its icon, its cell's picture repeated as its
-  filmstrip, and **New Pattern** (the Design menu, or the Pattern tile
-  of Generators) to make one.
+  A **pattern** is among the assets, not here (see "Patterns"); a timeline
+  that only patterns embed is at the tree's top.
 - **Generators**: **Text**, **Shape** (a click offers Rectangle, Ellipse,
   Polygon, Star and Path), **Waveform**, **Pattern** and **Solid**, one tile
   for each designer that makes something from nothing, and a Solid, which
@@ -186,9 +184,13 @@ wide in each.
 
 ## Shapes
 
-At the end of the Assets tab, **Shapes** has a tile for every clip of
-shapes, text or a drawing on the project's timelines and in its patterns,
-drawn as it is (`ShapeAssets`, `EditingProject.placedShapes(activeIn:)`).
+After the footage, the Assets tab lists the project's objects by type, each
+type under a heading of its own and only when there is one: **Shapes**,
+**Text**, **Waveforms**, **Drawings** (SVG files), then **Patterns** (below).
+The first four (`ShapeAssetType`) have a tile for every clip of them on the
+project's timelines and in its patterns, drawn as it is (`ShapeAssets`,
+`EditingProject.placedShapes(activeIn:)`). Text designed together with a
+shape is a shape.
 A shape is there as long as a clip of it is. Its copies, pasted, dragged or
 split off (`TimelineClip.copyOf`), are listed as one with it however they
 are changed since, by the original while there is one; only text that says
@@ -215,14 +217,37 @@ something else is apart.
   as it lasts; nothing else moves. Stills and sounds have Duplicate as well:
   the same file listed twice, each with its own name, info and keywords
   (`duplicateMedia`).
+- **Find All** and **Delete** in its menu are for it and its copies (see
+  "Finding uses" and "Removing"); Delete also deletes the one picked.
+  While a pattern is designed there is no Delete.
 - They are hidden while a keyword filter is on, since keywords are
-  footage's.
+  footage's, and so are the patterns.
 
 **While the Shape Designer is open** the browser stays lit and working,
 with the viewer, and has only these (`DesignerAssets`): a double-click puts
 a copy of one in the design, in front of the shapes picked. The clip being
 designed isn't listed, nor are clips with nothing to work on there.
-Footage and timelines, which can't go in a design, are back when it closes.
+Footage, patterns and timelines, which can't go in a design, are back when
+it closes.
+
+## Patterns
+
+A **pattern** ([pattern-designer.md](pattern-designer.md)) is the last type
+of the Assets tab (`PatternAssets`): a tile with its first frame, in the
+browser's order. **New Pattern** (the Design menu, or the Pattern tile of
+Generators) makes one. Underneath it is a timeline, and it is used as one:
+
+- **Dragged**, it goes where a timeline dragged there would; **Embed in
+  Active Timeline** in its menu, or Return, puts it on a new layer of the
+  timeline in front, with a note where it can't go.
+- **Double-clicked**, it opens in the Pattern Designer. The pattern being
+  designed isn't listed meanwhile, and the others can't be opened or
+  deleted.
+- With skimming on, moving across its picture skims it in the viewer; with
+  it off a click shows its first frame.
+- Its menu has **Open in New Window**, **Rename Pattern** (or a click on the
+  name of the one picked), **Duplicate Pattern**, **Find All** and **Delete
+  Pattern** (or Delete), which asks first when anything uses it.
 
 ## Rules
 
@@ -511,8 +536,8 @@ brings the app forward (`InactiveMouse`).
   every scene from first to last when it plays across several
   (`ClipsTab.reveal` and `ClipsTabInteraction.revealSelection`, through
   the `revealInBrowser` notification). A pattern finished in the Pattern
-  Designer that the timeline doesn't use yet is shown likewise, in the
-  Timelines tab.
+  Designer that the timeline doesn't use yet is shown likewise, among the
+  patterns.
 
 ## Dragging
 
@@ -526,9 +551,7 @@ such a drop does nothing. In the tree, and by a timeline's name in
 filmstrips, the drag carries whole timelines; on a strip it follows the
 rules below. Dropped on an effect that takes an input, the first timeline
 dragged becomes the input. A still pattern, which has no length, goes in
-as long as a still, five seconds (`EditingProject.embeddedLength(of:)`),
-and the strip of a pattern of one frame, which has no part to pick,
-always drags the pattern.
+as long as a still, five seconds (`EditingProject.embeddedLength(of:)`).
 
 Dropped on **another timeline in the Timelines tab** (its row in the
 tree, or its name or strip in filmstrips), the timelines dragged go into
@@ -657,7 +680,12 @@ or effect is left pointing at nothing (`removeMedia`,
 - Any timeline but the main one can be deleted. The clips embedding it
   are deleted and effects taking it as their input let go of it; the
   timelines it embedded stay. One deleted while open in an editor leaves
-  that editor on the main timeline.
+  that editor on the main timeline. **Delete Pattern** does the same for a
+  pattern.
+- **Delete Shape** (or Text, Waveform, Drawing) deletes the clips of a shape
+  and of its copies on every timeline and in every pattern
+  (`deleteShapes`). A shape is there because a timeline has it, so this
+  always asks.
 
 What nothing uses goes at once. When the timelines use any of it, a
 question comes first (`RemovalRequest`): it says how many times it is
@@ -670,7 +698,8 @@ and removes nothing. Either removal is undone as any edit.
 
 ## Finding uses
 
-**Find All**, in the menu of a clip, a heading, a scene or a timeline
+**Find All**, in the menu of a clip, a heading, a scene, a timeline, a
+pattern or a shape
 (and a VoiceOver action on each), opens a floating panel listing where
 the project's timelines use it (`UsesFinder`): one row per use, with the
 timeline, the layer, whether it is a clip of it, the input of an

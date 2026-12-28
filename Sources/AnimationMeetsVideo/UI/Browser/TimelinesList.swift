@@ -54,8 +54,6 @@ struct TimelinesList: View {
     /// Deletes timelines with their uses; only ones `canDeleteTimeline`
     /// allows are passed.
     var onDelete: ([UUID]) -> Void = { _ in }
-    /// A timeline to pick and scroll to; nil once picked.
-    var revealing: Binding<UUID?> = .constant(nil)
 
     @AppStorage(Preferences.browserSort) private var sort = BrowserSort.added
     @AppStorage(Preferences.timelinesLayout) private var layout = TimelinesLayout.filmstrips
@@ -87,14 +85,18 @@ struct TimelinesList: View {
     /// The tree, each timeline once: under the timeline nearest the top
     /// that embeds it (the first of those, in order), so one embedded in two
     /// timelines isn't listed twice. Sorted by name, each level is in
-    /// name order, the main timeline still first.
+    /// name order, the main timeline still first. Patterns are among the
+    /// assets (`PatternAssets`), not here; a timeline only a pattern embeds
+    /// is at the top.
     nonisolated static func nodes(of project: EditingProject, sort: BrowserSort = .added) -> [Node] {
         // Breadth first, so a timeline goes to its shallowest parent;
         // claiming each once also stops a cycle a damaged file could hold.
-        let roots = project.topLevelTimelines
+        let listed = project.timelines.filter { !$0.isPattern }.map(\.id)
+        let embedded = Set(listed.flatMap(project.embeddedTimelines(in:)))
+        let roots = listed.filter { $0 == project.rootTimelineID || !embedded.contains($0) }
         let main = roots.filter { $0 == project.rootTimelineID }
         let top = main + sort.ordered(roots.filter { $0 != project.rootTimelineID }, in: project)
-        var claimed = Set(top)
+        var claimed = Set(top + project.timelines.filter(\.isPattern).map(\.id))
         var children: [UUID: [UUID]] = [:]
         var queue = top[...]
         while let parent = queue.popFirst() {
@@ -142,8 +144,7 @@ struct TimelinesList: View {
     /// The timeline the arrow keys move from in the tree: the last clicked
     /// or stepped to, which with Shift isn't the one the run starts at.
     @State private var cursor: UUID?
-    /// The one the arrow keys went to, or revealed, to scroll to; nil once
-    /// there.
+    /// The one the arrow keys went to, to scroll to; nil once there.
     @State private var pendingScroll: UUID?
     /// Where the window keeps the hidden rows and the range last picked of
     /// each timeline, so they outlast the tab; absent where nothing is kept
@@ -180,15 +181,6 @@ struct TimelinesList: View {
             picked.remember(viewMemory?.browser.timelineRanges ?? [:])
             keepRanges()
         }
-        // After what is hidden is read, which it may be under.
-        .onChange(of: revealing.wrappedValue, initial: true) { _, id in
-            guard let id else { return }
-            revealing.wrappedValue = nil
-            collapsed.subtract(project.containingTimelines(of: id))
-            picked.click(id)
-            cursor = id
-            pendingScroll = id
-        }
         .onChange(of: collapsed) { _, collapsed in
             viewMemory?.updateBrowser { $0.collapsedTimelines = collapsed }
         }
@@ -221,28 +213,21 @@ struct TimelinesList: View {
 
     /// Deletes those of `ids` that can go (all but the main timeline), with
     /// the clips embedding them; false when none can. When other timelines
-    /// use them, it asks first, saying how many uses go with them. Uses
-    /// inside timelines deleted with them aren't counted: they go anyway.
+    /// use them, it asks first, saying how many uses go with them.
     @discardableResult
     private func delete(_ ids: [UUID]) -> Bool {
         let deletable = ids.filter(project.canDeleteTimeline)
         guard !deletable.isEmpty else { return false }
-        let going = Set(deletable)
-        let uses = deletable.flatMap { project.uses(of: .timeline($0)) }.filter { !going.contains($0.timelineID) }
         let perform = {
-            if let skimmed = skim?.target?.item.base as? TimelineStripID, going.contains(skimmed.timelineID) { skim?.end() }
+            if let skimmed = skim?.target?.item.base as? TimelineStripID, deletable.contains(skimmed.timelineID) { skim?.end() }
             renamingID = nil
             onDelete(deletable)
         }
-        guard !uses.isEmpty else {
+        if let request = RemovalRequest.deleting(timelines: deletable, noun: "timeline", in: project, perform: perform) {
+            pendingRemoval = request
+        } else {
             perform()
-            return true
         }
-        let used = deletable.filter { id in project.uses(of: .timeline(id)).contains { !going.contains($0.timelineID) } }
-        pendingRemoval = RemovalRequest(
-            removing: deletable.compactMap { project.timeline(id: $0)?.name }, noun: "timeline", action: "Delete",
-            uses: uses, in: project, queries: used.compactMap(findQuery(for:)), perform: perform
-        )
         return true
     }
 
@@ -446,7 +431,7 @@ struct TimelinesList: View {
                 end: CMTime(seconds: range.end, preferredTimescale: timescale)
             )
         }
-        Button(project.timeline(id: id)?.isPattern == true ? "Edit in Pattern Designer" : "Open") { open(id) }
+        Button("Open") { open(id) }
             .disabled(id == activeTimelineID)
         if let onOpenInNewWindow {
             Button("Open in New Window") { onOpenInNewWindow(id) }
@@ -578,8 +563,7 @@ struct TimelinesList: View {
             }
         } icon: {
             Image(systemName: timeline.systemImage)
-                .accessibilityLabel(timeline.isPattern ? "Pattern" : "")
-                .accessibilityHidden(!timeline.isPattern)
+                .accessibilityHidden(true)
                 .foregroundStyle(Design.ClipTone.nested.color)
                 .alignmentGuide(.timelineIcon) { $0[VerticalAlignment.center] }
         }

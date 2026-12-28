@@ -277,6 +277,9 @@ final class TimelinePreviews {
 final class NestedTimelinePreviews {
     @ObservationIgnored private let previews: TimelinePreviews
     @ObservationIgnored private var project: EditingProject?
+    /// The timelines `project` has, watched so that what asked for a new
+    /// one before it was here asks again.
+    private var timelineIDs: Set<UUID> = []
 
     init(settleDelay: Duration = .milliseconds(500)) {
         previews = TimelinePreviews(settleDelay: settleDelay)
@@ -285,12 +288,14 @@ final class NestedTimelinePreviews {
     /// The preview of `timelineID`; nil before the first project or when
     /// it has no such timeline.
     func preview(of timelineID: UUID) -> TimelinePreview? {
-        guard let project else { return nil }
+        guard timelineIDs.contains(timelineID), let project else { return nil }
         return previews.preview(of: timelineID, in: project)
     }
 
     func projectChanged(_ project: EditingProject, copies: ViewerCopyIndex? = nil) {
         self.project = project
+        let ids = Set(project.timelines.map(\.id))
+        if ids != timelineIDs { timelineIDs = ids }
         previews.projectChanged(project, copies: copies)
     }
 

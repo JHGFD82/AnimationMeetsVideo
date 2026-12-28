@@ -90,10 +90,21 @@ struct ClipsTab: View {
     /// Opens the import dialog, from a double-click off the clips.
     let onImport: () -> Void
     /// Puts a copy of one of the project's shapes at the playhead; nil to
-    /// list no shapes.
+    /// list no shapes or patterns.
     var onAddShape: ((PlacedShape) -> Void)? = nil
     /// Opens one of them in its designer, on the timeline it is on.
     var onDesignShape: ((PlacedShape) -> Void)?
+    /// Puts a pattern on the active timeline.
+    var onEmbedPattern: (UUID) -> Void = { _ in }
+    /// Opens a timeline or pattern in the editor.
+    var onOpenPattern: (UUID) -> Void = { _ in }
+    /// Opens one in a window of its own; nil where there is none.
+    var onOpenPatternInNewWindow: ((UUID) -> Void)?
+    /// The pattern being designed, meanwhile: the others can't be opened
+    /// then, nor objects deleted from outside it.
+    var designedPattern: UUID?
+    /// A pattern to pick and scroll to; set back to nil once shown.
+    var revealingPattern: Binding<UUID?> = .constant(nil)
     /// Told what is picked each time the person picks something, for the
     /// event tests, which can't see the tab's own state.
     var onPicked: ((BrowserSelection<BrowserItemID>) -> Void)? = nil
@@ -164,6 +175,10 @@ struct ClipsTab: View {
     @Environment(\.stillReimport) private var stillReimport
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
+    /// The shape or pattern picked after the footage, which has the keys.
+    @State private var pickedObject: PickedObject?
+    /// The pattern to pick once its tiles are in sight.
+    @State private var pickingPattern: UUID?
     /// Removing media the timelines use, waiting to be agreed to.
     @State private var pendingRemoval: RemovalRequest?
     @State private var ownFilter = KeywordFilter()
@@ -174,6 +189,13 @@ struct ClipsTab: View {
     /// Where the window keeps the range last picked of each clip, so it
     /// outlasts the tab; absent where nothing is kept (previews, tests).
     @Environment(\.timelineViewMemory) private var viewMemory
+
+    private enum PickedObject: Hashable {
+        case shape(PlacedShape.ID), pattern(UUID)
+    }
+
+    /// The patterns' place in the list.
+    private static let patternsID = "patterns"
 
     private typealias Snapshot = ClipsTabModel.Snapshot
     private typealias Line = ClipsTabModel.Line
@@ -323,12 +345,12 @@ struct ClipsTab: View {
                     }
                     // Keywords are footage's, so a filter hides these.
                     if let onAddShape, !filter.wrappedValue.isActive {
-                        ShapeAssets(
-                            timelineID: activeTimelineID, width: contentWidth, onPress: { clipPress.claim() },
-                            onPick: { interaction.picked.clear() }, onAdd: onAddShape, onDesign: onDesignShape,
-                            onDuplicate: { project.duplicateShapes($0.clipID, in: $0.timelineID) }
-                        )
-                            .padding(.top, Design.Space.step)
+                        VStack(alignment: .leading, spacing: Design.Space.group) {
+                            ShapeAssets(timelineID: activeTimelineID, width: contentWidth, actions: shapeActions(add: onAddShape))
+                            PatternAssets(designed: designedPattern, width: contentWidth, actions: patternActions, revealing: $pickingPattern)
+                                .id(Self.patternsID)
+                        }
+                        .padding(.top, Design.Space.step)
                     }
                 }
                 .coordinateSpace(.named(ClipsTabPlace.space))
@@ -343,6 +365,14 @@ struct ClipsTab: View {
                         scroller.scrollTo(target, anchor: .top)
                     }
                     pendingScroll = nil
+                }
+                .task(id: revealingPattern.wrappedValue) {
+                    guard let pattern = revealingPattern.wrappedValue else { return }
+                    // Which hides them.
+                    if filter.wrappedValue.isActive { filter.wrappedValue.clear() }
+                    scroller.scrollTo(Self.patternsID, anchor: .bottom)
+                    pickingPattern = pattern
+                    revealingPattern.wrappedValue = nil
                 }
                 // No further than it takes, and at once: a key held down
                 // would leave an animation behind.
@@ -414,10 +444,20 @@ struct ClipsTab: View {
         // Delete and Select All in the Edit menu, while the browser is the
         // active panel (see `EditCommands`).
         .focusedSceneValueUnlessDrafting(\.browserEditActions, EditMenuActions(
-            delete: { if !removeSelection(snapshot) { refuseRemovingScenes() } },
+            delete: {
+                switch pickedObject {
+                case .some where designedPattern != nil:
+                    RefusalNotice.shared.tell("Finish the pattern being designed before deleting shapes or patterns.")
+                case .shape(let id):
+                    // As it is now, which may be since it was picked.
+                    if let shape = project.placedShapes(activeIn: activeTimelineID).first(where: { $0.id == id }) { delete(shape) }
+                case .pattern(let id): deletePattern(id)
+                case nil: if !removeSelection(snapshot) { refuseRemovingScenes() }
+                }
+            },
             // Every clip listed: a collapsed video whole, under its name.
             selectAll: { interaction.picked.selectAll(in: snapshot.order) },
-            state: [AnyHashable(picked.revision), AnyHashable(memos.filtered.revision), AnyHashable(collapsed)]
+            state: [AnyHashable(picked.revision), AnyHashable(memos.filtered.revision), AnyHashable(collapsed), AnyHashable(pickedObject)]
         ))
         .focusedSceneValueUnlessDrafting(\.assetMenu, menuBarMenu(snapshot))
         // Leaving the browser gives the viewer back to the timeline; so does
@@ -1728,6 +1768,61 @@ struct ClipsTab: View {
     private func remove(_ assetIDs: [UUID]) {
         if let skimmed = skim?.target?.item.base as? BrowserItemID, assetIDs.contains(skimmed.assetID) { skim?.end() }
         project.removeMedia(assetIDs)
+    }
+
+    // MARK: - Shapes and patterns
+
+    private func shapeActions(add: @escaping (PlacedShape) -> Void) -> ShapeAssetActions {
+        ShapeAssetActions(
+            addName: "Add a Copy at the Playhead", add: add,
+            press: { clipPress.claim() }, pick: { interaction.picked.clear() },
+            focus: { shape, focused in noteFocus(.shape(shape.id), focused) },
+            design: onDesignShape,
+            duplicate: { project.duplicateShapes($0.clipID, in: $0.timelineID) },
+            findAll: { findAll(.of($0)) },
+            delete: designedPattern == nil ? { delete($0) } : nil
+        )
+    }
+
+    private var patternActions: PatternAssetActions {
+        PatternAssetActions(
+            embed: onEmbedPattern,
+            rename: { id, name in project.renameTimeline(id, to: name) },
+            duplicate: { id in project.duplicateTimeline(id) },
+            findAll: { id in
+                findAll(UsesFinder.Query(item: .timeline(id), range: nil, name: project.timeline(id: id)?.name ?? ""))
+            },
+            press: { clipPress.claim() }, pick: { interaction.picked.clear() },
+            focus: { id, focused in noteFocus(.pattern(id), focused) },
+            design: designedPattern == nil ? onOpenPattern : nil,
+            openInNewWindow: designedPattern == nil ? onOpenPatternInNewWindow : nil,
+            delete: designedPattern == nil ? { deletePattern($0) } : nil
+        )
+    }
+
+    /// One lost the keys may be told after another got them.
+    private func noteFocus(_ object: PickedObject, _ focused: Bool) {
+        if focused { pickedObject = object } else if pickedObject == object { pickedObject = nil }
+    }
+
+    /// Deletes a shape and its copies, asking first: it is there because a
+    /// timeline or pattern has it.
+    private func delete(_ shape: PlacedShape) {
+        pendingRemoval = RemovalRequest.deleting(shape, in: project) { project.deleteShapes(shape.family) }
+    }
+
+    /// Deletes a pattern, asking first when timelines or patterns use it.
+    private func deletePattern(_ id: UUID) {
+        guard project.canDeleteTimeline(id) else { return }
+        let perform = {
+            if skim?.target?.item == AnyHashable(TimelineStripID(timelineID: id)) { skim?.end() }
+            project.deleteTimelines([id])
+        }
+        if let request = RemovalRequest.deleting(timelines: [id], noun: "pattern", in: project, perform: perform) {
+            pendingRemoval = request
+        } else {
+            perform()
+        }
     }
 
     private func mergeScenes(_ sceneIDs: Set<String>, assetID: UUID, scenes: [SceneRange]) {

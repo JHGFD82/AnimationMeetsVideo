@@ -14,8 +14,8 @@ struct RemovalRequest: Identifiable {
     var queries: [UsesFinder.Query]
     var perform: () -> Void
 
-    /// The question for removing `names` (assets or timelines, `noun`
-    /// "clip" or "timeline"), with `uses` the uses that would go with them.
+    /// The question for removing `names` (assets, timelines or shapes, `noun`
+    /// "clip", "timeline" and so on), with `uses` the uses that would go with them.
     init(
         removing names: [String], noun: String, action: String, uses: [ItemUse], in project: EditingProject,
         queries: [UsesFinder.Query], perform: @escaping () -> Void
@@ -27,6 +27,31 @@ struct RemovalRequest: Identifiable {
         self.action = action
         self.queries = queries
         self.perform = perform
+    }
+
+    /// The question for deleting timelines or patterns (`noun`) with the
+    /// clips embedding them; nil when nothing that stays uses them. Uses
+    /// inside timelines deleted with them aren't counted: they go anyway.
+    static func deleting(timelines ids: [UUID], noun: String, in project: EditingProject, perform: @escaping () -> Void) -> RemovalRequest? {
+        let going = Set(ids)
+        let used = ids.map { id in (id: id, uses: project.uses(of: .timeline(id)).filter { !going.contains($0.timelineID) }) }.filter { !$0.uses.isEmpty }
+        guard !used.isEmpty else { return nil }
+        return RemovalRequest(
+            removing: ids.compactMap { project.timeline(id: $0)?.name }, noun: noun, action: "Delete",
+            uses: used.flatMap(\.uses), in: project,
+            queries: used.map { UsesFinder.Query(item: .timeline($0.id), range: nil, name: project.timeline(id: $0.id)?.name ?? "") }, perform: perform
+        )
+    }
+
+    /// The question for deleting a shape with its copies. Every shape is on
+    /// a timeline, so there always is one; nil for a shape gone meanwhile.
+    static func deleting(_ shape: PlacedShape, in project: EditingProject, perform: @escaping () -> Void) -> RemovalRequest? {
+        let uses = project.uses(of: .shape(shape.family))
+        guard !uses.isEmpty else { return nil }
+        return RemovalRequest(
+            removing: [shape.name], noun: shape.type.noun, action: "Delete", uses: uses, in: project,
+            queries: [.of(shape)], perform: perform
+        )
     }
 
     /// "It is used 3 times, in Main and Scene 2. Removing it also deletes
@@ -52,6 +77,13 @@ struct RemovalRequest: Identifiable {
     private static func listed(_ names: [String]) -> String {
         guard names.count > 1 else { return names.first ?? "" }
         return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+    }
+}
+
+extension UsesFinder.Query {
+    /// What Find All looks for from a shape: it and its copies.
+    static func of(_ shape: PlacedShape) -> UsesFinder.Query {
+        UsesFinder.Query(item: .shape(shape.family), range: nil, name: shape.name)
     }
 }
 

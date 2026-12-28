@@ -5179,12 +5179,14 @@ struct UISnapshots {
             cut.combining = .subtract
             project.editClip(placed.clipID, in: main) { $0.effects.append(cut) }
         }
-        let shapes = ShapeAssets(timelineID: main, width: 256, onPick: {}, onAdd: { _ in }, onDesign: { _ in })
+        let shapes = ShapeAssets(
+            timelineID: main, width: 256, actions: ShapeAssetActions(addName: "Add a Copy at the Playhead", add: { _ in }, design: { _ in })
+        )
             .padding(Design.Space.group)
             .frame(maxHeight: .infinity, alignment: .top)
             .panelSurface(.base)
             .environment(ProjectState(project))
-        try SnapshotSupport.render(shapes.preferredColorScheme(.dark), "assets-shapes", size: CGSize(width: 280, height: 200))
+        try SnapshotSupport.render(shapes.preferredColorScheme(.dark), "assets-shapes", size: CGSize(width: 280, height: 260))
     }
 
     /// The timeline's view options, with skimming beside zoom and the
