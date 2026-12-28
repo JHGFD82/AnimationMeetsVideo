@@ -27,10 +27,23 @@ enum TrimPreviewSource: Equatable {
     }
 }
 
+/// One picture of a trim preview: a frame of a source, at its file's time
+/// or the nested timeline's own, and how its label reads.
+struct TrimPreviewFrame: Equatable {
+    var source: TrimPreviewSource
+    var time: CMTime
+    /// The same frame in the clip's source time.
+    var label: CMTime
+    /// The rate the label counts frames at: a nested timeline's own, or nil
+    /// for the viewer's.
+    var labelFrameRate: Double?
+}
+
 /// The first and last frames of a clip while its footage is being slipped,
 /// shown side by side over the viewer so the person sees exactly which
 /// part of the footage the clip will play; while an edge is trimmed, the
-/// frame at that edge alone.
+/// frame at that edge alone. With the Trim tool on a cut, the frames either
+/// side of it, of two clips.
 @MainActor
 @Observable
 final class TrimPreviewModel {
@@ -44,15 +57,22 @@ final class TrimPreviewModel {
     /// The rate the labels count frames at: a nested timeline's own, or
     /// nil for the viewer's.
     private(set) var labelFrameRate: Double?
+    private(set) var lastLabelFrameRate: Double?
+    /// Whether the frames are those either side of a cut: the first is the
+    /// last of the clip before it, and the last the first of the one after.
+    private(set) var isCut = false
 
     private struct Request: Equatable {
-        var source: TrimPreviewSource
-        var first: CMTime
-        var last: CMTime
-        var frames: TrimPreviewFrames
+        var first: Place?
+        var last: Place?
     }
 
-    @ObservationIgnored private var source: TrimPreviewSource?
+    private struct Place: Equatable {
+        var source: TrimPreviewSource
+        var time: CMTime
+    }
+
+    @ObservationIgnored private var sources: (first: TrimPreviewSource?, last: TrimPreviewSource?)
     @ObservationIgnored private var request: Task<Void, Never>?
     /// What the frames shown, or being read, are of.
     @ObservationIgnored private var requested: Request?
@@ -75,18 +95,41 @@ final class TrimPreviewModel {
         _ source: TrimPreviewSource, first: CMTime, last: CMTime, labelFirst: CMTime, labelLast: CMTime,
         labelFrameRate: Double? = nil, frames: TrimPreviewFrames = .both
     ) {
+        show(
+            first: TrimPreviewFrame(source: source, time: first, label: labelFirst, labelFrameRate: labelFrameRate),
+            last: TrimPreviewFrame(source: source, time: last, label: labelLast, labelFrameRate: labelFrameRate),
+            frames: frames, isCut: false
+        )
+    }
+
+    /// Shows the frames either side of a cut, or the one there is.
+    func showCut(outgoing: TrimPreviewFrame?, incoming: TrimPreviewFrame?) {
+        guard outgoing != nil || incoming != nil else { return clear() }
+        show(first: outgoing, last: incoming, frames: incoming == nil ? .first : outgoing == nil ? .last : .both, isCut: true)
+    }
+
+    private func show(first: TrimPreviewFrame?, last: TrimPreviewFrame?, frames: TrimPreviewFrames, isCut: Bool) {
         isActive = true
         self.frames = frames
-        firstTime = labelFirst
-        lastTime = labelLast
-        if self.labelFrameRate != labelFrameRate { self.labelFrameRate = labelFrameRate }
-        if source != self.source {
-            self.source = source
+        if self.isCut != isCut { self.isCut = isCut }
+        firstTime = first?.label ?? .zero
+        lastTime = last?.label ?? .zero
+        if labelFrameRate != first?.labelFrameRate { labelFrameRate = first?.labelFrameRate }
+        if lastLabelFrameRate != last?.labelFrameRate { lastLabelFrameRate = last?.labelFrameRate }
+        if first?.source != sources.first {
+            sources.first = first?.source
             firstFrame = nil
+            requested = nil
+        }
+        if last?.source != sources.last {
+            sources.last = last?.source
             lastFrame = nil
             requested = nil
         }
-        let wanted = Request(source: source, first: first, last: last, frames: frames)
+        let wanted = Request(
+            first: frames.showsFirst ? first.map { Place(source: $0.source, time: $0.time) } : nil,
+            last: frames.showsLast ? last.map { Place(source: $0.source, time: $0.time) } : nil
+        )
         guard wanted != requested else {
             waiting = nil
             return
@@ -103,44 +146,34 @@ final class TrimPreviewModel {
         requested = next
         let generation = generation
         request = Task {
-            let images = switch next.source {
-            case .file(let url): await Self.frames(of: url, at: next.first, and: next.last, frames: next.frames)
-            case .timeline(let preview): await Self.frames(of: preview, at: next.first, and: next.last, frames: next.frames)
-            }
+            let first = await Self.image(at: next.first)
+            let last = Task.isCancelled ? nil : await Self.image(at: next.last)
             guard generation == self.generation else { return }
             request = nil
-            if let image = images.first { firstFrame = image }
-            if let image = images.last { lastFrame = image }
+            // Not one of a clip no longer shown on that side.
+            if let first, next.first?.source == sources.first { firstFrame = first }
+            if let last, next.last?.source == sources.last { lastFrame = last }
             readNext()
         }
     }
 
-    private nonisolated static func frames(
-        of url: URL, at first: CMTime, and last: CMTime, frames: TrimPreviewFrames
-    ) async -> (first: CGImage?, last: CGImage?) {
+    private static func image(at place: Place?) async -> CGImage? {
+        switch place?.source {
+        case .file(let url)?: await image(of: url, at: place?.time ?? .zero)
+        // At the size a file's are read at.
+        case .timeline(let preview)?:
+            await preview.image(at: place?.time ?? .zero, height: 270)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        case nil: nil
+        }
+    }
+
+    private nonisolated static func image(of url: URL, at time: CMTime) async -> CGImage? {
         let generator = AVAssetImageGenerator(asset: MediaFile.asset(at: url))
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = CGSize(width: 960, height: 540)
-        let firstImage = frames.showsFirst ? try? await generator.image(at: MediaTrackCache.shared.readTime(first, in: url)).image : nil
-        guard !Task.isCancelled else { return (nil, nil) }
-        let lastImage = frames.showsLast ? try? await generator.image(at: MediaTrackCache.shared.readTime(last, in: url)).image : nil
-        return (firstImage, lastImage)
-    }
-
-    /// A nested timeline's frames, made by its preview at the size a
-    /// file's are read at.
-    private static func frames(
-        of preview: TimelinePreview, at first: CMTime, and last: CMTime, frames: TrimPreviewFrames
-    ) async -> (first: CGImage?, last: CGImage?) {
-        func image(at time: CMTime) async -> CGImage? {
-            await preview.image(at: time, height: 270)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        }
-        let firstImage = frames.showsFirst ? await image(at: first) : nil
-        guard !Task.isCancelled else { return (nil, nil) }
-        let lastImage = frames.showsLast ? await image(at: last) : nil
-        return (firstImage, lastImage)
+        return try? await generator.image(at: MediaTrackCache.shared.readTime(time, in: url)).image
     }
 
     func clear() {
@@ -152,8 +185,10 @@ final class TrimPreviewModel {
         isActive = false
         firstFrame = nil
         lastFrame = nil
-        source = nil
+        sources = (nil, nil)
         labelFrameRate = nil
+        lastLabelFrameRate = nil
+        isCut = false
     }
 }
 
@@ -165,8 +200,8 @@ struct TrimPreviewOverlay: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if model.frames.showsFirst { frame(model.firstFrame, label: "First frame", time: model.firstTime) }
-            if model.frames.showsLast { frame(model.lastFrame, label: "Last frame", time: model.lastTime) }
+            if model.frames.showsFirst { frame(model.firstFrame, label: model.isCut ? "Before the cut" : "First frame", time: model.firstTime, rate: model.labelFrameRate) }
+            if model.frames.showsLast { frame(model.lastFrame, label: model.isCut ? "After the cut" : "Last frame", time: model.lastTime, rate: model.lastLabelFrameRate) }
         }
         .padding(Design.Space.rail)
         .background(Design.Surface.well.color.opacity(0.94), in: RoundedRectangle(cornerRadius: Design.Radius.panel, style: .continuous))
@@ -177,7 +212,7 @@ struct TrimPreviewOverlay: View {
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
     }
 
-    private func frame(_ image: CGImage?, label: String, time: CMTime) -> some View {
+    private func frame(_ image: CGImage?, label: String, time: CMTime, rate: Double?) -> some View {
         VStack(spacing: 6) {
             ZStack {
                 Color.black
@@ -193,7 +228,7 @@ struct TrimPreviewOverlay: View {
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textSecondary)
                 Spacer()
-                Text(time.timecode(frameRate: model.labelFrameRate ?? frameRate))
+                Text(time.timecode(frameRate: rate ?? frameRate))
                     .font(Design.Typeface.numericSmall)
                     .foregroundStyle(Design.textPrimary)
             }

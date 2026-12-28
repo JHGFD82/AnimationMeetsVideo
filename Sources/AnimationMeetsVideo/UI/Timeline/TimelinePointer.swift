@@ -14,14 +14,51 @@ enum TimelinePointer: Hashable {
     case sideways(TimelineTool)
     /// A side of a transition, which changes its length.
     case transitionLength
+    /// What the Trim tool does there: the resize arrows over a picture of it.
+    case trim(TrimAction)
+    /// Over a clip's middle with the Trim tool, which slips it, or slides it
+    /// while Option is held: told as it is shown (`resolved(option:)`), so
+    /// the key alone changes it.
+    case trimMiddle
 
-    /// Over a clip. The slip tool slides its footage and leaves it there;
+    enum TrimAction: Hashable, CaseIterable {
+        case slip, slide, rippleStart, rippleEnd, roll
+
+        init(_ edit: TrimEdit) {
+            self = switch edit {
+            case .ripple(.leading): .rippleStart
+            case .ripple(.trailing): .rippleEnd
+            case .roll: .roll
+            case .slide: .slide
+            }
+        }
+
+        /// The part of the picture the edit moves is filled: the footage
+        /// in a clip, the clip between two others, one side of a cut, or
+        /// the cut alone.
+        var systemImage: String {
+            switch self {
+            case .slip: "film"
+            case .slide: "rectangle.center.inset.filled"
+            case .rippleStart: "rectangle.leadinghalf.inset.filled"
+            case .rippleEnd: "rectangle.trailinghalf.inset.filled"
+            case .roll: "rectangle.split.2x1"
+            }
+        }
+    }
+
+    /// What it is with Option held or not.
+    func resolved(option: Bool) -> TimelinePointer {
+        self == .trimMiddle ? .trim(option ? .slide : .slip) : self
+    }
+
+    /// Over a clip. The Trim tool moves what is in it, or slides it;
     /// every other tool but the blade carries it.
     static func clip(_ tool: TimelineTool, isCarried: Bool) -> TimelinePointer {
-        if isCarried, tool != .slip { return .closedHand }
+        if isCarried, tool != .trim { return .closedHand }
         return switch tool {
         case .arrow: .hand
-        case .slip: .sideways(.slip)
+        case .trim: .trimMiddle
         case .blade, .retime, .loop: .tool(tool)
         }
     }
@@ -39,6 +76,8 @@ enum TimelinePointer: Hashable {
         case .sideways(.arrow): Self.made(self) { .resizeLeftRight }
         case .sideways(let tool): Self.made(self) { HandleCursors.sideways(with: tool.systemImage) }
         case .transitionLength: Self.made(self) { HandleCursors.transitionLength }
+        case .trim(let action): Self.made(self) { HandleCursors.sideways(with: action.systemImage) }
+        case .trimMiddle: resolved(option: false).cursor
         }
     }
 
@@ -104,10 +143,17 @@ final class TimelinePointers {
         show()
     }
 
-    private func show() {
+    /// A modifier key went down or came up with the pointer still.
+    func modifiersChanged(to flags: NSEvent.ModifierFlags) {
+        guard parts.values.contains(where: { $0.pointer == .trimMiddle }) else { return }
+        show(option: flags.contains(.option))
+    }
+
+    private func show(option: Bool = NSEvent.modifierFlags.contains(.option)) {
         // Option-dragging, the pointer has the plus of a copy until it ends.
         guard !CopyDragCursor.isShown else { return }
-        let top = parts.values.filter { $0.pointer != nil }.max { $0.rank.rawValue < $1.rank.rawValue }?.pointer
+        let top = parts.values.filter { $0.pointer != nil }.max { $0.rank.rawValue < $1.rank.rawValue }?.pointer?
+            .resolved(option: option)
         if let top {
             top.cursor.set()
         } else if let shown, NSCursor.current == shown.cursor {

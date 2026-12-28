@@ -708,25 +708,12 @@ is being edited.
   it would cut at; clicking splits the clip there (`split(…atTimelineTime:)`).
   Clips can't be moved or trimmed with it. The inspector no longer has a
   Split button.
-- **Slip (Y)**: dragging a clip changes which part of its footage it
-  plays while its start and end stay where they are, like moving film
-  under a window: dragging right brings earlier frames in, left later ones
-  (`slipClip` / `resolvedSlip`). Video slips by whole frames. When the
-  footage runs out at the file's start or end, it stops there and the clip
-  gets shorter from its end instead (never below a frame), and every later
-  clip on its layer moves in by as much, so no gap opens. A slip stops
-  where it would take footage a joint at either end of the clip plays:
-  its lead before a cut the clip comes in at, the rest of it after a cut
-  it goes out at (`jointSlipLimits`). Those clips
-  follow on screen during the drag, and the viewer shows the clip's first
-  and last frames side by side with their source timecodes (a nested
-  timeline's from the timeline itself, timed in its own frames). The
-  pictures along the clip slide with the footage as it is dragged, so
-  which part plays is seen on the clip too. Clips can't be
-  moved or trimmed with it. In a transition's footage lane the cut line
-  turns yellow and splits in two: its top half slips the outgoing clip,
-  its bottom half the incoming one; the cut stays and the transition gets
-  different footage to blend.
+- **Trim (T)**: one tool for the four edits of a cut and the clips beside
+  it, as Final Cut Pro's. Where a clip is pressed says which: the cut
+  between two clips rolls, just inside a clip's edge ripples, the middle
+  slips, and with Option held the middle slides. See [Trimming with the
+  Trim tool](#trimming-with-the-trim-tool). Y, which was the Slip tool's
+  key, picks it too.
 
 - **Retime (R)**: dragging a clip's edge changes how fast it plays
   instead of how much footage it plays, as Premiere's Rate Stretch does
@@ -747,14 +734,85 @@ is being edited.
   still, shapes, text, an adjustment) is trimmed. A song on a Music layer
   is refused, with a note saying why.
   The Arrow breaks the iteration at an edge off a looped clip and trims it
-  alone (`trimLoop`), Slip moves what every iteration plays, and the
+  alone (`trimLoop`), a slip moves what every iteration plays, and the
   clip's menu has **Break Apart Loop** and **Remove Loop**. Retime
   changes every iteration alike, and the clip grows or shrinks at its
   other end too (`resolvedLoopRetime`, `Model/ClipLoopRetiming.swift`).
 
-Slip is Y, as in Premiere; Retime is R, as Premiere's Rate Stretch. (P,
+Trim is T, as in Final Cut Pro; Retime is R, as Premiere's Rate Stretch. (P,
 S, R and T showed layer transforms, which moved onto clips; see
 [effects.md](effects.md).)
+
+## Trimming with the Trim tool
+
+| Pressed | Edit | What changes |
+| --- | --- | --- |
+| The cut between two clips (5 points either side) | **Roll** | The cut moves; one clip gets longer by what the other loses. Nothing else moves |
+| Just inside an edge (up to 12 points), or an edge that meets no clip | **Ripple** | That clip is trimmed, and every later clip on its layer moves with its end, so no gap opens. At its start, the clip stays where it is and begins on another frame |
+| The middle | **Slip** | Which part of its footage the clip plays, between the same start and end |
+| The middle, with Option | **Slide** | The clip moves with its footage, and the clips that meet it get longer and shorter to go on meeting it. Beside a gap it moves into the gap |
+
+On a narrow clip the parts at each edge keep to a quarter of it
+(`TrimPart.parts`), so its middle can always be slipped. The pointer
+shows the edit a press would make, and changes as Option goes down
+(`TimelinePointers.modifiersChanged`); Option is read as the drag begins,
+and the edit stays the same until it ends.
+
+The model is `Model/TrimEdits.swift`: `resolvedTrimEdit` says what an edit
+comes to, for the drag, and `applyTrimEdit` makes it. The slip is
+`resolvedSlip` / `slipClip`.
+
+- **A ripple moves only its own layer.** Clips on other layers stay, as
+  they do with every other edit here that closes a gap.
+- **How far.** Each edit stops at the end of the footage (or the scene) of
+  any clip whose edge it moves, and the edge that ran out turns red. No
+  clip gets shorter than the shortest a trim allows. Clips with pictures
+  stay on whole frames. A transition at a cut that is touched is
+  shortened to the spare footage left, and the edit stops while there is
+  a frame of it.
+- **A slip** drags like film under a window: to the right brings earlier
+  frames in, to the left later ones. When the footage runs out at the
+  file's start or end, it stops there and the clip gets shorter from its
+  end instead (never below a frame), and every later clip on its layer
+  moves in by as much, so no gap opens. It stops where it would take
+  footage a joint at either end of the clip plays: its lead before a cut
+  the clip comes in at, the rest of it after a cut it goes out at
+  (`jointSlipLimits`). The pictures along the clip slide with the footage.
+- **Looped clips** can be slipped and slid, but their edges are the Loop
+  tool's: a ripple or roll of one, and a slide beside one, is refused with
+  a note saying so (`refusal(of:to:in:layer:)`).
+- **On screen** the clips on both sides follow during the drag. The viewer
+  shows the last frame before the cut and the first after it, with their
+  source timecodes: of the two clips at the cut for a roll or ripple, of
+  the clips either side for a slide (`clipsBeside`,
+  `TrimPreviewModel.showCut`). For a slip it is the clip's own first and
+  last frames. A nested timeline's come from the timeline itself, timed
+  in its own frames.
+- **Snapping** works for a roll, a slide (at either end of the clip) and a
+  ripple of the end. A slip, and a ripple of the start, move only footage,
+  so there is nothing to snap.
+- In a transition's footage lane the cut line turns yellow and splits in
+  two: its top half slips the outgoing clip, its bottom half the incoming
+  one; the cut stays and the transition gets different footage to blend.
+
+**Keys.** The keyboard does all that the drags do (`TimelineTrimKeys`):
+
+- [ and ] pick the end of the clip before the cut nearest the playhead, or
+  the start of the clip after it, and \ both sides. On the selected
+  clip's layer, or the selected layer; else on whichever has the nearest.
+  A click on an edge or a cut picks it too. A yellow bracket marks what is
+  picked (`EditPointMark`), until Escape, another clip or another tool.
+- , and . move it a frame, ten with Shift: a side ripples and both roll.
+- With none picked they slip the selected clip, or with Option slide it.
+  As with the drag, . brings earlier frames in.
+- **Holding T** borrows the tool: let go after a drag, or after a third of
+  a second, and the tool before it comes back (`ToolHold`). Let go during
+  a drag, it comes back when the drag ends. The other tools' keys do the
+  same.
+
+While the tool is out these keys aren't the loop region's, the markers' or
+Zoom to Fit's. Final Cut Pro's timecode entry (+ and −) and its switch for
+the two frames in the viewer aren't here.
 
 ## Snapping
 
@@ -977,7 +1035,7 @@ functions commit what they return.
   right brings earlier frames in, so it reads negative.
 - **Shift** while moving keeps the clip on its own layer: it only moves
   in time, wherever the pointer goes up or down.
-- **Escape** while moving, trimming or slipping cancels: the clip springs
+- **Escape** while moving, trimming, slipping or sliding cancels: the clip springs
   back to where it was and nothing is edited. The rest of that drag does
   nothing until the button comes up; Escape then doesn't also clear the
   selection. The same goes for every other drag in the tracks: a lasso
@@ -998,8 +1056,10 @@ functions commit what they return.
   layers it is the arrow with the tool's symbol beside it, or the scissors
   for the blade; with the Arrow tool it is the plain arrow. Over a clip it
   is an open hand with the Arrow, the resize arrows with the film under
-  them with Slip, and the tool's own with the others; a clip carried has
-  the closed hand. Over a clip's edge it is the system's resize arrows, with
+  them with Trim, and the tool's own with the others; a clip carried has
+  the closed hand. Trim has one for each of its edits: under the arrows,
+  the film for a slip, a clip for a slide, and a pair of clips with one
+  side filled for a ripple or neither for a roll. Over a clip's edge it is the system's resize arrows, with
   the tool's symbol under them for Retime and Loop. Over a transition's
   side, which changes the transition's length, it is a small transition
   between two arrowheads.
@@ -1638,7 +1698,7 @@ The lasso's rectangle fades out when the button comes up.
   (`EditingProject.copyClips`): each copy lands as a pasted clip does,
   making room on its layer, and the copies are picked together. Dragged
   past the last layer they get a new one (see "Past the last layer").
-- Trimming and slipping still act on the one clip dragged.
+- Trimming, and all the Trim tool does, still act on the one clip dragged.
 
 ## Double-clicking a clip
 
@@ -1660,7 +1720,7 @@ A double-click opens the designer of what is under it (`ClipDoubleClick`):
 Footage opens in the Color Designer whatever text or shapes are over it.
 On a pattern's timeline, in the Pattern Designer, a double-click opens
 nothing: the designers open from the menus there. With Command or Shift
-held, a double-click goes on picking clips, and the Blade, Slip and Loop tools open nothing. Everything here is in the clips'
+held, a double-click goes on picking clips, and the Blade, Trim and Loop tools open nothing. Everything here is in the clips'
 menus and the Design menu too.
 
 ## Going into a nested timeline

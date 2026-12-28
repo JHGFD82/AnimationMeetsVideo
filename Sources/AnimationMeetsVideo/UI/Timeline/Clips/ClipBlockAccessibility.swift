@@ -130,6 +130,7 @@ extension ClipBlockView {
         if !model.hasNoTime {
             trimActions(frame)
             retimeActions(frame)
+            if model.tool == .trim, !model.isInGroup { trimToolActions(frame) }
             if model.canLoop { loopActions(frame) }
         }
         if let transition = model.clip.transitionIn, model.joinedLead == nil {
@@ -195,6 +196,33 @@ extension ClipBlockView {
         Button("Trim start one frame later") { _ = handlers.onTrimStart(clip.sourceTime(atTimelineTime: CMTimeAdd(clip.startOffset, frame))) }
         Button("Trim end one frame earlier") { _ = handlers.onTrimEnd(clip.sourceTime(atTimelineTime: CMTimeSubtract(clip.endOffset, frame))) }
         Button("Trim end one frame later") { _ = handlers.onTrimEnd(clip.sourceTime(atTimelineTime: CMTimeAdd(clip.endOffset, frame))) }
+    }
+
+    /// The Trim tool's drags, while it is out: the menu is long as it is.
+    @ViewBuilder
+    private func trimToolActions(_ frame: CMTime) -> some View {
+        let earlier = CMTimeSubtract(.zero, frame)
+        Button("Slip to footage one frame earlier") { _ = handlers.onSlip(earlier) }
+        Button("Slip to footage one frame later") { _ = handlers.onSlip(frame) }
+        Button("Slide one frame earlier") { makeTrimEdit(.slide, by: earlier) }
+        Button("Slide one frame later") { makeTrimEdit(.slide, by: frame) }
+        Button("Ripple start one frame earlier") { makeTrimEdit(.ripple(.leading), by: earlier) }
+        Button("Ripple start one frame later") { makeTrimEdit(.ripple(.leading), by: frame) }
+        Button("Ripple end one frame earlier") { makeTrimEdit(.ripple(.trailing), by: earlier) }
+        Button("Ripple end one frame later") { makeTrimEdit(.ripple(.trailing), by: frame) }
+        if model.cuts.leading {
+            Button("Roll cut at start one frame earlier") { makeTrimEdit(.roll(.leading), by: earlier) }
+            Button("Roll cut at start one frame later") { makeTrimEdit(.roll(.leading), by: frame) }
+        }
+        if model.cuts.trailing {
+            Button("Roll cut at end one frame earlier") { makeTrimEdit(.roll(.trailing), by: earlier) }
+            Button("Roll cut at end one frame later") { makeTrimEdit(.roll(.trailing), by: frame) }
+        }
+    }
+
+    private func makeTrimEdit(_ edit: TrimEdit, by delta: CMTime) {
+        if let reason = handlers.trimEditRefusal(edit) { return RefusalNotice.shared.tell(reason) }
+        _ = handlers.onTrimEdit(edit, delta)
     }
 
     /// The Retime tool's drags: an edge moves and the speed follows.

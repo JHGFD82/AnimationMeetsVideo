@@ -432,14 +432,9 @@ struct EditingProject: Identifiable, Equatable {
         if let clip = timeline(id: timelineID)?.layer(id: layerID)?.clips.first(id: id), clip.loop != nil {
             return trimLoop(id, in: timelineID, layer: layerID, edge: .leading, to: clip.timelineTime(forSourceTime: proposedTrimStart), sceneTracks: sceneTracks)
         }
-        guard var trimmed = resolvedTrimStart(of: id, in: timelineID, layer: layerID, to: proposedTrimStart, sceneTracks: sceneTracks) else { return }
-        if hasEndlessSource(trimmed), sourceFold(of: trimmed) == nil, !trimmed.isReversed, trimmed.trimStart < .zero {
-            let delta = CMTimeMultiply(trimmed.trimStart, multiplier: -1)
-            trimmed.trimStart = .zero
-            trimmed.trimEnd = CMTimeAdd(trimmed.trimEnd, delta)
-            trimmed.shiftSourceTimes(by: delta)
-        }
-        updateClip(id, in: timelineID, layer: layerID) { $0 = trimmed }
+        guard let trimmed = resolvedTrimStart(of: id, in: timelineID, layer: layerID, to: proposedTrimStart, sceneTracks: sceneTracks) else { return }
+        let begun = beginningAgain(trimmed)
+        updateClip(id, in: timelineID, layer: layerID) { $0 = begun }
     }
 
     /// Drags the clip's trailing edge; the start stays fixed and only the

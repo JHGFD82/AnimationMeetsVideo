@@ -10,16 +10,18 @@ final class ClipDragBook {
     enum Kind: Equatable {
         /// `trim`, `retime` and `loop` are drags of an edge, by the tool.
         /// `loopPoint` is the loop tool's of a place two iterations meet.
-        case move, slip, trim, retime, loop, loopPoint
+        /// `trimEdit` is the Trim tool's, but for its slip.
+        case move, slip, trim, retime, loop, loopPoint, trimEdit(TrimEdit)
 
         /// What dragging the block's middle does with `tool`; nil for the
         /// blade, which only clicks. The retime and loop tools change only
         /// what the edges do; the pointer says which part it is over
-        /// (`TimelinePointer`).
-        init?(tool: TimelineTool) {
+        /// (`TimelinePointer`). The Trim tool slides the clip when Option
+        /// was held at the press, `isSliding`.
+        init?(tool: TimelineTool, isSliding: Bool = false) {
             switch tool {
             case .arrow, .retime, .loop: self = .move
-            case .slip: self = .slip
+            case .trim: self = isSliding ? .trimEdit(.slide) : .slip
             case .blade: return nil
             }
         }
@@ -31,15 +33,16 @@ final class ClipDragBook {
             case .arrow: self = .trim
             case .retime: self = .retime
             case .loop: self = .loop
-            case .blade, .slip: return nil
+            case .blade, .trim: return nil
             }
         }
 
         /// What it asks of the clip that the clip may refuse
-        /// (`EditingProject.refusal`); nil for a move.
+        /// (`EditingProject.refusal`); nil for a move,
+        /// and for the Trim tool's, which have refusals of their own.
         var edit: ClipToolEdit? {
             switch self {
-            case .move: nil
+            case .move, .trimEdit: nil
             case .slip: .slip
             case .trim: .trim
             case .retime: .retime
@@ -75,6 +78,8 @@ final class ClipDragBook {
     /// The ID of the iteration an Arrow drag breaks off a looped clip, while
     /// it is only a preview.
     private(set) var pieceID = UUID()
+    /// How far a drag of the Trim tool's has got, but for a slip.
+    var trimMoved: CMTime?
     /// How long a loop point drag in progress makes each iteration.
     var iterationLength: CMTime?
     /// Which way a press on an edge first moved sideways, -1 or 1; nil
@@ -93,6 +98,7 @@ final class ClipDragBook {
     var movePreview = LastSent<ClipMovePreview?>(nil)
     var trimPreview = LastSent<TrimDraft?>(nil)
     var slipDraft = LastSent<SlipDraft?>(nil)
+    var trimDraft = LastSent<TrimToolDraft?>(nil)
     /// Where the clips picked together are being moved.
     var groupMove = LastSent<GroupMovePreview?>(nil)
 
@@ -107,6 +113,13 @@ final class ClipDragBook {
     struct SlipDraft: Equatable {
         var clip: TimelineClip?
         var committing: Bool
+    }
+
+    /// A drag of the Trim tool's as sent: what the clips look like follows
+    /// from how far it got.
+    struct TrimToolDraft: Equatable {
+        var edit: TrimEdit
+        var moved: CMTime
     }
 
     /// A drag of `kind` began; Escape calls `onEscape` until it ends.

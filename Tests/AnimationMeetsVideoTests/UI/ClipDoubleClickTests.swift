@@ -74,7 +74,7 @@ struct ClipDoubleClickTests {
 
     @Test func otherToolsAndLockedClipsOpenNothing() {
         let footage = clip(.media(UUID()))
-        for tool in [TimelineTool.blade, .slip, .loop] { #expect(opens(footage, tool) == nil) }
+        for tool in [TimelineTool.blade, .trim, .loop] { #expect(opens(footage, tool) == nil) }
         #expect(opens(footage, locked: true) == nil)
         #expect(opens(footage, .retime, locked: true) == nil)
         #expect(opens(clip(.timeline(UUID())), locked: true, offered(nested: true)) == .nested)

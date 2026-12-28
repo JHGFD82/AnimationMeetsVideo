@@ -56,6 +56,9 @@ struct ClipBlockModel: Equatable {
     /// Arrow moves and trims, blade splits where clicked, slip changes the
     /// footage a clip plays, retime and loop what dragging an edge does.
     var tool: TimelineTool
+    /// Whether the clip meets another at each edge, where the Trim tool
+    /// rolls; told only while that tool is out.
+    var cuts = ClipCuts()
     /// Clips with pictures take effects dragged from the effects panel.
     var acceptsEffects: Bool
     /// Clips with sound take sound effects.
@@ -86,6 +89,12 @@ struct ClipBlockModel: Equatable {
     var musicMarks: [CMTime] = []
     /// For an adjustment clip: what it reaches, and the choices.
     var reach: ReachMenu?
+}
+
+/// The edges of a clip where it meets another.
+struct ClipCuts: Equatable {
+    var leading = false
+    var trailing = false
 }
 
 /// What a clip block does: the closures its gestures, drops, menus and
@@ -263,6 +272,19 @@ struct ClipBlockHandlers {
     var snapIteration: (CMTime) -> CMTime? = { _ in nil }
     /// Why the clip can't have what a tool's drag does; nil when it can.
     var refusal: (ClipToolEdit) -> String? = { _ in nil }
+    /// What an edit of the Trim tool's by a time comes to
+    /// (`EditingProject.resolvedTrimEdit`).
+    var resolveTrimEdit: (TrimEdit, CMTime) -> TrimEditResult? = { _, _ in nil }
+    /// Makes one.
+    var onTrimEdit: (TrimEdit, CMTime) -> Bool = { _, _ in false }
+    /// Hears what one comes to as it is dragged, for the row to draw the
+    /// clips beside and after this one, and nil when it is dropped.
+    var onTrimEditDraft: (TrimEdit, TrimEditResult?) -> Void = { _, _ in }
+    /// Why the clip can't have one; nil when it can.
+    var trimEditRefusal: (TrimEdit) -> String? = { _ in nil }
+    /// A click with the Trim tool on an edge or a cut: picks it, for the
+    /// keys to move.
+    var onPickEditPoint: (TrimEdit) -> Void = { _ in }
     /// What the flags of the clip's markers do.
     var markers = MarkerActions()
     /// The clip beside this one whose facing edge shares the trim handle

@@ -7,14 +7,17 @@ import Testing
 /// and how wide its trim handles are.
 @MainActor
 struct ClipDragTests {
-    /// Switching from the slip tool back to the arrow still moves clips:
+    /// Switching from the trim tool back to the arrow still moves clips:
     /// the one drag gesture is on for both, and moves with the arrow.
-    @Test func theArrowMovesClipsAfterTheSlipTool() {
-        var tool = TimelineTool.slip
+    @Test func theArrowMovesClipsAfterTheTrimTool() {
+        var tool = TimelineTool.trim
         #expect(ClipDragBook.Kind(tool: tool) == .slip)
+        #expect(ClipDragBook.Kind(tool: tool, isSliding: true) == .trimEdit(.slide))
         #expect(ClipDragBook.gestureMask(for: tool) == .all)
         tool = .arrow
         #expect(ClipDragBook.Kind(tool: tool) == .move)
+        // An Option-drag with it copies, as ever.
+        #expect(ClipDragBook.Kind(tool: tool, isSliding: true) == .move)
         #expect(ClipDragBook.gestureMask(for: tool) == .all)
     }
 
@@ -28,7 +31,7 @@ struct ClipDragTests {
     /// tools for edges reach through it.
     @Test func theToolsForEdgesReachThemUnderATransition() {
         for tool in TimelineTool.allCases {
-            #expect(tool.reachesUnderTransitions == [.retime, .loop].contains(tool))
+            #expect(tool.reachesUnderTransitions == [.trim, .retime, .loop].contains(tool))
         }
     }
 

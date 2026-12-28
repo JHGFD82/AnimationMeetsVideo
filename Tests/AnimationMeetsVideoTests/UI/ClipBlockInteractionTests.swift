@@ -286,7 +286,7 @@ struct ClipBlockInteractionTests {
     /// brings earlier frames in.
     @Test func aSlipShowsOnlyItsChange() async throws {
         let readout = DragTimecodeReadout()
-        let harness = harness(Tool(.slip), Calls(), readout: readout)
+        let harness = harness(Tool(.trim), Calls(), readout: readout)
         try await harness.press(at: middle, dragTo: CGPoint(x: 150, y: 20))
         let reading = try #require(readout.reading)
         #expect(reading.value == nil)
@@ -410,10 +410,10 @@ struct ClipBlockInteractionTests {
         #expect(calls.moves.count == 1)
     }
 
-    /// Back to the arrow from the slip tool, dragging moves the clip again.
-    @Test func theArrowMovesAClipAfterTheSlipTool() async throws {
+    /// Back to the arrow from the trim tool, dragging moves the clip again.
+    @Test func theArrowMovesAClipAfterTheTrimTool() async throws {
         let calls = Calls()
-        let tool = Tool(.slip)
+        let tool = Tool(.trim)
         let harness = harness(tool, calls)
         try await harness.press(at: middle, dragTo: CGPoint(x: 150, y: 20))
         harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))

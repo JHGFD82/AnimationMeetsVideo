@@ -50,6 +50,13 @@ enum TimelineAction {
     /// The clip as a slip drag would leave it, for the viewer to show its
     /// first and last frames; nil when the drag ends.
     case trimPreview(TimelineClip?, TrimPreviewFrames)
+    /// Ripples, rolls or slides (the Trim tool), by a time; see
+    /// `EditingProject.resolvedTrimEdit`.
+    case trimEdit(layer: UUID, clip: UUID, TrimEdit, by: CMTime)
+    /// The clips either side of a cut the Trim tool is moving, or of a clip
+    /// it slides, for the viewer to show the frames there. `trimPreview` of
+    /// nil ends it.
+    case cutPreview(outgoing: TimelineClip?, incoming: TimelineClip?)
     /// Applies a change to the project. It runs before `dispatch` returns,
     /// so what it sets can be read straight after.
     case editProject((inout EditingProject) -> Void)
