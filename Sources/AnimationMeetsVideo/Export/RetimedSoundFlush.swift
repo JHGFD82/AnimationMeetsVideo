@@ -28,7 +28,8 @@ import CoreMedia
 ///
 /// Each retimed clip's sound has a track of its own, so the silence moves
 /// nothing after it. It never runs past the composition's end, so the
-/// composition is no longer for it. The stage rings on 0 to 26 ms into
+/// composition is no longer for it; an export's own copy of it does
+/// (`drainedPastEnd`). The stage rings on 0 to 26 ms into
 /// the silence, the last of its window, by an amount that depends on how
 /// the read slices the sound, so on how busy the Mac is; the track's tap
 /// cuts it at the sound's end (`AudioLevelTap.drainedSoundEnd`).
@@ -116,6 +117,41 @@ enum RetimedSoundFlush {
             soundEnds[track.trackID] = at
         }
         return soundEnds
+    }
+
+    /// A copy of `composed`'s composition whose drained tracks each go on
+    /// for `length` after their sound, past the composition's end where it
+    /// is nearer than that, or nil when none has to. For a read that stops
+    /// at the timeline's end by itself (`TapFreeMix`).
+    ///
+    /// `drain` is as little as `flush` leaves where a sound ends with the
+    /// timeline, since playing can't go past it. It no longer keeps every
+    /// read from stalling: read by the scrubbers, 40, 60 and 80 ms stalled
+    /// and `length` didn't (F166), and whole-suite runs hung on an export
+    /// left with 40 (F249, code-review-notes.md).
+    static func drainedPastEnd(_ composed: ComposedTimeline) async throws -> AVMutableComposition? {
+        var copy: AVMutableComposition?
+        for entry in composed.audioTracks where entry.isDrained {
+            guard let track = entry.track as? AVCompositionTrack, let soundEnd = entry.soundEnd,
+                  let last = track.segments.last(where: { !$0.isEmpty }), let url = last.sourceURL
+            else { continue }
+            // What drains it, and is read on from here.
+            let drain = last.timeMapping
+            guard drain.target.start.seconds > soundEnd.seconds - 0.001, CMTimeCompare(drain.target.duration, length) < 0 else { continue }
+            let asset = AVURLAsset(url: url)
+            guard let source = try await asset.loadTrack(withTrackID: last.sourceTrackID) else { continue }
+            let left = CMTimeSubtract(CMTimeRangeGetEnd(try await source.load(.timeRange)), drain.source.start)
+            let longer = CMTimeMinimum(length, left)
+            guard CMTimeCompare(longer, drain.target.duration) > 0 else { continue }
+            if copy == nil { copy = composed.composition.mutableCopy() as? AVMutableComposition }
+            guard let copied = copy?.track(withTrackID: track.trackID) else { continue }
+            copied.removeTimeRange(CMTimeRange(start: drain.target.start, end: CMTimeRangeGetEnd(copied.timeRange)))
+            // Held until inserted: a track whose asset is gone can't be.
+            try withExtendedLifetime(asset) {
+                try copied.insertTimeRange(CMTimeRange(start: drain.source.start, duration: longer), of: source, at: drain.target.start)
+            }
+        }
+        return copy
     }
 
     /// What a track goes on with to drain its stage: a stretch of `track`,

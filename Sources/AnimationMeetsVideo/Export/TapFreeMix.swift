@@ -17,10 +17,17 @@ import Foundation
 /// A track whose output stops short of its sound's end fails the read,
 /// rather than leave the rest of it silent in a file.
 ///
+/// AVFoundation now and then never hands over the next buffer (F249). Such
+/// a read is left behind (`ReaderPull`) and started over with a new reader,
+/// and fails if that stalls too.
+///
 /// `TapFreeMixProbe` compares it with the taps' mix.
 struct TapFreeMix: @unchecked Sendable {
     struct Track {
         let entry: ComposedAudioTrack
+        /// What is read for it: the entry's own track, or the one in its
+        /// place in `asset`.
+        let reading: AVAssetTrack
         /// How many channels it is read in: one for a mono source, else two.
         let channels: Int
         /// Where its sound ends, in the composition's seconds.
@@ -28,9 +35,21 @@ struct TapFreeMix: @unchecked Sendable {
     }
 
     let composed: ComposedTimeline
+    /// What is read: the timeline's composition, or a copy whose retimed
+    /// sound is drained past its end (`RetimedSoundFlush.drainedPastEnd`).
+    let asset: AVComposition
     let curves: MixCurves
     let tracks: [Track]
     let sampleRate: Double
+
+    /// How long a buffer may take before the read counts as stalled: far
+    /// longer than one takes, a sleeping disk's waking included.
+    var patience = Duration.seconds(30)
+    /// Reads a buffer; tests stand in for a stalled one with it.
+    var copy: ReaderPull.Copy = { $0.copyNextSampleBuffer() }
+
+    /// How many times a read that stalls is begun in all.
+    static let tries = 3
 
     /// How many frames the taps' code is handed at a time, as a tap is
     /// offline.
@@ -48,16 +67,26 @@ struct TapFreeMix: @unchecked Sendable {
         /// dropped.
         var gaps = 0
         var overlappingFrames = 0
+        /// How many times it stalled and was started over.
+        var retries = 0
     }
 
-    static func prepare(_ composed: ComposedTimeline, curves: MixCurves, sampleRate: Double) async throws -> TapFreeMix {
+    /// `drainsPastEnd` is only turned off by `ExportSoundStallProbe`, to
+    /// see what it is for.
+    static func prepare(
+        _ composed: ComposedTimeline, curves: MixCurves, sampleRate: Double, drainsPastEnd: Bool = true
+    ) async throws -> TapFreeMix {
         var tracks: [Track] = []
+        let copy = drainsPastEnd ? try await RetimedSoundFlush.drainedPastEnd(composed) : nil
         for entry in composed.audioTracks {
             let formats = try await entry.track.load(.formatDescriptions)
             let channels = formats.compactMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame }.max() ?? 2
-            tracks.append(Track(entry: entry, channels: channels == 1 ? 1 : 2, soundEnd: soundEnd(of: entry.track, endingAt: entry.soundEnd)))
+            tracks.append(Track(
+                entry: entry, reading: copy?.track(withTrackID: entry.track.trackID) ?? entry.track,
+                channels: channels == 1 ? 1 : 2, soundEnd: soundEnd(of: entry.track, endingAt: entry.soundEnd)
+            ))
         }
-        return TapFreeMix(composed: composed, curves: curves, tracks: tracks, sampleRate: sampleRate)
+        return TapFreeMix(composed: composed, asset: copy ?? composed.composition, curves: curves, tracks: tracks, sampleRate: sampleRate)
     }
 
     /// Where `track`'s sound ends, in the composition's seconds: the end of
@@ -83,17 +112,46 @@ struct TapFreeMix: @unchecked Sendable {
     /// frames as its left and right channels, its length and its first
     /// frame. Blocks while it reads: call it off Swift's cooperative pool
     /// (`SampleReading.run`). Throws `CancellationError` once `isCancelled`
-    /// says so.
+    /// says so, stalled or not.
+    ///
+    /// A read that stalls is started over from the beginning, since a
+    /// retimed track read from partway isn't the same sound; what was
+    /// delivered already isn't again.
     @discardableResult
     func read(
         chunk: Int = 8192, isCancelled: () -> Bool = { false },
         deliver: (UnsafePointer<Float>, UnsafePointer<Float>, Int, Int) throws -> Void
     ) throws -> Report {
+        var delivered = 0
+        for retries in 0..<Self.tries {
+            do {
+                var report = try readOnce(chunk: chunk, isCancelled: isCancelled) { left, right, count, start in
+                    guard start >= delivered else { return }
+                    try deliver(left, right, count, start)
+                    delivered = start + count
+                }
+                report.retries = retries
+                return report
+            } catch is ReaderPull.Stalled {
+                exportLog.error("Reading the mix stalled with \(delivered) of \(length) frames read, try \(retries + 1) of \(Self.tries)")
+            }
+        }
+        throw CompositionError.exportFailed(
+            "The sound stopped partway through being read, so the export was given up. Try exporting again."
+        )
+    }
+
+    /// Reads the whole mix with one reader. Throws `ReaderPull.Stalled`
+    /// when a buffer doesn't come within `patience`.
+    private func readOnce(
+        chunk: Int, isCancelled: () -> Bool, deliver: (UnsafePointer<Float>, UnsafePointer<Float>, Int, Int) throws -> Void
+    ) throws -> Report {
         var report = Report()
-        let reader = try AVAssetReader(asset: composed.composition)
+        let reader = try AVAssetReader(asset: asset)
         let tracks = tracks.map { TrackReader($0, reader: reader, curves: curves, sampleRate: sampleRate) }
         guard reader.startReading() else { throw Self.failure(reader.error) }
-        defer { if reader.status == .reading { reader.cancelReading() } }
+        let pull = ReaderPull(reader, patience: patience, copy: copy)
+        defer { pull.finish() }
         let left = UnsafeMutablePointer<Float>.allocate(capacity: chunk)
         let right = UnsafeMutablePointer<Float>.allocate(capacity: chunk)
         defer {
@@ -107,7 +165,7 @@ struct TapFreeMix: @unchecked Sendable {
             let count = min(chunk, total - start)
             // Each output read up to the same frame in turn, so the reader
             // never holds much of one while another is waited on.
-            for track in tracks { track.fill(through: start + count, report: &report) }
+            for track in tracks { try track.fill(through: start + count, by: pull, isCancelled: isCancelled, report: &report) }
             if reader.status == .failed { throw Self.failure(reader.error) }
             if let missing = tracks.lazy.compactMap(\.mix.missingEffect).first {
                 throw CompositionError.exportFailed(
@@ -161,7 +219,7 @@ private final class TrackReader {
     var reached: Int { first + held[0].count - taken }
 
     init(_ track: TapFreeMix.Track, reader: AVAssetReader, curves: MixCurves, sampleRate: Double) {
-        output = AVAssetReaderTrackOutput(track: track.entry.track, outputSettings: [
+        output = AVAssetReaderTrackOutput(track: track.reading, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsFloatKey: true,
@@ -181,9 +239,9 @@ private final class TrackReader {
     }
 
     /// Reads and mixes until its sound reaches `frame`, or it ends.
-    func fill(through frame: Int, report: inout TapFreeMix.Report) {
+    func fill(through frame: Int, by pull: ReaderPull, isCancelled: () -> Bool, report: inout TapFreeMix.Report) throws {
         while !finished, reached < frame {
-            guard let buffer = output.copyNextSampleBuffer() else {
+            guard let buffer = try pull.next(from: output, isCancelled: isCancelled) else {
                 finished = true
                 return
             }

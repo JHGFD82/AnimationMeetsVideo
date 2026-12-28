@@ -128,6 +128,9 @@ Follow Google's change-description conventions for every commit.
   Where reads
   of sped-up sound stall (F145) is mapped one case a process by
   `STALL_PROBE=1` for `RetimedRangeStallProbe`.
+  How often an export's sound read stalls where sound ends with the
+  timeline (F249) is counted by `EXPORT_SOUND_STALL=<reads>` for
+  `ExportSoundStallProbe`, run alone.
   What reads give past the end of a timeline ending in sped-up sound
   (F204) is counted by `NESTED_END=<reads>` for `NestedSoundEndProbe`.
   A test reading a mix must leave out what is past the composition's end.

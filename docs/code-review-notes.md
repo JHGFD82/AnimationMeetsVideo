@@ -207,6 +207,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F246 | Each step of a value drag worked out what the picture shows three times, once for the step before, and compiled every sound curve in the project though none had changed | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerPipelineTests`, `AudioLevelTests` | nonblocking |
 | F247 | Two of `LoopTurnerTests` failed now and then in whole-suite runs, and so blocked commits: a turn the busy Mac left to a seek, as designed, was counted against the turner | 9 | tests | 4 | seen in 6 whole-suite runs, one of `main`; never alone | fixed, to be confirmed by runs | this entry's commit · `LoopTurnerTests` | nonblocking |
 | F248 | With sound, four turns of a 2 s loop came to about 0.18 s less than was played, no seek among them: a turn may cut the loop's end short | 9 | timing | 3 | seen twice (whole-suite runs of 2026-12-28), not looked into | open | | nonblocking |
+| F249 | An export whose sound read AVFoundation never ended went on for good, and Stop couldn't end it; seen with a sped-up clip changing pitch at the timeline's very end, whose read had 40 ms to drain in | 9 | export | 2 | seen in 2 whole-suite runs of 2026-12-28 (samples, the same case), cause inferred from F166 | fixed, not yet run | this entry's commit · `StalledExportReadTests`, `RetimedSoundFlushTests`, `ExportSoundStallProbe` | blocking |
+| F250 | A movie export stalled in AVFoundation's export session, on a clip played backwards at -37.5% | 9 | export | 2 | seen once (a whole-suite run of `main`, 2026-12-28) | open | | blocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5491,6 +5493,40 @@ measure under a millisecond: the loop took less time than what it is
 counted as playing. The test only has an upper limit, so it passed. *Next:*
 print each turn's time, and see whether the end of the loop is cut off or
 the player's clock is what is off.
+
+**F249 — *(fixed, not yet run)* An export's sound read that never ended
+held the export for good.** *Expected:* an export finishes, fails or
+stops when told to. *Observed (2026-12-28, two whole-suite runs, one of
+`trim-tool`'s, with the same stacks):* `run-tests.sh` stopped the run with
+`aMovieExportPassesAndHoldsItsSound` on "sped up changing pitch, ending
+with the timeline, cut to make room", its thread in
+`copyNextSampleBuffer` under `TapFreeMix.read` and every media thread
+idle. *Cause, inferred:* that clip's sound has 40 ms of silence after it
+(`RetimedSoundFlush.drain`), all the timeline has room for once cut. That
+was enough when measured on 2026-11-30, but since 2026-12-02 scrub reads
+drained by 40, 60 and 80 ms stalled where 250 ms didn't (F166), and only
+the scrubbers were changed. *Fixed, both ends:* an export reads its sound
+from a copy of the composition that drains such a track for the full
+250 ms, past the timeline's end (`RetimedSoundFlush.drainedPastEnd`), and
+still takes only the timeline's length, so nothing sounds different. And a
+read with no buffer for 30 s is left behind and started over, twice at
+most before the export fails with a message; Stop ends it meanwhile
+(`ReaderPull`). *Next:* `EXPORT_SOUND_STALL=<reads>` for
+`ExportSoundStallProbe` counts stalls with and without the longer drain;
+until it has, the cause is a lead. The sound could now also be heard to
+its end in an export rather than cut 40 to 100 ms short (F142's
+trade-off); not done, since playback cuts it the same way.
+
+**F250 — *(open)* A movie export stalled in the export session.**
+*Observed (2026-12-28, once, a whole-suite run of `main` at `22b583a`):*
+`anExportWritesTheFramesTheTimelineHolds` never finished "109.6 frames at
+-37.5% from a cut". The app was in no read of its own; AVFoundation's
+threads for reading, drawing, compressing and writing the movie were all
+idle, waiting. It is F138's kind of stall, at the same speed, whose fix
+left 0 of 360 reads stalling. `ReaderPull` doesn't help: the session does
+the reading. *Next:* `F138_REPRO=1` again, to see whether that still
+holds, and whether a stalled session can be cancelled without a crash,
+before the app watches its progress.
 
 ### Fixed early in the review: detail
 

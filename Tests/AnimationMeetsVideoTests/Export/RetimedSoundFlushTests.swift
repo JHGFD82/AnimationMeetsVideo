@@ -212,6 +212,43 @@ struct RetimedSoundFlushTests {
         withExtendedLifetime([sound, filler]) {}
     }
 
+    /// An export's own copy drains sound that ends with the timeline past
+    /// its end, as long as any other, and gives a mix no longer for it
+    /// (code-review-notes.md, F249).
+    @Test func anExportReadsSoundEndingWithTheTimelineDrainedPastIt() async throws {
+        let url = try AudioMixSupport.tone(frequency: 440, seconds: 4)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var (project, clipID, _) = try AudioMixSupport.project(playing: url, seconds: 4)
+        let t = project.rootTimelineID
+        project.editClip(clipID, in: t) { clip in
+            clip.time.speed = AnimatedValue(200)
+            clip.time.sound = .changePitch
+        }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t)
+        let entry = try #require(composed.audioTracks.first)
+        let track = try #require(entry.track as? AVCompositionTrack)
+        let soundEnd = try #require(entry.soundEnd).seconds
+        #expect(entry.isDrained)
+        let length = composed.composition.duration.seconds
+        #expect(abs(length - soundEnd - 0.04) < 1e-3)
+        let mix = try await TapFreeMix.prepare(composed, curves: MixCurves(MixCurves.of(project)), sampleRate: 48_000)
+        let read = try #require(mix.tracks.first?.reading as? AVCompositionTrack)
+        #expect(read.trackID == track.trackID)
+        #expect(abs(Self.soundEnd(of: read) - soundEnd - RetimedSoundFlush.length.seconds) < 1e-3)
+        // The timeline's own is as it was.
+        #expect(abs(Self.soundEnd(of: track) - length) < 1e-3)
+        #expect(composed.composition.duration.seconds == length)
+        let samples = try await SampleReading.run { _ in
+            var samples: [Float] = []
+            try mix.read { left, _, count, _ in samples += UnsafeBufferPointer(start: left, count: count) }
+            return samples
+        }
+        #expect(samples.count == Int((length * 48_000).rounded()))
+        let end = Int((soundEnd * 48_000).rounded())
+        #expect((samples[(end - 2_400)..<(end - 480)].map(abs).max() ?? 0) > 0.2)
+        #expect((samples[(end + 48)...].map(abs).max() ?? 1) == 0)
+    }
+
     /// A frame of picture after a sped-up clip is too short for silence to
     /// drain its sound, which rang on into it, in an export too
     /// (code-review-notes.md, F204).

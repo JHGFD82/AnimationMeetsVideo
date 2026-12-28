@@ -320,7 +320,14 @@ track's time-pitch algorithm, each track mixed by the taps' own code run
 on the reading thread (`AudioLevelTap.Offline`), and the tracks summed,
 to the composition's length. Nothing there has a deadline, so a slow
 effect only makes an export slower; a track whose output stops short of
-its sound's end fails the export rather than leave silence in it. It
+its sound's end fails the export rather than leave silence in it.
+AVFoundation now and then never hands over a read's next buffer, and
+cancelling such a read crashes (F249, F145), so the buffers are taken on
+a thread of their own (`ReaderPull`): with none for 30 s the read is left
+behind and started over with a new reader, twice at most before the
+export fails, and Stop works meanwhile. Retimed sound that ends with the
+timeline is read from a copy of the composition that goes on past it, so
+its time-pitch stage drains (`RetimedSoundFlush.drainedPastEnd`). It
 gives the taps' samples on the sound suites' projects
 (`TapFreeMixProbe`), and every run holds playback's mix and the export's
 to the same samples on a few quick projects (`PlaybackExportMixTests`). Playback and the
