@@ -239,6 +239,32 @@ struct PatternSetupTests {
         #expect(!project.canEmbed(id, into: id))
     }
 
+    /// A new pattern, a frame long, dragged from the browser goes down as
+    /// long as a still, on a layer or a new one; an animated one, or part of
+    /// one, as long as it is.
+    @Test func aPatternDraggedToATimelineCanBeSeenThere() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addNewPattern(like: main), text = project.addShapeLayer(.text, to: main)
+        let id = try #require(added), layer = try #require(text).layerID, frame = project.timelines[0].frameDuration
+        _ = project.addShapeLayer(.ellipse, to: id)
+        let whole = MediaPiece.timeline(id, from: .zero, to: frame), later = CMTime(value: 20, timescale: 1)
+        #expect(project.landing(of: [whole], onLayer: layer, in: main, at: later)?.map(\.placedDuration) == [MediaClip.stillLength])
+        let onLayer = project.addPieces([whole], intoLayer: layer, in: main, at: later)
+        let onNew = project.addPieces([whole], intoTimeline: main)
+        for clipID in [try #require(onLayer?.first), try #require(onNew?.clipIDs.first)] {
+            #expect(project.clipAndLayer(clipID, in: main)?.clip.placedDuration == MediaClip.stillLength)
+        }
+        let ten = CMTimeMultiply(frame, multiplier: 10)
+        project.setLength(ofPattern: id, to: ten)
+        project.editPattern(id) { $0.cell.changeControl(.offsetPosition) { $0.number.setAnimated(true, at: .zero) } }
+        for length in [ten, CMTimeMultiply(frame, multiplier: 4)] {
+            let placed = project.addPieces([.timeline(id, from: .zero, to: length)], intoTimeline: main)
+            let clipID = try #require(placed?.clipIDs.first)
+            #expect(project.clipAndLayer(clipID, in: main)?.clip.placedDuration == length)
+        }
+    }
+
     @Test func aKeyframeInAStillPatternBuildsItAgain() throws {
         var (project, id) = Self.project()
         project.embedTimeline(id, intoTimeline: project.rootTimelineID)

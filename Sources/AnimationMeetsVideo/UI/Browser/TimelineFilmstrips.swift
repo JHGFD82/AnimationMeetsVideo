@@ -315,7 +315,7 @@ struct TimelineFilmstrips: View {
             layout: layout, row: row,
             isSelected: picked.contains(timeline.id) && range == nil,
             range: range.map { SecondsSpan(start: $0.start, end: $0.end) },
-            handles: picked.handled(timeline.id, duration: layout.duration),
+            handles: timeline.isOnePicture ? nil : picked.handled(timeline.id, duration: layout.duration),
             used: used,
             durationText: row == 0 ? timecode(timeline.duration.seconds, timeline) : nil,
             picture: { cell in
@@ -334,7 +334,7 @@ struct TimelineFilmstrips: View {
                 onDown: { point, flags in pressBegan(timeline, layout: layout, at: point, flags: flags) },
                 onPress: { press in pressed(press, timeline: timeline, preview: preview, layout: layout) },
                 dragText: { point, flags in dragText(timeline, preview: preview, layout: layout, at: point, flags: flags) },
-                isOnHandle: { point in picked.handle(of: timeline.id, at: point, in: layout) != nil },
+                isOnHandle: { point in !timeline.isOnePicture && picked.handle(of: timeline.id, at: point, in: layout) != nil },
                 onHover: { point in
                     guard let point else {
                         if openedFromStrip == timeline.id { openedFromStrip = nil }
@@ -384,10 +384,12 @@ struct TimelineFilmstrips: View {
     }
 
     /// Whether a press tracks a range once it moves: on a handle, or off
-    /// what is selected (with Option, anywhere), as in the Assets tab.
+    /// what is selected (with Option, anywhere), as in the Assets tab. A
+    /// pattern of one frame has no part to pick, so it is always dragged.
     private func pressBegan(_ timeline: Timeline, layout: FilmstripLayout, at point: CGPoint, flags: NSEvent.ModifierFlags) -> Bool {
         timelinePress.claim()
         focused = true
+        guard !timeline.isOnePicture else { return false }
         if let fixed = picked.handle(of: timeline.id, at: point, in: layout) {
             rangeDrag = (timeline.id, fixed)
             return true
@@ -459,7 +461,7 @@ struct TimelineFilmstrips: View {
     /// skimmed.
     @discardableResult
     private func setRangeEnd(_ end: BrowserSelection<UUID>.RangeEnd, of timeline: Timeline) -> Bool {
-        guard let at = skimmed(timeline) else { return false }
+        guard !timeline.isOnePicture, let at = skimmed(timeline) else { return false }
         picked.setRangeEnd(end, of: timeline.id, at: at, duration: timeline.duration.seconds)
         cursor = timeline.id
         return true

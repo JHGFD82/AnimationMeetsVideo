@@ -500,7 +500,10 @@ timeline can't go into itself or into a timeline it is drawn into, so
 such a drop does nothing. In the tree, and by a timeline's name in
 filmstrips, the drag carries whole timelines; on a strip it follows the
 rules below. Dropped on an effect that takes an input, the first timeline
-dragged becomes the input.
+dragged becomes the input. A still pattern, which has no length, goes in
+as long as a still, five seconds (`EditingProject.embeddedLength(of:)`),
+and the strip of a pattern of one frame, which has no part to pick,
+always drags the pattern.
 
 Dropped on **another timeline in the Timelines tab** (its row in the
 tree, or its name or strip in filmstrips), the timelines dragged go into

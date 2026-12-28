@@ -87,10 +87,7 @@ extension EditingProject {
         var layers: [TimelineLayer] = []
         var clipIDs: [UUID] = []
         for piece in pieces {
-            var clip = coveringWholeFrames(
-                TimelineClip(source: piece.source, startOffset: .zero, trimStart: piece.start, trimEnd: piece.end),
-                in: timeline
-            )
+            var clip = clip(of: piece, in: timeline)
             clip.startOffset = timeline.placementTime(CMTimeMaximum(.zero, offset), .nearest, frameLocked: isFrameLocked(clip))
             if mutingSound, hasLinkedAudio(clip) { clip.soundMuted = true }
             let pieceKind = kind ?? defaultLayerKind(for: piece)
@@ -153,6 +150,19 @@ extension EditingProject {
         return clips.map(\.id)
     }
 
+    /// A piece as a clip of `timeline`, not yet placed. All of a still
+    /// pattern goes down as long as a still does, not the frame it may be
+    /// long, which would be a clip too thin to see.
+    private func clip(of piece: MediaPiece, in timeline: Timeline) -> TimelineClip {
+        var end = piece.end
+        if piece.isTimeline, piece.start <= .zero, let nested = self.timeline(id: piece.assetID), end >= nested.duration {
+            end = embeddedLength(of: nested)
+        }
+        return coveringWholeFrames(
+            TimelineClip(source: piece.source, startOffset: .zero, trimStart: piece.start, trimEnd: end), in: timeline
+        )
+    }
+
     /// The clips pieces would make on a layer (not yet placed), and where
     /// the run of them lands and what moves aside; nil for an unknown asset,
     /// timeline or layer, or a layer of the wrong kind for any piece.
@@ -165,10 +175,7 @@ extension EditingProject {
         var clips: [TimelineClip] = []
         var length = CMTime.zero
         for piece in pieces {
-            var clip = coveringWholeFrames(
-                TimelineClip(source: piece.source, startOffset: .zero, trimStart: piece.start, trimEnd: piece.end),
-                in: timeline
-            )
+            var clip = clip(of: piece, in: timeline)
             if mutingSound, hasLinkedAudio(clip) { clip.soundMuted = true }
             guard self.layer(layer, accepts: clip) else { return nil }
             clips.append(clip)

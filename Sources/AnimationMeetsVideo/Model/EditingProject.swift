@@ -268,6 +268,12 @@ struct EditingProject: Identifiable, Equatable {
         return settled == inside.count ? deepest : nil
     }
 
+    /// How long all of a timeline lasts as a clip of another: a still
+    /// pattern, which has no length of its own, as long as a still.
+    func embeddedLength(of timeline: Timeline) -> CMTime {
+        timeline.isPattern && isStill(timeline) ? MediaClip.stillLength : timeline.duration
+    }
+
     /// Embeds a timeline on a new layer at the top of `targetTimelineID`,
     /// all of it or, with `range`, only that stretch of it: the rest stays
     /// beyond the clip's trims, for transitions joining it to draw on.
@@ -276,8 +282,7 @@ struct EditingProject: Identifiable, Equatable {
         _ timelineID: UUID, intoTimeline targetTimelineID: UUID, range: CMTimeRange? = nil
     ) -> (layerID: UUID, clipID: UUID)? {
         guard canEmbed(timelineID, into: targetTimelineID), let nested = timeline(id: timelineID) else { return nil }
-        // A still pattern has no length of its own.
-        let whole = CMTimeRange(start: .zero, duration: nested.isPattern && isStill(nested) ? MediaClip.stillLength : nested.duration)
+        let whole = CMTimeRange(start: .zero, duration: embeddedLength(of: nested))
         let played = range.map { $0.intersection(whole) } ?? whole
         guard played.isValid, played.duration > .zero else { return nil }
         return placeOnNewLayer(.timeline(timelineID), from: played.start, lasting: played.duration, kind: .video, in: targetTimelineID)
