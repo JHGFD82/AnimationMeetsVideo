@@ -93,7 +93,41 @@ struct TimelineFilmstripsInteractionTests {
         #expect(skim.isActive)
     }
 
-    /// A pattern just finished, last of many, is scrolled to as the tab
+    /// A strip with something drawn over it, as a designer's card or a
+    /// popover is over the browser, doesn't hear the pointer; uncovered, it
+    /// does again.
+    @Test func aCoveredStripIsntSkimmed() async throws {
+        struct Covered: View {
+            let project: EditingProject
+            let skim: BrowserSkim
+            let cover: Cover
+
+            var body: some View {
+                Host(project: project, skim: skim, onOpen: { _ in })
+                    .overlay {
+                        if cover.isShown { Button {} label: { Color.gray.contentShape(Rectangle()) }.buttonStyle(.plain) }
+                    }
+            }
+        }
+        let skim = BrowserSkim(), cover = Cover()
+        defer { skim.end() }
+        let harness = EventHarness(Covered(project: project(), skim: skim, cover: cover), size: Self.size)
+        try await harness.settle()
+        let strip = try stripView(in: harness)
+        strip.mouseMoved(with: try event(.mouseMoved, at: 20, over: strip, in: harness))
+        #expect(!skim.isActive)
+
+        cover.isShown = false
+        try await harness.settle()
+        strip.mouseMoved(with: try event(.mouseMoved, at: 40, over: strip, in: harness))
+        #expect(skim.isActive)
+    }
+
+    @Observable final class Cover {
+        var isShown = true
+    }
+
+    /// The timeline asked for, last of many, is scrolled to as the tab
     /// comes up.
     @Test func aTimelineRevealedIsScrolledTo() async throws {
         var project = project()

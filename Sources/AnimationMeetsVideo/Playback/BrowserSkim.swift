@@ -135,6 +135,10 @@ final class BrowserSkim {
     @ObservationIgnored private(set) var isRough = false
     @ObservationIgnored private var landing: Task<Void, Never>?
     @ObservationIgnored private var isSeeking = false
+    /// Which item the seeks are of: goes up as the player is given another,
+    /// so one of the last item's, which the player may never call back
+    /// about, doesn't hold up this one's.
+    @ObservationIgnored private var seekRound = 0
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     /// What plays on after a target, from the same file: see `skim`.
@@ -187,7 +191,7 @@ final class BrowserSkim {
                 previewLoad?.cancel()
                 pacing.reset()
                 let asset = Self.asset(at: url)
-                player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+                replaceItem(with: AVPlayerItem(asset: asset))
                 loadSound(of: asset, url: url)
             }
         case .timeline(let preview, _, _):
@@ -331,7 +335,7 @@ final class BrowserSkim {
         pacing.reset()
         itemURL = nil
         itemPreview = nil
-        player.replaceCurrentItem(with: nil)
+        replaceItem(with: nil)
     }
 
     /// Plays a timeline's composition once its preview has built it, with
@@ -343,14 +347,14 @@ final class BrowserSkim {
         soundLoad?.cancel()
         previewLoad?.cancel()
         pacing.reset()
-        player.replaceCurrentItem(with: nil)
+        replaceItem(with: nil)
         scrubAudio.setFile(nil, tracks: [])
         previewLoad = Task { [weak self] in
             guard let composed = await preview.composed(), let self, !Task.isCancelled, self.itemPreview === preview else { return }
             let item = AVPlayerItem(asset: composed.composition)
             item.videoComposition = composed.videoComposition
             item.audioMix = composed.audioMix(curves: preview.curves)
-            self.player.replaceCurrentItem(with: item)
+            self.replaceItem(with: item)
             if let target = self.target {
                 item.forwardPlaybackEndTime = self.fileTime(target.seconds)
             }
@@ -469,15 +473,34 @@ final class BrowserSkim {
         if pendingSeek != nil { seekNext() }
     }
 
+    /// Gives the player `item`, with no seek under way: skimming one clip
+    /// after another, a seek the last item never answered would have left
+    /// every clip after it on its first frame.
+    private func replaceItem(with item: AVPlayerItem?) {
+        seekRound += 1
+        isSeeking = false
+        player.replaceCurrentItem(with: item)
+    }
+
     private func seekNext() {
         guard let seek = pendingSeek else {
             isSeeking = false
             return
         }
+        // With nothing in the player yet (a timeline still being built)
+        // there is nothing to seek, and `load` does once there is.
+        guard player.currentItem != nil else {
+            isSeeking = false
+            return
+        }
         pendingSeek = nil
         isSeeking = true
+        let round = seekRound
         player.seek(to: seek.time, toleranceBefore: seek.before, toleranceAfter: seek.after) { [weak self] _ in
-            Task { @MainActor in self?.seekNext() }
+            Task { @MainActor in
+                guard let self, self.seekRound == round else { return }
+                self.seekNext()
+            }
         }
     }
 

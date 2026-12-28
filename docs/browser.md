@@ -366,6 +366,12 @@ loses the keyboard, another panel than the browser or viewer is clicked
 (the timeline never takes the keyboard), the timeline starts playing, or
 the browser shows another tab (`BrowserSkimEnding`).
 
+A strip is told of the pointer from the moves the app gets
+(`StripPointer`), not by AppKit's tracking areas alone: those could stay
+quiet after a drag over the scene splitter, or once the window had lost
+the keys and got them back. Only the strip a click there would go to
+hears it, so nothing under a designer, a popover or a sheet is skimmed.
+
 Nothing skims while another app is the active one, nor does anything else
 in the app's windows follow the pointer, scroll or take the click that
 brings the app forward (`InactiveMouse`).
