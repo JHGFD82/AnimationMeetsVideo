@@ -205,7 +205,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F244 | Each time the playhead rested, the scrub cache read its whole nine seconds again, frames it held too and those behind the playhead first | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ScrubCacheTests`, `CancellationStress` | nonblocking |
 | F245 | Each save, and opening a project, read `project.json` back and hashed it on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ProjectFileMonitorTests` | nonblocking |
 | F246 | Each step of a value drag worked out what the picture shows three times, once for the step before, and compiled every sound curve in the project though none had changed | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerPipelineTests`, `AudioLevelTests` | nonblocking |
-| F247 | `itStandsStillForLessThanASeek` failed now and then in whole-suite runs, and so blocked commits: a turn the busy Mac left to a seek, as designed, was counted against the turner and timed as its own | 9 | tests | 4 | seen in 4 whole-suite runs, one of `main`; never alone | fixed, to be confirmed by runs | this entry's commit | nonblocking |
+| F247 | Two of `LoopTurnerTests` failed now and then in whole-suite runs, and so blocked commits: a turn the busy Mac left to a seek, as designed, was counted against the turner | 9 | tests | 4 | seen in 6 whole-suite runs, one of `main`; never alone | fixed, to be confirmed by runs | this entry's commit · `LoopTurnerTests` | nonblocking |
 | F248 | With sound, four turns of a 2 s loop came to about 0.18 s less than was played, no seek among them: a turn may cut the loop's end short | 9 | timing | 3 | seen twice (whole-suite runs of 2026-12-28), not looked into | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -5467,14 +5467,23 @@ has. What is left of a step is one key, its comparison with the last, and
 drawing.
 
 **F247 — *(fixed, to be confirmed by runs)* A loop's turn left to a seek
-failed the test of the turner's.** In all four failures the turner had
-taken four of the five turns, and a seek the other, which `LoopTurner`
-does by design where it isn't ready in time. Before the turns timed, it
-failed the count of seeks alone (0.005 s stood still); probably among
-them in the others (0.18 to 0.32 s). Which one it was wasn't printed. The
-test now times four turns in a row that are all the turner's, trying up
-to four times, and is as strict about those as before (0.04 s). *Left:*
-why the turner wasn't ready; it has only been seen beside the whole suite.
+failed the tests of the turner's.** `LoopTurner` leaves a turn it isn't
+ready for to a seek, by design. In all five failures of
+`itStandsStillForLessThanASeek` it had taken four of the five turns, and a
+seek the other; `itTurnsWithoutAJump` counts seeks too, and failed once by
+that alone. Both now try again, up to four times, for turns that are all the turner's
+(`withoutASeek`), as strict about those as before.
+`aTurnItIsntReadyForIsASeeks` calls a turn off to see that a seek takes it
+and the next is the turner's again. *Left:* why it wasn't ready. It has
+only been seen beside the whole suite, not with every core busy, so the
+lead is the main actor, which that suite shares: a turn is armed on it
+0.45 s before the end, and held up for longer than that, it is missed.
+Each time now prints the longest it was held up. If that is it, a long
+stop of the app's own main thread costs a turn as well, and arming sooner
+(`LoopTurner.armLead`) would be the thing to try. *Not explained:* another
+failure of `itTurnsWithoutAJump`, once in a whole-suite run, where a turn
+didn't come in 20 s and the player was outside the loop. A seek in a
+turn's place is neither, and both still fail the test.
 
 **F248 — *(open)* Turns with sound may come early.** Two passing runs
 measured -0.176 and -0.181 s over four turns with sound, where others

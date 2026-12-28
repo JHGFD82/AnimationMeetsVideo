@@ -40,15 +40,57 @@ struct LoopTurnerTests {
 
     private struct NeverCame: Error, CustomStringConvertible { let description: String }
 
+    /// The turns of a loop that were seeks, not the turner's.
+    @MainActor
+    private final class Seeks {
+        var count = 0
+        /// Where the turner stood at the last of them.
+        var summary = ""
+        /// The longest a wait went between two looks, which is how long
+        /// the main actor was held up.
+        var heldUp = Duration.zero
+    }
+
+    /// Counts the seeks `playback`'s loop turns back by from now on.
+    private func countSeeks(of playback: PlaybackModel) -> Seeks {
+        let seeks = Seeks(), jump = playback.loop.jump, turner = playback.turner
+        playback.loop.jump = { time in
+            seeks.count += 1
+            seeks.summary = turner.summary
+            jump(time)
+        }
+        return seeks
+    }
+
     /// Waits on the turner, saying where it stood if it never came.
-    private func wait(_ what: String, _ playback: PlaybackModel, _ condition: () -> Bool) async throws {
+    private func wait(_ what: String, _ playback: PlaybackModel, _ seeks: Seeks? = nil, _ condition: () -> Bool) async throws {
         let clock = ContinuousClock(), deadline = clock.now + .seconds(20)
+        var looked = clock.now
         while !condition() {
             guard clock.now < deadline else {
                 throw NeverCame(description: "\(what) never came: \(playback.turner.summary); playing \(playback.isPlaying)")
             }
             try await Task.sleep(for: .milliseconds(5)) // real time: the player's own
+            let now = clock.now
+            if let seeks { seeks.heldUp = max(seeks.heldUp, now - looked) }
+            looked = now
         }
+    }
+
+    /// Does `attempt` again until no turn in it was a seek, up to four
+    /// times. The turner leaves a turn it isn't ready for to a seek, as on
+    /// a Mac busy with the rest of the suite, which is no fault of the
+    /// turns it takes (F247 in docs/code-review-notes.md). Each time is
+    /// printed, and a turner that never does without still fails.
+    private func withoutASeek(_ playback: PlaybackModel, _ seeks: Seeks, _ attempt: @MainActor () async throws -> Void) async throws {
+        for _ in 0..<4 {
+            let before = seeks.count
+            seeks.heldUp = .zero
+            try await attempt()
+            if seeks.count == before { return }
+            print("Measured: a turn was a seek's, trying again; the main actor was held up for \(seeks.heldUp) at most; at the seek: \(seeks.summary)")
+        }
+        throw NeverCame(description: "Turns without a seek never came; at the last seek: \(seeks.summary)")
     }
 
     /// Two players take turns, three for a loop under a second, and nothing
@@ -56,22 +98,43 @@ struct LoopTurnerTests {
     @Test(arguments: [24..<72, 24..<42] as [Range<Int64>])
     func itTurnsWithoutAJump(_ frames: Range<Int64>) async throws {
         try await looping(frames) { playback, _, _ in
-            var jumps = 0
-            let jump = playback.loop.jump
+            let seeks = countSeeks(of: playback)
             playback.togglePlayback()
-            try await wait("a turn to be armed", playback) { playback.turner.isArmed }
-            playback.loop.jump = { jumps += 1; jump($0) }
-            var players: Set<ObjectIdentifier> = []
-            for turn in 1...3 {
-                try await wait("turn \(turn)", playback) { playback.turner.turns >= turn }
-                players.insert(ObjectIdentifier(playback.player))
-                #expect(playback.player === playback.turner.player)
-                let now = playback.player.currentTime()
-                #expect(now >= frame(frames.lowerBound) && now < frame(frames.upperBound))
-                #expect(playback.isPlaying)
+            try await withoutASeek(playback, seeks) {
+                try await wait("a turn to be armed", playback, seeks) { playback.turner.isArmed }
+                let turns = playback.turner.turns, before = seeks.count
+                var players: Set<ObjectIdentifier> = []
+                for turn in 1...3 {
+                    try await wait("turn \(turn)", playback, seeks) { playback.turner.turns >= turns + turn || seeks.count > before }
+                    guard seeks.count == before else { return }
+                    players.insert(ObjectIdentifier(playback.player))
+                    #expect(playback.player === playback.turner.player)
+                    let now = playback.player.currentTime()
+                    #expect(now >= frame(frames.lowerBound) && now < frame(frames.upperBound))
+                    #expect(playback.isPlaying)
+                }
+                #expect(players.count == LoopTurner.waitingCount(forSeconds: Double(frames.count) / 24) + 1)
             }
-            #expect(jumps == 0)
-            #expect(players.count == LoopTurner.waitingCount(forSeconds: Double(frames.count) / 24) + 1)
+        }
+    }
+
+    /// A turn the turner isn't ready for is a seek's, and the next are its
+    /// own again. `withoutASeek` counts on it, and is tried here.
+    @Test func aTurnItIsntReadyForIsASeeks() async throws {
+        try await looping(24..<72) { playback, _, _ in
+            let seeks = countSeeks(of: playback)
+            playback.togglePlayback()
+            var attempts = 0
+            try await withoutASeek(playback, seeks) {
+                attempts += 1
+                try await wait("a turn to be armed", playback, seeks) { playback.turner.isArmed }
+                // Called off, and not armed again before a seek has landed.
+                if attempts == 1 { playback.turner.jumping() }
+                let turns = playback.turner.turns, before = seeks.count
+                try await wait("a turn", playback, seeks) { playback.turner.turns > turns || seeks.count > before }
+                if attempts == 1 { #expect(playback.turner.turns == turns && seeks.count == before + 1) }
+            }
+            #expect(attempts > 1 && playback.turner.turns > 0 && playback.isPlaying)
         }
     }
 
@@ -98,51 +161,36 @@ struct LoopTurnerTests {
         }
     }
 
-    /// How often four turns in a row are tried for (`stood`).
-    private static let tries = 4
-
     /// How long the player stood still over `count` turns of a loop: the
-    /// time that went by less the time played.
-    ///
-    /// The turner leaves a turn it isn't ready for to a seek, as on a Mac
-    /// busy with the rest of the suite. One among the turns timed made
-    /// this a seek's time, not the turner's, so they are timed again from
-    /// the next turn on (F247 in docs/code-review-notes.md). A turner that
-    /// never takes `count` in a row still fails.
+    /// time that went by less the time played. With `turnsItself`, over
+    /// turns that were all the turner's: a seek's among them would be
+    /// timed as one of its own.
     private func stood(over count: Int, sound: Bool, turnsItself: Bool) async throws -> Double {
         var stood = Double.nan
         try await looping(24..<72, sound: sound) { playback, _, _ in
             if !turnsItself { playback.turner.makeItem = { nil } }
-            var jumps = 0
-            let jump = playback.loop.jump
-            playback.loop.jump = { jumps += 1; jump($0) }
-            @MainActor func turns() -> Int { jumps + playback.turner.turns }
+            let seeks = countSeeks(of: playback)
+            @MainActor func turns() -> Int { seeks.count + playback.turner.turns }
             @MainActor func isMidway() -> Bool {
                 let now = playback.player.currentTime()
                 return now > frame(36) && now < frame(60)
             }
-            let clock = CMClockGetHostTimeClock()
-            playback.togglePlayback()
-            var seen = 0
-            for _ in 0..<Self.tries {
+            @MainActor func time() async throws {
                 // From within the second round on, past starting to play.
                 // Or a later one, where a busy Mac looks away that long.
-                try await wait("a turn to time from", playback) { turns() > seen && isMidway() }
-                let first = turns(), jumpsBefore = jumps
+                try await wait("the first turn", playback, seeks) { turns() >= 1 && isMidway() }
+                let first = turns()
+                let clock = CMClockGetHostTimeClock()
                 let from = CMClockGetTime(clock).seconds, at = playback.player.currentTime().seconds
-                try await wait("the last turn", playback) {
-                    turnsItself && jumps > jumpsBefore || turns() >= first + count && isMidway()
-                }
-                seen = turns()
-                if turnsItself, jumps > jumpsBefore {
-                    print("Measured: a turn was a seek's, timing again; \(playback.turner.summary)")
-                    continue
-                }
-                let played = Double(seen - first) * 2 + playback.player.currentTime().seconds - at
+                try await wait("the last turn", playback, seeks) { turns() >= first + count && isMidway() }
+                let played = Double(turns() - first) * 2 + playback.player.currentTime().seconds - at
                 stood = CMClockGetTime(clock).seconds - from - played
-                return
             }
-            throw NeverCame(description: "\(count) turns without a seek, in \(Self.tries) tries, \(jumps) seeks: \(playback.turner.summary)")
+            playback.togglePlayback()
+            guard turnsItself else { return try await time() }
+            // The first turn, before those timed, may be a seek.
+            try await wait("the first turn", playback, seeks) { turns() >= 1 && isMidway() }
+            try await withoutASeek(playback, seeks) { try await time() }
         }
         return stood
     }
