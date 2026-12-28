@@ -182,7 +182,12 @@ struct ViewerHandlesOverlay: View {
         if !along.isEmpty, let id = source.effectsState.selectedEffectID, sets.contains(where: { $0 is PathHandles }), original.effect(id: id)?.kind == .path {
             sets.append(ShapeHandles(effectID: id))
         }
-        guard !sets.isEmpty, showsAll || sets.first is GradientHandles else { return nil }
+        if source.picksShapes {
+            // With no shape picked none has handles, nor the clip they are
+            // all in, but a click still picks one.
+            if source.effectsState.selectedEffectID == nil { sets = [] }
+        } else if sets.isEmpty { return nil }
+        guard showsAll || sets.first is GradientHandles else { return nil }
         // The box follows a drag as it goes: the canvas's own, or one held
         // elsewhere (a value dragged in the effects panel), which the
         // viewer's picture follows too.
@@ -950,12 +955,18 @@ struct ViewerHandlesOverlay: View {
 
     /// The Shape Designer: a click that lands on no handle picks the shape
     /// there; with Shift it joins those picked, or leaves them. One in a
-    /// group picks all of it, and a second click it alone.
+    /// group picks all of it, and a second click it alone. One on nothing
+    /// lets all of them go.
     private func pickShape() {
         guard let context = book.shown else { return }
         if let id = book.handle, let set = book.set, set.handles(context).contains(where: { $0.id == id && $0.zone == nil }) { return }
         let stack = context.clip.effects
-        guard let id = stack.shape(at: mapping.toFrame(book.startView), reach: 6 * mapping.pixelsPerPoint, context) else { return }
+        guard let id = stack.shape(at: mapping.toFrame(book.startView), reach: 6 * mapping.pixelsPerPoint, context) else {
+            guard ClickKeys.current.isDisjoint(with: [.command, .shift]) else { return }
+            source.state.shapePicks.clear()
+            source.effectsState.select(effect: nil)
+            return
+        }
         let group = stack.withShapeGroups([id]), whole = stack.map(\.id).filter(group.contains)
         if ClickKeys.current.contains(.shift) {
             source.state.shapePicks.clickAll(whole, adding: true, extending: false, in: stack.map(\.id))

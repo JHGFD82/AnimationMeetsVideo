@@ -813,6 +813,11 @@ struct TimelineEditorSurface<Library: View>: View {
                 activePanel.current = .sidePanel
                 graphs.designerCard?.focus()
             }
+            newObjects.deselectInDesign = { [graphs, canvas, effectsState] in
+                guard graphs.effectDesign?.kind == .shape else { return }
+                canvas.shapePicks.clear()
+                effectsState.select(effect: nil)
+            }
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)

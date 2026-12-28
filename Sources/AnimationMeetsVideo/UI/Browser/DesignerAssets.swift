@@ -6,14 +6,19 @@ import SwiftUI
 struct DesignerAssets: View {
     let hud: KeyframeGraphHUDs
     let onAdd: (PlacedShape) -> Void
+    /// A click beside the shapes, which picks none in the design either.
+    var onDeselect: () -> Void = {}
 
     /// Where it is in the window: the card covers its lower part.
     @State private var frame = CGRect.zero
+    /// The list's own, which a click beside the shapes can be anywhere in.
+    @State private var height: CGFloat = 0
 
     var body: some View {
         let clipID = hud.effectDesign?.clipID
         let timelineID = clipID.flatMap { hud.project.timeline(holdingClip: $0)?.id } ?? hud.project.rootTimelineID
         let shapes = hud.project.placedShapes(activeIn: timelineID).filter { $0.clipID != clipID && $0.hasDesignedShapes }
+        let covered = max(0, frame.maxY - (hud.designerCard?.top ?? .infinity))
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Assets")
@@ -41,9 +46,17 @@ struct DesignerAssets: View {
                 ScrollView {
                     ShapeAssetGrid(shapes: shapes, width: frame.width - 2 * Design.Space.group, action: "Add to the Design", onAdd: onAdd)
                         .padding(Design.Space.group)
+                        .frame(maxWidth: .infinity, minHeight: max(0, height - covered), alignment: .top)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            // The tile picked is the one with the keys.
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                            onDeselect()
+                        }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 // The last row clears the card.
-                .contentMargins(.bottom, max(0, frame.maxY - (hud.designerCard?.top ?? .infinity)), for: .scrollContent)
+                .contentMargins(.bottom, covered, for: .scrollContent)
                 .sunken(.sunken)
             }
         }

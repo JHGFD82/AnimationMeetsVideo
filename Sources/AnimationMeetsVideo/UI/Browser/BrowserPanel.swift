@@ -123,7 +123,7 @@ struct BrowserPanel: View {
                 .disabled(designsShapes)
                 .accessibilityHidden(designsShapes)
             if designsShapes, let graphs {
-                DesignerAssets(hud: graphs) { newObjects?.addToDesign?($0) }
+                DesignerAssets(hud: graphs, onAdd: { newObjects?.addToDesign?($0) }, onDeselect: { newObjects?.deselectInDesign?() })
             }
         }
         .clipped()

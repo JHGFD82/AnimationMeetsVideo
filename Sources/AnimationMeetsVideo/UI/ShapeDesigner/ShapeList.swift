@@ -6,7 +6,7 @@ import SwiftUI
 /// it joins the ones under it, and whether it shows.
 ///
 /// A click picks one, Command-click adds one, Shift-click picks up to one,
-/// and a double-click renames it. Dragging a row moves the shapes
+/// a double-click renames it, and a click under them picks none. Dragging a row moves the shapes
 /// picked in front of others or behind them; from the keyboard the arrows
 /// go through the rows, and with Option move the shapes. A group has a row
 /// over its shapes', which picks them all, and an arrow that folds them away.
@@ -24,6 +24,7 @@ struct ShapeList: View {
     /// over the line, from the top of the list.
     @State private var dragged: (ids: Set<UUID>, line: Int)?
     @State private var drag = EscapableDrag()
+    @State private var height: CGFloat = 0
 
     static let rowHeight: CGFloat = 32
     /// A group's shapes are in from its row by this.
@@ -51,6 +52,14 @@ struct ShapeList: View {
             }
             .coordinateSpace(.named(Self.space))
             .padding(.vertical, Design.Space.tight)
+            // Down to the end of the list, under the rows, whose own clicks
+            // come first.
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .top)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                isFocused = true
+                actions.deselect()
+            }
         }
         .overlay {
             if shapes.isEmpty {
@@ -62,9 +71,11 @@ struct ShapeList: View {
             }
         }
         .background(Design.Surface.sunken.color)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .contextMenu {
             Button("Paste") { actions.paste() }.disabled(ShapeDesignActions.copiedShapes == nil)
             Button("Select All") { actions.selectAll() }.disabled(shapes.isEmpty)
+            Button("Deselect All") { actions.pick([]) }.disabled(actions.picked.isEmpty)
         }
         .focusable()
         .focusEffectDisabled()

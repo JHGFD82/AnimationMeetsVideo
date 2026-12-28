@@ -29,6 +29,14 @@ struct ShapeDesignActions {
 
     func selectAll() { pick(shapes.map(\.id)) }
 
+    /// A click on nothing, in a list or on the picture: with none picked, no
+    /// settings and no handles show. One with Command or Shift, meant to add
+    /// to those picked, leaves them.
+    func deselect() {
+        guard ClickKeys.current.isDisjoint(with: [.command, .shift]) else { return }
+        pick([])
+    }
+
     // MARK: Editing
 
     /// Makes `change` to the clip's stack, at the playhead, as one step

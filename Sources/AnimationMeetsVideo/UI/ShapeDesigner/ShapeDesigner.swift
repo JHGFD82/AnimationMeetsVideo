@@ -27,10 +27,10 @@ struct ShapeDesigner<Settings: View>: View {
 
     private var actions: ShapeDesignActions { ShapeDesignActions(hud: hud, key: key, canvas: canvas, effects: effects) }
 
-    /// The one whose settings show.
+    /// The one whose settings show; none with nothing picked.
     private func shown(_ shapes: [Effect]) -> UUID? {
         if let id = effects.selectedEffectID, shapes.contains(where: { $0.id == id }) { return id }
-        return canvas.shapePicks.ordered(in: shapes.map(\.id)).last ?? shapes.last?.id
+        return canvas.shapePicks.ordered(in: shapes.map(\.id)).last
     }
 
     var body: some View {
@@ -78,12 +78,14 @@ struct ShapeDesigner<Settings: View>: View {
         .onChange(of: effects.selectedEffectID, initial: true) { _, id in
             if let id, shapes.contains(where: { $0.id == id }), !canvas.shapePicks.contains(id) { canvas.shapePicks.click(id) }
         }
-        .onChange(of: shapes.map(\.id)) { _, ids in
+        .onChange(of: shapes.map(\.id)) { before, ids in
+            // With nothing picked, nothing is until something is made.
+            let hadPicks = !canvas.shapePicks.items.isEmpty || before.isEmpty
             canvas.shapePicks.keep(only: ids)
             // One drawn is picked before the list has it.
             if let id = effects.selectedEffectID, ids.contains(id) {
                 if !canvas.shapePicks.contains(id) { canvas.shapePicks.click(id) }
-            } else if let next = canvas.shapePicks.ordered(in: ids).last ?? ids.last {
+            } else if hadPicks, let next = canvas.shapePicks.ordered(in: ids).last ?? ids.last {
                 if canvas.shapePicks.items.isEmpty { canvas.shapePicks.click(next) }
                 effects.select(effect: next)
             }

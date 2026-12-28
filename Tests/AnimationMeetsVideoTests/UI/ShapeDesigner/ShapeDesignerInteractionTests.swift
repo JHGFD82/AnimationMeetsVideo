@@ -130,6 +130,26 @@ struct ShapeDesignerInteractionTests {
         #expect(rig.effects.selectedEffectID == rig.front)
     }
 
+    /// A click under the rows picks none, and an edit from elsewhere leaves
+    /// it so; the arrows go on from the list's end.
+    @Test func aClickUnderTheRowsPicksNone() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(Card(rig: rig), size: Self.size, hearsScrolledTaps: true)
+        try await harness.settle(300)
+        try await harness.click(at: CGPoint(x: 90, y: row(5).y), flags: .command)
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.front])
+        try await harness.click(at: CGPoint(x: 90, y: row(5).y))
+        try await harness.settle(200)
+        #expect(rig.picks.isEmpty && rig.effects.selectedEffectID == nil)
+        rig.hud.onEdit { $0.removeEffect(rig.back, fromClip: rig.key.clipID, in: rig.key.timelineID) }
+        try await harness.settle(200)
+        #expect(rig.picks.isEmpty && rig.effects.selectedEffectID == nil)
+        harness.key(code: 125, characters: "\u{F701}")
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.front])
+    }
+
     /// The keys act on the shapes whichever part was clicked last:
     /// Illustrator's for the order, and the Edit menu's.
     @Test func theKeysArrangeCopyAndDelete() async throws {
@@ -208,10 +228,17 @@ struct ShapeDesignerInteractionTests {
         try await harness.click(at: place(310, 120), flags: .shift)
         try await harness.settle(200)
         #expect(rig.picks == [rig.back, rig.front] && rig.effects.selectedEffectID == rig.front)
-        // Beside them, nothing changes.
-        try await harness.click(at: place(-500, 0))
+        // Beside them, a Shift-click leaves them picked and a click none;
+        // the next on a shape picks it again.
+        try await harness.click(at: place(-500, 0), flags: .shift)
         try await harness.settle(200)
         #expect(rig.picks == [rig.back, rig.front])
+        try await harness.click(at: place(-500, 0))
+        try await harness.settle(200)
+        #expect(rig.picks.isEmpty && rig.effects.selectedEffectID == nil)
+        try await harness.click(at: place(-110, -120))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.back] && rig.effects.selectedEffectID == rig.back)
         #expect(rig.stack.allSatisfy { $0.combining == .separate })
     }
 

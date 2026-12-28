@@ -26,8 +26,9 @@ undo step once Done, and Cancel puts it all back.
   top as in Illustrator's Layers panel (the effects panel, whose stack is
   worked through from the top, has them the other way up). Each has its
   Combine choice, but for the one at the back, and an eye. A click picks
-  one, Command-click adds one, Shift-click picks up to one, and a
-  double-click renames it. Dragging a row moves those picked in
+  one, Command-click adds one, Shift-click picks up to one, a
+  double-click renames it, and a click under them picks none, as one
+  beside the shapes in the browser does. Dragging a row moves those picked in
   front of others or behind them. The right-click menu has everything else.
 - **The settings** of the shape picked last, as the effects panel has
   them, with their keyframes under the designer's one timeline
@@ -54,7 +55,9 @@ Paste takes the shapes of a shape clip copied on the timeline too.
 
 **On the picture**, a click on a shape picks it, the one in front first,
 and a Shift-click adds it to those picked or takes it out
-(`[Effect].shape(at:)`). The others picked have a thin outline, and the
+(`[Effect].shape(at:)`). A click on an empty part of the picture, with the
+arrow, picks none: then neither settings nor handles show until one is
+picked again. The others picked have a thin outline, and the
 one with the settings has the handles. Its Position handle, dragged or
 nudged, takes the others along (`TimelineClip.movingShapes`), but for one
 whose Position a Keyframing effect writes; a Path has that handle only
