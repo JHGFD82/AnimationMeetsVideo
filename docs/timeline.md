@@ -209,13 +209,12 @@ song does not.
   graph's values scroll without an end. The timeline's areas scroll up and
   down in system scroll views, which bounce on their own, as layer height
   zooms.
-- **Pinch has two axes.** The line between the two fingers as they land
-  decides: side by side zooms time, as above; one above the other zooms
-  **layer height** in the area under the pointer, and only there. The axis
-  holds for the rest of that pinch. **Option-pinch** always zooms layer
-  height. When the trackpad doesn't report finger positions, a pinch zooms
-  time and **Shift-pinch** zooms layer height. Layer height is also a
-  slider per area in the view options.
+- **Option-pinch**, or Shift-pinch, zooms **layer height** in the area
+  under the pointer, and only there. Layer height is also a slider per
+  area in the view options. The way the fingers lie doesn't choose the
+  axis: asking for their positions (`allowedTouchTypes`) has AppKit look
+  for the view under them through the whole window, which was nearly half
+  of the hit testing in the app's CPU reports (`TimelineInputMonitor`).
 - The timeline's header has two **zoom sliders**: time (the arrows across)
   and layer height (the arrows up and down). The height slider zooms every
   shown area's layers by the same ratio, so areas keep their heights
@@ -1083,7 +1082,7 @@ pictures included.
 
 Clips of sound alone (audio files and detached sound) draw their waveform,
 faded, behind their label once their layer is at least 64 points tall,
-fading in fully over the next 32: vertical zoom (a vertical pinch, or the
+fading in fully over the next 32: vertical zoom (an Option-pinch, or the
 area's layer height slider) is what brings them up. Only the part of the
 clip on screen is drawn, one mirrored bar every two points. A clip whose
 speed changes along it is drawn as far into the file as it plays at each

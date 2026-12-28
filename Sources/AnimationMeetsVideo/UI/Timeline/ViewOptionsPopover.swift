@@ -84,7 +84,7 @@ struct ViewOptionsPopover: View {
                             in: TimelineAreaLayout.layerHeightRange
                         )
                         .disabled(!areaLayout.isShown(kind))
-                        .help("Layer height in the \(kind.name.lowercased()) area; pinch up and down over it to change it too")
+                        .help("Layer height in the \(kind.name.lowercased()) area; Option-pinch over it to change it too")
                         .accessibilityLabel("\(kind.name) layer height")
                         .accessibilityValue("\(Int(areaLayout.layerHeight(kind).rounded())) points")
                     }

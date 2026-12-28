@@ -25,7 +25,7 @@ struct TimelineZoomSliders: View {
             }
             ZoomSlider(
                 fraction: $vertical, label: "Layer height", axis: .vertical,
-                help: "Layer height in every shown area (pinch up and down, or Option-pinch)",
+                help: "Layer height in every shown area (Option-pinch)",
                 onEditingChanged: onEditingChanged
             )
         }

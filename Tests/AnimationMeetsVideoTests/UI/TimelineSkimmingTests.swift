@@ -4,6 +4,17 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
+/// Which way a pinch over the timeline zooms.
+@Suite struct PinchAxisTests {
+    @Test func aPinchZoomsTimeAndWithOptionOrShiftLayerHeight() {
+        #expect(PinchAxis(flags: []) == .horizontal)
+        #expect(PinchAxis(flags: .command) == .horizontal)
+        #expect(PinchAxis(flags: .option) == .vertical)
+        #expect(PinchAxis(flags: .shift) == .vertical)
+        #expect(PinchAxis(flags: [.option, .shift]) == .vertical)
+    }
+}
+
 @MainActor private func runLoopPass() { RunLoop.main.run(until: Date()) }
 
 extension EventSuites {
@@ -116,6 +127,19 @@ extension EventSuites {
         try await hostEditor(skimming: false) { playback, window, monitor in
             movePointer(to: 500, over: monitor, in: window)
             #expect(playback.skimTime == nil)
+        }
+    }
+
+    /// One view asking for the fingers on the trackpad has the system send
+    /// them to the app, and AppKit then looks for the view under them,
+    /// through every view of the window.
+    @Test func nothingInTheEditorAsksForTheFingersOnTheTrackpad() async throws {
+        try await hostEditor(skimming: false) { _, window, _ in
+            func asking(in view: NSView) -> [String] {
+                (view.allowedTouchTypes.contains(.indirect) ? ["\(type(of: view))"] : []) + view.subviews.flatMap(asking)
+            }
+            let found = asking(in: try #require(window.contentView))
+            #expect(found.isEmpty)
         }
     }
 }

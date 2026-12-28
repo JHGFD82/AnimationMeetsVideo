@@ -4,6 +4,11 @@ import SwiftUI
 /// Which way a pinch zooms: across (time) or up and down (layer height).
 enum PinchAxis {
     case horizontal, vertical
+
+    /// Up and down with Option or Shift held, otherwise across.
+    init(flags: NSEvent.ModifierFlags) {
+        self = flags.isDisjoint(with: [.option, .shift]) ? .horizontal : .vertical
+    }
 }
 
 /// Pinch and scroll-wheel events over the view it backs, with the pointer's
@@ -11,12 +16,14 @@ enum PinchAxis {
 /// itself sideways; and where the pointer moves over it, for skimming. Vertical scrolling is left for the scroll views of the
 /// areas.
 ///
-/// A pinch zooms along the line between the two fingers as they land:
-/// side by side zooms time, one above the other zooms layer height. The
-/// axis is fixed for the rest of that pinch, so a pinch that drifts doesn't
-/// flip between the two. Without finger positions (some input devices
-/// don't report them) a pinch zooms time, or layer height with Shift.
-/// Option-pinch always zooms layer height, whatever the fingers do.
+/// A pinch zooms time, or layer height with Option or Shift.
+///
+/// It doesn't ask where the fingers are (`allowedTouchTypes`): one view
+/// that does has the system send every finger on the trackpad to the app
+/// while its window is key, and AppKit looks through all of the window's
+/// views for the one under them, about half a millisecond in the editor.
+/// They couldn't be had this way either: a touch belongs to the view that
+/// `hitTest` finds, which is never this one.
 struct TimelineInputMonitor: NSViewRepresentable {
     /// Called with the factor to scale by, the axis, the pointer's x in
     /// this view and the pointer in window coordinates (top-left origin,
@@ -70,13 +77,9 @@ struct TimelineInputMonitor: NSViewRepresentable {
         /// window, so the pointer leaving after either is never heard, and
         /// a skim left on took the place of the playhead for Space.
         private var leaveObservers: [NSObjectProtocol] = []
-        /// The axis of the pinch in progress, fixed once its fingers are seen.
-        private var pinchAxis: PinchAxis?
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
-            // Gesture events then carry the fingers on the trackpad.
-            allowedTouchTypes = [.indirect]
             // Has the window send mouse-moved events while the pointer is
             // over this view, and says when it leaves. Added once: with
             // `.inVisibleRect` AppKit keeps its rect to the visible one, so
@@ -133,13 +136,9 @@ struct TimelineInputMonitor: NSViewRepresentable {
                 onHover?(point.x)
                 return false
             case .magnify:
-                if event.phase == .began || event.phase == .mayBegin { pinchAxis = nil }
-                let axis = pinchAxis ?? axis(of: event)
-                if pinchAxis == nil, fingerSpread(of: event) != nil { pinchAxis = axis }
-                if event.phase == .ended || event.phase == .cancelled { pinchAxis = nil }
                 let height = window.contentView?.bounds.height ?? 0
                 let global = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
-                onMagnify?(1 + event.magnification, axis, point.x, global)
+                onMagnify?(1 + event.magnification, PinchAxis(flags: event.modifierFlags), point.x, global)
                 if event.phase == .ended || event.phase == .cancelled { onMagnifyEnded?() }
                 return true
             case .scrollWheel:
@@ -150,26 +149,6 @@ struct TimelineInputMonitor: NSViewRepresentable {
             default:
                 return false
             }
-        }
-
-        /// Option always zooms layer height. Otherwise the axis a pinch's
-        /// fingers lie along, or by Shift without them.
-        private func axis(of event: NSEvent) -> PinchAxis {
-            if event.modifierFlags.contains(.option) { return .vertical }
-            if let spread = fingerSpread(of: event) {
-                return abs(spread.width) >= abs(spread.height) ? .horizontal : .vertical
-            }
-            return event.modifierFlags.contains(.shift) ? .vertical : .horizontal
-        }
-
-        /// The distance between the first two fingers on the trackpad, in
-        /// points of the trackpad's own surface; nil without two fingers.
-        private func fingerSpread(of event: NSEvent) -> CGSize? {
-            let touches = Array(event.touches(matching: .touching, in: self))
-            guard touches.count >= 2 else { return nil }
-            let size = touches[0].deviceSize
-            let a = touches[0].normalizedPosition, b = touches[1].normalizedPosition
-            return CGSize(width: (a.x - b.x) * size.width, height: (a.y - b.y) * size.height)
         }
 
         func stopMonitoring() {
