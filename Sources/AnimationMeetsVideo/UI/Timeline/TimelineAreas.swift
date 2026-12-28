@@ -679,7 +679,10 @@ extension TimelineView {
                         visibleX: visibleX,
                         startsNearView: block.top <= areaHeight + LayerClipRow.cullMargin,
                         expandedJoint: block.expandedJoint,
-                        onSelectClip: { clip in host.dispatch(TimelineAction.selectClip(layer: layer.id, clip: clip)) },
+                        onSelectClip: { clip in
+                            editPoint = nil
+                            host.dispatch(TimelineAction.selectClip(layer: layer.id, clip: clip))
+                        },
                         resolveMove: { clip, pointer, start in resolveMove(clip, from: layer.id, pointer: pointer, to: start) },
                         onMoveClip: { clipID, target, newStart in
                             clipEdit(clipID) { host.dispatch(TimelineAction.moveClip(layer: layer.id, clip: clipID, toLayer: target, start: newStart)) }
@@ -743,6 +746,15 @@ extension TimelineView {
                         onSlip: { clipID, delta in
                             clipEdit(clipID) { host.dispatch(TimelineAction.slipClip(layer: layer.id, clip: clipID, by: delta)) }
                         },
+                        onTrimEdit: { clipID, edit, delta in
+                            clipEdit(clipID) { host.dispatch(TimelineAction.trimEdit(layer: layer.id, clip: clipID, edit, by: delta)) }
+                        },
+                        onCutPreview: { [host] in host.dispatch(TimelineAction.cutPreview(outgoing: $0, incoming: $1)) },
+                        onPickEditPoint: { clip, edit in
+                            host.dispatch(TimelineAction.selectClip(layer: layer.id, clip: clip))
+                            editPoint = EditPoint(layerID: layer.id, clipID: clip.id, edit: edit)
+                        },
+                        editPoint: editPoint?.layerID == layer.id ? editPoint : nil,
                         liveSnap: liveSnap,
                         snapTolerance: snapTolerance,
                         onSnapIndicator: { viewportModel.snapIndicator = $0 },

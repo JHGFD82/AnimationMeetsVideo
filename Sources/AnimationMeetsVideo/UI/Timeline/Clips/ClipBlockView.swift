@@ -45,7 +45,7 @@ struct ClipBlockView: View {
     @State var isTrimming = false
     /// The edge a trim drag holds at the end of the clip's footage (its
     /// file's or its scene's), drawn red; nil while there is more.
-    @State private var footageStop: Edge?
+    @State var footageStop: ClipEdge?
     /// The iteration an Arrow drag has broken off a looped clip, drawn
     /// beside `preview`, which is the rest of it.
     @State private var loopPiece: TimelineClip?
@@ -95,7 +95,7 @@ struct ClipBlockView: View {
     @State private var flashRefused = false
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
     /// Scrolls the timeline while a move or trim holds the pointer at an edge.
-    @Environment(TimelineAutoScroll.self) private var autoScroll: TimelineAutoScroll?
+    @Environment(TimelineAutoScroll.self) var autoScroll: TimelineAutoScroll?
     /// The timecode over the pointer while the block, one of its edges or
     /// a mark on it is dragged.
     @Environment(DragTimecodeReadout.self) var readout: DragTimecodeReadout?
@@ -403,9 +403,9 @@ struct ClipBlockView: View {
             .offset(x: drawnX)
             .offset(carry)
             .offset(arrival)
-            // The arrow, retime and loop tools move the clip; the slip tool
-            // slides its footage under it, like film under a window: right brings earlier
-            // frames in. One gesture for both, which only begins past
+            // The arrow, retime and loop tools move the clip; the trim tool
+            // slips its footage under it, like film under a window: right brings earlier
+            // frames in, or with Option slides the clip. One gesture for all, which only begins past
             // three points, so a click is left to the taps below and
             // doesn't end a drag that never began. Measured in window
             // coordinates: the block moves (and resizes) as the preview
@@ -461,6 +461,7 @@ struct ClipBlockView: View {
                 trimHandle(edge: .trailing, liveX: liveX, liveWidth: liveWidth)
                 if model.tool == .arrow { transitionSideHandles(of: shown, liveX: liveX) }
             }
+            if model.tool == .trim, !model.isLocked, !model.hasNoTime { trimParts(liveX: liveX, liveWidth: liveWidth) }
             musicLinkMarks(of: shown)
             if let loopPiece { brokenOff(loopPiece) }
             if model.tool == .blade, let bladeX {
@@ -770,6 +771,9 @@ struct ClipBlockView: View {
     private var pointer: TimelinePointer? {
         // Nothing to grab on a clip open in the motion designer.
         if model.isLocked || isCopying { return nil }
+        // Whichever the drag is, whatever the Option key does since.
+        if drag.kind == .slip { return .trim(.slip) }
+        if case .trimEdit(let edit) = drag.kind { return .trim(.init(edit)) }
         return .clip(model.tool, isCarried: isLifted)
     }
 
@@ -818,7 +822,8 @@ struct ClipBlockView: View {
     /// moves them all.
     private func dragChanged(_ value: DragGesture.Value) {
         if drag.kind == nil {
-            guard let kind = ClipDragBook.Kind(tool: model.tool) else { return }
+            guard let kind = ClipDragBook.Kind(tool: model.tool, isSliding: ClickKeys.current.contains(.option)) else { return }
+            guard kind == .move || !model.hasNoTime else { return }
             drag.begin(kind) { cancelDrag() }
         }
         guard !drag.isCancelledDrag else { return }
@@ -826,6 +831,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveChanged(value)
         case .move: moveChanged(value)
         case .slip: slipChanged(value)
+        case .trimEdit(let edit): trimEditChanged(edit, translation: value.translation.width, pointer: value.location)
         case .trim, .retime, .loop, .loopPoint, nil: break
         }
     }
@@ -837,6 +843,7 @@ struct ClipBlockView: View {
         case .move where model.isInGroup: groupMoveEnded()
         case .move: moveEnded(liveX: liveX)
         case .slip: slipEnded()
+        case .trimEdit(let edit): trimEditEnded(edit)
         case .trim, .retime, .loop, .loopPoint, nil: break
         }
     }
@@ -847,6 +854,7 @@ struct ClipBlockView: View {
     func cancelDrag() {
         drag.cancel()
         drag.slipDelta = nil
+        drag.trimMoved = nil
         autoScroll?.end()
         CopyDragCursor.end()
         if isCopying { isCopying = false }
@@ -868,6 +876,7 @@ struct ClipBlockView: View {
             if carry != .zero { carry = .zero }
             endDrop()
             sendGroupMove(nil)
+            sendTrimEditDraft(nil, of: drag.kind)
         }
     }
 
@@ -1027,7 +1036,12 @@ struct ClipBlockView: View {
         let changed = preview.map { $0 != model.clip } ?? false
         sendSlipDraft(nil, committing: changed)
         if changed, let slipDelta = drag.slipDelta {
-            commitDrop { handlers.onSlip(slipDelta) }
+            commitDrop {
+                let made = handlers.onSlip(slipDelta)
+                // Refused, the clips after it go back too.
+                if !made { sendSlipDraft(nil, committing: false) }
+                return made
+            }
         } else {
             endDrop()
         }

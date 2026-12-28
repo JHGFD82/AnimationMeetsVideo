@@ -116,15 +116,17 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
 | M | Put a marker at the playhead on the selected clips or section, or on the timeline with nothing selected; again to take it away |
 | ⇧M / ⇧⌘M | Go to the next marker, or the one before |
-| ⌥, / ⌥. | Move the marker at the playhead a frame, the playhead with it; ten with Shift (with the Retime and Loop tools these are the tool's) |
+| ⌥, / ⌥. | Move the marker at the playhead a frame, the playhead with it; ten with Shift (with the Trim, Retime and Loop tools these are the tool's) |
 | ⌥↑ / ⌥↓ | Move the selected clips up or down a layer together, keeping their times, and past the last onto a new layer: the keyboard path for dragging clips across layers and past them. VoiceOver's actions on a clip do it too |
 | , / . and ⌥, / ⌥. | With the retime tool, retime the selected clip instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the retime tool's drags |
 | , / . and ⌥, / ⌥. | With the loop tool, repeat the selected clip further or less far instead: its end a frame earlier or later, with Option its start; ten with Shift. The keyboard path for the loop tool's drags |
+| [ / ] / \\ | With the trim tool, pick the end of the clip before the cut nearest the playhead, the start of the one after it, or both (announced). Then , / . ripple or roll it a frame; ten with Shift |
+| , / . and ⌥, / ⌥. | With the trim tool and no cut picked, slip the selected clip a frame, or with Option slide it; ten with Shift. With the row above, the keyboard path for the trim tool's drags; VoiceOver has them as actions on a clip while the tool is out |
 | Delete | Delete the selected loop region, section, layer, transition, clip, or the clips picked together |
 | Escape | Select nothing (no clip, layer, section, loop region or lasso); not during a value drag, a drag in the tracks (a clip, lasso, section, keyframe, transition side, music point, mark of singing or layer header), or a drag on an EQ or tone graph, a curve's edge slider or a Keyframing range handle, which it cancels |
 | ⌘A | Pick every clip of the timeline together, for Cut, Copy, Duplicate, Delete, the nudge keys and Put Selection in New Timeline (a lasso, Command-click and Shift-click pick some with the pointer; a clip's VoiceOver actions Add to selection and Remove from selection do it one clip at a time, and Move selection one frame earlier or later moves them) |
 | ⌘X / ⌘C / ⌘V / ⌘D | Cut, copy, paste at the playhead, or duplicate the selected clip, or all the clips picked together (or the selected effect in the effects panel); also in the Edit menu |
-| A / B / Y / R / O | Arrow, blade, slip, retime and loop tools |
+| A / B / T / R / O | Arrow, blade, trim, retime and loop tools; Y is trim too. Held, a key picks its tool only until it is let go |
 | N | Snapping on or off |
 | = / − / \\ | Zoom in, zoom out, fit the timeline to the window |
 | ⇧L | Show or hide volume rows (position, scale, rotation and opacity are in the effects panel) |

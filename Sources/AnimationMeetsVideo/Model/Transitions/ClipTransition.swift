@@ -524,7 +524,7 @@ extension EditingProject {
     }
 
     /// Whether an end and a start are the same cut.
-    private static func meet(_ end: CMTime, _ start: CMTime) -> Bool {
+    static func meet(_ end: CMTime, _ start: CMTime) -> Bool {
         CMTimeAbsoluteValue(CMTimeSubtract(start, end)) < Timeline.abutmentTolerance
     }
 

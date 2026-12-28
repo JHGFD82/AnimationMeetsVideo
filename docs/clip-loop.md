@@ -46,8 +46,8 @@ Chosen while writing this, and accepted by the owner.
 - **Partial iterations.** The Loop tool stops on any frame, not only
   after a whole iteration, and iteration ends are snap targets.
 - **Which end of the footage a loop point moves.** The out point (the in
-  point of a backwards clip). To change where iterations begin, use
-  Slip.
+  point of a backwards clip). To change where iterations begin, slip it
+  with the Trim tool.
 - **Extending to the left** continues the pattern backwards, so the
   first iteration may be partial and nothing already there changes.
 - **Limits of an iteration.** At least one timeline frame; at most the
@@ -63,9 +63,10 @@ Chosen while writing this, and accepted by the owner.
 - **Retime with a partial iteration at the dragged edge.** The loop
   point that stays put is at least one whole iteration from the pointer,
   so a sliver can't make the speed leap.
-- **Slip** moves the in and out points of all iterations together.
+- **A slip** moves the in and out points of all iterations together.
   Keyframes stay where they are on the timeline, unlike an ordinary
-  clip's, which go with the footage.
+  clip's, which go with the footage. The Trim tool's ripple and roll
+  refuse a looped clip's edges, which are the Loop tool's.
 - **Moving, copying, color, on and off** treat it as one clip.
 - **Transitions** at its ends play on into further iterations, so a
   looped clip always has spare footage.

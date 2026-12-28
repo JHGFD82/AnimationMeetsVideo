@@ -225,7 +225,7 @@ struct TransitionFootageLane: View {
             edgeHandle(atX: endX) { delta in .resized(.trailing, by: delta) }
 
             // Like film under a window: dragging right brings earlier frames in.
-            if tool == .slip {
+            if tool == .trim {
                 slipHandle(atX: cutX, y: 0, edit: { .slipOut(CMTimeSubtract(.zero, $0)) })
                     .help("Drag to slip the outgoing clip: the cut stays, its footage moves")
                 slipHandle(atX: cutX, y: Self.height / 2, edit: { .slipIn(CMTimeSubtract(.zero, $0)) })
@@ -268,7 +268,7 @@ struct TransitionFootageLane: View {
         }
         .frame(width: 12, height: Self.height / 2)
         .contentShape(Rectangle())
-        .timelinePointer(.sideways(.slip), .transition)
+        .timelinePointer(.trim(.slip), .transition)
         .offset(x: cutX - 6, y: y)
         .gesture(drag(edit))
     }

@@ -15,10 +15,26 @@ import Testing
         #expect(areApart(edges.map(\.cursor)))
         let offClips = TimelineTool.allCases.map { TimelinePointer.tool($0) }
         #expect(areApart(offClips.map(\.cursor)))
+        #expect(areApart(TimelinePointer.TrimAction.allCases.map { TimelinePointer.trim($0).cursor }))
         // Carried, a clip is in hand whatever tool took it; a slip carries
         // nothing.
         #expect(TimelinePointer.clip(.retime, isCarried: true) == .closedHand)
-        #expect(TimelinePointer.clip(.slip, isCarried: true) == .sideways(.slip))
+        #expect(TimelinePointer.clip(.trim, isCarried: true) == .trimMiddle)
+    }
+
+    /// Over a clip's middle the Trim tool slips, and slides with Option:
+    /// the key alone changes the pointer, and only there.
+    @Test func optionTurnsTheSlipPointerIntoTheSlides() {
+        defer { NSCursor.arrow.set() }
+        let pointers = TimelinePointers()
+        pointers.moved(over: "clip", .trimMiddle, .clip, at: 1)
+        pointers.modifiersChanged(to: .option)
+        #expect(pointers.shown == .trim(.slide))
+        pointers.modifiersChanged(to: [])
+        #expect(pointers.shown == .trim(.slip))
+        pointers.moved(over: "cut", .trim(.roll), .edge, at: 1)
+        pointers.modifiersChanged(to: .option)
+        #expect(pointers.shown == .trim(.roll))
     }
 
     /// The edge is over the clip, which is over the track; each has the

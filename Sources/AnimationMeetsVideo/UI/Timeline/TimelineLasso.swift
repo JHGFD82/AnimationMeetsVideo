@@ -489,13 +489,14 @@ extension TimelineView {
         selectedLayerID = nil
         selectedSectionID = nil
         isLoopSelected = false
+        editPoint = nil
         host.dispatch(.selectLayer)
     }
 
     /// Whether anything is selected in this timeline for `clearSelection`
     /// to let go of.
     var hasAnythingSelected: Bool {
-        isLoopSelected || hasOtherThanLoopSelected
+        isLoopSelected || editPoint != nil || hasOtherThanLoopSelected
     }
 
     /// Whether a clip, clips, a layer or a section is selected: what

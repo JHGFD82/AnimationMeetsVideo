@@ -120,13 +120,13 @@ final class EventHarness {
     }
 
     /// Presses at `from` and drags to `to` in `steps`, leaving the button
-    /// down.
-    func press(at from: CGPoint, dragTo to: CGPoint, steps: Int = 8) async throws {
-        mouse(.leftMouseDown, at: from)
+    /// down; `flags` are the modifiers held all the way.
+    func press(at from: CGPoint, dragTo to: CGPoint, steps: Int = 8, flags: NSEvent.ModifierFlags = []) async throws {
+        mouse(.leftMouseDown, at: from, flags: flags)
         try await settle()
         for step in 1...steps {
             let t = CGFloat(step) / CGFloat(steps)
-            mouse(.leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+            mouse(.leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), flags: flags)
             try await settle(30)
         }
     }

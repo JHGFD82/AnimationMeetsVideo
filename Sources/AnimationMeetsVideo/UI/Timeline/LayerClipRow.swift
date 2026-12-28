@@ -143,6 +143,14 @@ struct LayerClipRow: View {
     let onBlade: (UUID, CMTime) -> Void
     /// Slips a clip's footage by a time (positive plays later footage).
     let onSlip: (UUID, CMTime) -> Bool
+    /// Ripples, rolls or slides a clip by a time (the Trim tool).
+    var onTrimEdit: (UUID, TrimEdit, CMTime) -> Bool = { _, _, _ in false }
+    /// The clips either side of what the Trim tool is moving, for the viewer.
+    var onCutPreview: (TimelineClip?, TimelineClip?) -> Void = { _, _ in }
+    /// A click with the Trim tool on a clip's edge, or on a cut.
+    var onPickEditPoint: (TimelineClip, TrimEdit) -> Void = { _, _ in }
+    /// The edge or cut picked on this layer, for the keys to move.
+    var editPoint: EditPoint?
     /// What edges snap to, or nil with snapping off, read as a drag snaps
     /// (not compared in `==`, since it holds where every layer's clips are),
     /// and how close they must come.
@@ -233,6 +241,12 @@ struct LayerClipRow: View {
     /// VoiceOver goes through every layer's clips, in view or not.
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var followerShift: FollowerShift?
+    /// What a drag of the Trim tool's comes to: the clips beside the dragged
+    /// one are drawn as it leaves them, until the edit arrives.
+    @State private var trimDraft: TrimEditResult?
+    /// Where the clips were as that drag began: once the edit arrives they
+    /// are where they go, and shifting them again would show it twice.
+    @State private var trimDraftStarts: [UUID: CMTime] = [:]
     /// The clip being moved or trimmed: drawn above its neighbors, and
     /// drawn wherever it is, so a drag scrolled away from it goes on.
     @State private var liftedClipID: UUID?
@@ -276,6 +290,10 @@ struct LayerClipRow: View {
         if let groupMove, groupSelected.contains(clip.id), clip.id != liftedClipID {
             return groupMove.seconds * pixelsPerSecond
         }
+        if let following = trimDraft?.following {
+            guard clip.id != liftedClipID, clip.startOffset >= following.after, trimDraftStarts[clip.id] == clip.startOffset else { return 0 }
+            return following.by.seconds * pixelsPerSecond
+        }
         guard let followerShift, clip.id != followerShift.clipID, clip.startOffset >= followerShift.after else { return 0 }
         return followerShift.shift.seconds * pixelsPerSecond
     }
@@ -297,6 +315,28 @@ struct LayerClipRow: View {
             onTrimPreview(nil, .both)
             if !committing { followerShift = nil }
         }
+    }
+
+    /// A drag of the Trim tool's: those after a ripple follow it, those it
+    /// trims are drawn trimmed, and the viewer shows the frames at the cut.
+    /// Nil when it was dropped with nothing edited.
+    private func trimEditDraft(of clip: TimelineClip, _ edit: TrimEdit, _ draft: TrimEditResult?) {
+        if trimDraft == nil, draft != nil {
+            trimDraftStarts = Dictionary(uniqueKeysWithValues: layer.clips.map { ($0.id, $0.startOffset) })
+        }
+        trimDraft = draft
+        guard let draft else { return onTrimPreview(nil, .both) }
+        let beside = project.clipsBeside(edit, of: clip.id, among: draft.layer.clips)
+        onCutPreview(beside.outgoing, beside.incoming)
+    }
+
+    /// The clip as a drag of the Trim tool's beside it leaves it. The one
+    /// dragged draws its own preview. One that follows a ripple too is
+    /// moved by `shiftX`, as those that only follow are.
+    private func drafted(_ clip: TimelineClip) -> TimelineClip {
+        guard let trimDraft, clip.id != liftedClipID, var draft = trimDraft.clip(clip.id) else { return clip }
+        if trimDraft.following != nil { draft.startOffset = clip.startOffset }
+        return draft
     }
 
     /// How far either side of the view clips are still drawn, so a scroll
@@ -350,6 +390,7 @@ struct LayerClipRow: View {
                 || pushed[clip.id] != nil || browser[clip.id] != nil
                 || (groupMove != nil && groupSelected.contains(clip.id))
                 || followerShift.map { clip.startOffset >= $0.after } == true
+                || trimDraft.map { $0.clip(clip.id) != nil || $0.following.map { clip.startOffset >= $0.after } == true } == true
         }
     }
 
@@ -526,7 +567,7 @@ struct LayerClipRow: View {
             splitsChannels: showsChannels,
             marksSinging: layer.kind == .music && marksSinging,
             transitionsTaken: project.transitionsTaken(by: clip),
-            joinedLead: project.joinedLead(of: clip, among: layer.clips),
+            joinedLead: project.joinedLead(of: clip, among: trimDraft?.layer.clips ?? layer.clips),
             isSelected: isSelected || isInGroup,
             isInGroup: isInGroup,
             groupSpansLayers: isInGroup && groupSpansLayers,
@@ -538,6 +579,10 @@ struct LayerClipRow: View {
             height: height,
             visibleX: Self.cut(of: clip, pixelsPerSecond: pixelsPerSecond, by: visibleX),
             tool: tool,
+            cuts: tool != .trim ? ClipCuts() : ClipCuts(
+                leading: project.neighbour(of: clip, at: .leading, among: layer.clips) != nil,
+                trailing: project.neighbour(of: clip, at: .trailing, among: layer.clips) != nil
+            ),
             acceptsEffects: project.hasEffectStack(clip),
             acceptsSoundEffects: project.playsAudio(clip),
             effectCount: clip.effects.count { $0.part == nil && $0.kind != .patternClip } + clip.audioEffects.count,
@@ -700,12 +745,28 @@ struct LayerClipRow: View {
                 return end
             },
             refusal: { project.refusal(of: $0, for: clip, on: layer.kind) },
+            resolveTrimEdit: { edit, delta in
+                project.resolvedTrimEdit(edit, of: clip.id, in: timelineID, layer: layer.id, by: delta, sceneTracks: sceneTracks())
+            },
+            onTrimEdit: { edit, delta in onTrimEdit(clip.id, edit, delta) },
+            onTrimEditDraft: { edit, draft in trimEditDraft(of: clip, edit, draft) },
+            trimEditRefusal: { project.refusal(of: $0, to: clip.id, in: timelineID, layer: layer.id) },
+            onPickEditPoint: { onPickEditPoint(clip, $0) },
             markers: markers,
             adjoiningClip: { edge in
                 EdgeDragRelay.adjoining(clip, at: edge, among: layer.clips, pixelsPerSecond: pixelsPerSecond)
             },
             edgeRelay: edgeRelay
         )
+    }
+
+    /// The project with the layer as a drag of the Trim tool's leaves it,
+    /// for where its transitions are drawn.
+    private var draftedProject: EditingProject {
+        guard let trimDraft else { return project }
+        var copy = project
+        copy.updateLayer(layer.id, in: timelineID) { $0.clips = trimDraft.layer.clips }
+        return copy
     }
 
     var body: some View {
@@ -715,6 +776,7 @@ struct LayerClipRow: View {
         let _ = sliverActions.onDropHover = { pointerMoved(toX: $0) }
         // One copy of the row for every clip's handlers to be made from.
         let makeHandlers = blockHandlers
+        let shownProject = draftedProject
         ZStack(alignment: .topLeading) {
             if !narrow.isEmpty {
                 ClipSlivers(slivers: narrow.map(sliver), height: height, actions: sliverActions)
@@ -723,7 +785,7 @@ struct LayerClipRow: View {
             }
             ForEach(blocks) { clip in
                 ClipBlockView(
-                    model: blockModel(for: clip),
+                    model: blockModel(for: drafted(clip)),
                     handlers: handlerStore.box(for: clip.id, offering: offered(for: clip)) { makeHandlers(clip) }
                 )
                 .equatable()
@@ -733,8 +795,11 @@ struct LayerClipRow: View {
                 // edit moves them. What is animated is the place in time,
                 // start plus the shift, so zooming doesn't move it, and
                 // when a move lands the shift and the new start cancel out
-                // and nothing glides twice.
-                .animation(Design.Motion.respecting(Design.Motion.glide), value: placeInTime(of: clip))
+                // and nothing glides twice. Under the Trim tool they keep
+                // up with the edge they follow instead.
+                .animation(
+                    Design.Motion.respecting(Design.Motion.glide), value: trimDraft == nil ? placeInTime(of: clip) : clip.startOffset.seconds
+                )
                 .zIndex(liftedClipID == clip.id ? 1 : hovered == clip.id ? 0.5 : 0)
                 // A hidden layer's clips are faded, as a turned-off clip
                 // is, though their own look says nothing changed.
@@ -742,7 +807,7 @@ struct LayerClipRow: View {
             }
             // Transitions joining two clips sit over the cut, on top of both.
             ForEach(clips.filter { $0.transitionIn != nil }) { clip in
-                if let joint = project.joint(at: clip.id, in: timelineID, layer: layer.id) {
+                if let joint = shownProject.joint(at: clip.id, in: timelineID, layer: layer.id) {
                     let isSelected = selection?.layerID == layer.id && selection?.timelineClipID == clip.id
                         && selection?.transitionEdge == .leading
                     JoinedTransitionBridge(
@@ -771,15 +836,21 @@ struct LayerClipRow: View {
                         },
                         onResize: { edit in onApplyJointEdit(clip.id, edit) }
                     )
-                    // The edges it covers are what the retime and loop
-                    // tools drag.
+                    // The edges it covers are what the trim, retime and
+                    // loop tools drag.
                     .allowsHitTesting(!tool.reachesUnderTransitions)
-                    .offset(x: shiftX(of: clip), y: shiftY(of: clip))
+                    // Already where a drag of the Trim tool's has it.
+                    .offset(x: trimDraft == nil ? shiftX(of: clip) : 0, y: shiftY(of: clip))
                 }
+            }
+            if let editPoint, tool == .trim, let clip = (trimDraft?.layer ?? layer).clips.first(id: editPoint.clipID) {
+                EditPointMark(edit: editPoint.edit, height: height)
+                    .offset(x: EditPointMark.x(of: editPoint.edit, on: clip, pixelsPerSecond: pixelsPerSecond))
             }
         }
         .onChange(of: layer.clips) { _, clips in
             followerShift = nil
+            trimDraft = nil
             handlerStore.keep(only: Set(clips.map(\.id)))
         }
         // offset() shifts rendering without changing the size a view reports
@@ -846,7 +917,7 @@ extension LayerClipRow: Equatable {
                 && lhs.pixelsPerSecond == rhs.pixelsPerSecond && lhs.width == rhs.width && lhs.height == rhs.height
                 && lhs.showsChannels == rhs.showsChannels && lhs.visibleX == rhs.visibleX
                 && lhs.expandedJoint == rhs.expandedJoint
-                && lhs.pushed == rhs.pushed && lhs.tool == rhs.tool
+                && lhs.pushed == rhs.pushed && lhs.tool == rhs.tool && lhs.editPoint == rhs.editPoint
                 && lhs.snapTolerance == rhs.snapTolerance
                 && lhs.showsVolumeLines == rhs.showsVolumeLines
                 && lhs.structure == rhs.structure && lhs.musicMarks == rhs.musicMarks

@@ -1140,8 +1140,14 @@ struct TimelineEditorSurface<Library: View>: View {
             project.split(clipID, in: timelineID, layer: layerID, atTimelineTime: time)
         case .slipClip(let layerID, let clipID, let delta):
             placeClips { $0.slipClip(clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks) }
+        case .trimEdit(let layerID, let clipID, let edit, let delta):
+            placeClips { $0.applyTrimEdit(edit, of: clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks) }
         case .trimPreview(let clip, let frames):
             showTrimPreview(of: clip, frames: frames)
+        case .cutPreview(let outgoing, let incoming):
+            trimPreview.showCut(
+                outgoing: outgoing.flatMap(trimPreviewFrames)?.last, incoming: incoming.flatMap(trimPreviewFrames)?.first
+            )
         case .editProject(let change):
             placeClips(change)
         case .setShowsEffects(let on):
@@ -1198,40 +1204,44 @@ struct TimelineEditorSurface<Library: View>: View {
     /// pictures from a file, and nested timelines, have frames; a nested
     /// timeline's are its own, timed in its frames.
     private func showTrimPreview(of clip: TimelineClip?, frames: TrimPreviewFrames) {
-        guard let clip, let timeline else {
+        guard let clip else {
             trimPreview.clear()
             showLastFrame()
             return
         }
+        guard let (first, last) = trimPreviewFrames(of: clip) else { return trimPreview.clear() }
+        trimPreview.show(
+            first.source, first: first.time, last: last.time, labelFirst: first.label, labelLast: last.label,
+            labelFrameRate: first.labelFrameRate, frames: frames
+        )
+    }
+
+    /// The first and last frames a clip plays; nil for one without.
+    private func trimPreviewFrames(of clip: TimelineClip) -> (first: TrimPreviewFrame, last: TrimPreviewFrame)? {
+        guard let timeline else { return nil }
         let finalFrame = CMTimeMaximum(clip.trimStart, CMTimeSubtract(clip.trimEnd, timeline.frameDuration))
         // Backwards, the clip starts on its trim's last frame.
         let (first, last) = clip.isReversed ? (finalFrame, clip.trimStart) : (clip.trimStart, finalFrame)
         switch clip.source {
         case .media(let mediaID):
-            guard let media = project.mediaClip(id: mediaID), media.kind == .video, let url = media.url else { break }
+            guard let media = project.mediaClip(id: mediaID), media.kind == .video, let url = media.url else { return nil }
             let fold = clip.sourceFold(in: media)
-            trimPreview.show(
-                .file(url),
-                first: media.fileTime(forSourceTime: fold?.nearest(first) ?? first),
-                last: media.fileTime(forSourceTime: fold?.nearest(last) ?? last),
-                labelFirst: first,
-                labelLast: last,
-                frames: frames
-            )
-            return
+            func frame(_ time: CMTime) -> TrimPreviewFrame {
+                TrimPreviewFrame(source: .file(url), time: media.fileTime(forSourceTime: fold?.nearest(time) ?? time), label: time)
+            }
+            return (frame(first), frame(last))
         case .timeline(let nestedID):
-            guard let preview = nestedPreviews.preview(of: nestedID) else { break }
+            guard let preview = nestedPreviews.preview(of: nestedID) else { return nil }
             // A pattern's picture there, which goes on past its end.
             let fold = project.sourceFold(of: clip), isStill = project.isStillPattern(clip)
-            trimPreview.show(
-                .timeline(preview), first: isStill ? .zero : fold?.nearest(first) ?? first, last: isStill ? .zero : fold?.nearest(last) ?? last, labelFirst: first, labelLast: last,
-                labelFrameRate: project.timeline(id: nestedID)?.frameRate, frames: frames
-            )
-            return
+            let rate = project.timeline(id: nestedID)?.frameRate
+            func frame(_ time: CMTime) -> TrimPreviewFrame {
+                TrimPreviewFrame(source: .timeline(preview), time: isStill ? .zero : fold?.nearest(time) ?? time, label: time, labelFrameRate: rate)
+            }
+            return (frame(first), frame(last))
         default:
-            break
+            return nil
         }
-        trimPreview.clear()
     }
 
     /// Selects the transition at an end of the clip selected.

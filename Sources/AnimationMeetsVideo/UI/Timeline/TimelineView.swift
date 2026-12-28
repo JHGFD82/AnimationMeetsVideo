@@ -194,6 +194,10 @@ struct TimelineView: View {
     /// Whether the lasso, let go, is fading out.
     @State var lassoFading = false
     @State var tool: TimelineTool = .arrow
+    /// A tool's key while it is down, which may only borrow the tool.
+    @State var toolHold: ToolHold?
+    /// The edge or cut picked with the Trim tool, for the keys to move.
+    @State var editPoint: EditPoint?
     /// The marker being named, and the name typed for it so far.
     @State var renamingMarker: PlacedMarker?
     @State var markerName = ""
@@ -546,6 +550,9 @@ struct TimelineView: View {
         }
         .padding(.top, topPadding)
         .background(KeyPressMonitor(handler: handleKey))
+        .background(KeyReleaseMonitor(onRelease: keyReleased))
+        .background(FlagsMonitor { TimelinePointers.shared.modifiersChanged(to: $0) })
+        .onChange(of: tool) { _, _ in editPoint = nil }
         .background(WindowReader { [hostWindow] in hostWindow.window = $0 })
         // The menus rest while a song is beat matched, or clips
         // are in the motion designer.
@@ -612,6 +619,7 @@ struct TimelineView: View {
         // New objects go on the layer selected here.
         .onChange(of: selectedLayerID, initial: true) { _, id in newObjects?.currentLayerID = id }
         .onChange(of: selection) { _, newValue in
+            if editPoint != nil, newValue?.timelineClipID != editPoint?.clipID { editPoint = nil }
             if let newValue {
                 if newValue.timelineID == timelineID { selectionAnchor = newValue.timelineClipID }
                 selectedLayerID = nil
@@ -662,6 +670,7 @@ struct TimelineView: View {
             groupSelection = []
             isLoopSelected = false
             highlightedFocus = nil
+            editPoint = nil
         }
         // After this update, so a focus that also switched the timeline
         // comes after the reset above.

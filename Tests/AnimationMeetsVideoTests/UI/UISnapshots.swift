@@ -4586,7 +4586,7 @@ struct UISnapshots {
         }
         let view = VStack(alignment: .leading, spacing: 14) {
             row(nested)
-            row(slipped, tool: .slip)
+            row(slipped, tool: .trim)
         }
         .padding(20)
         .environment(previews)
@@ -5632,6 +5632,7 @@ struct UISnapshots {
             TimelineTool.allCases.map { .tool($0) },
             TimelineTool.allCases.map { .clip($0, isCarried: false) },
             TimelineTool.allCases.filter(\.dragsEdges).map { .sideways($0) } + [.transitionLength, .closedHand],
+            TimelinePointer.TrimAction.allCases.map { .trim($0) },
         ]
         let view = VStack(spacing: 16) {
             ForEach(rows.indices, id: \.self) { row in
@@ -5650,6 +5651,29 @@ struct UISnapshots {
         .padding(12)
         .background(Design.Surface.sunken.color)
         .preferredColorScheme(.dark)
-        try SnapshotSupport.render(view, "timeline-pointers", size: CGSize(width: 500, height: 270))
+        try SnapshotSupport.render(view, "timeline-pointers", size: CGSize(width: 500, height: 356))
+    }
+
+    /// The Trim tool: a row with a cut picked for the keys to roll, one
+    /// with the end of a clip picked and one with the start, and the
+    /// viewer's two frames at a cut.
+    @Test func trimTool() throws {
+        let row = TrimRowFixture()
+        let model = TrimPreviewModel()
+        model.showCut(
+            outgoing: TrimPreviewFrame(source: .file(URL(fileURLWithPath: "/dev/null")), time: .zero, label: CMTime(value: 47, timescale: 24)),
+            incoming: TrimPreviewFrame(source: .file(URL(fileURLWithPath: "/dev/zero")), time: .zero, label: CMTime(value: 100, timescale: 24))
+        )
+        let view = VStack(alignment: .leading, spacing: 14) {
+            ForEach([TrimEdit.roll(.leading), .ripple(.leading), .ripple(.trailing)], id: \.self) { edit in
+                row.view(editPoint: EditPoint(layerID: row.layerID, clipID: row.b, edit: edit))
+            }
+            TrimPreviewOverlay(model: model, frameRate: 24, aspectRatio: 16.0 / 9)
+        }
+        .padding(20)
+        .background(Design.Surface.base.color)
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "trim-tool", size: CGSize(width: 640, height: 440))
+        model.clear()
     }
 }

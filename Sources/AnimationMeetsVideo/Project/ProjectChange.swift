@@ -286,6 +286,7 @@ private struct Describer {
                 // Named as it was: a trim can move a clip into another scene.
                 return Found(name: edit.name(for: clipLabel(changed[0].old.clip, in: before)), what: edit.what, ids: ids + edit.ids)
             }
+            if let found = trimEdit(changed.map { (old: $0.old.clip, new: $0.new.clip) }, ids: ids, before: before) { return found }
             // The same edit to several clips reads as one; different edits
             // as a general one.
             if let first = edits.first, edits.allSatisfy({ $0.template == first.template }) {
@@ -394,7 +395,11 @@ private struct Describer {
                 return ClipEdit(template: "Slip %@", what: "slip")
             }
             if a.endOffset == b.endOffset { return ClipEdit(template: "Trim Start of %@", what: "trim-start") }
-            if a.startOffset == b.startOffset { return ClipEdit(template: "Trim End of %@", what: "trim-end") }
+            if a.startOffset == b.startOffset {
+                // A ripple of its start leaves it where it is on the timeline.
+                return Self.isTrimmedAtStart(a, b)
+                    ? ClipEdit(template: "Trim Start of %@", what: "trim-start") : ClipEdit(template: "Trim End of %@", what: "trim-end")
+            }
             return ClipEdit(template: "Trim %@", what: "trim")
         }
         if let was = a.loop, let loop = b.loop, was.length == loop.length, was.start != loop.start {
@@ -446,6 +451,65 @@ private struct Describer {
             return ClipEdit(template: "Change Music Attachment of %@", what: "music")
         }
         return ClipEdit(template: "Edit %@", what: "edit-clip")
+    }
+
+    /// Whether only the footage at the clip's start changed, give or take
+    /// what `TimelineClip.settled` nudges the end by.
+    private static func isTrimmedAtStart(_ a: TimelineClip, _ b: TimelineClip) -> Bool {
+        let (was, now) = a.isReversed ? (a.trimStart, b.trimStart) : (a.trimEnd, b.trimEnd)
+        return CMTimeAbsoluteValue(CMTimeSubtract(now, was)) < Timeline.abutmentTolerance
+    }
+
+    /// The Trim tool's edits that change several clips: a ripple, a roll or
+    /// a slide, named for the clip it was made to. Nil for anything else.
+    private func trimEdit(_ changed: [(old: TimelineClip, new: TimelineClip)], ids: [UUID], before: EditingProject) -> Found? {
+        var moved: [(old: TimelineClip, new: TimelineClip)] = []
+        var trimmed: [(old: TimelineClip, new: TimelineClip)] = []
+        for (old, new) in changed {
+            var same = old
+            // What follows from the edit: a transition fitted to the
+            // footage left, and the music it is tied to where it is now.
+            same.transitionIn?.duration = new.transitionIn?.duration ?? .zero
+            same.transitionIn?.lead = new.transitionIn?.lead ?? .zero
+            same.music = new.music
+            if same == new { continue }
+            same.startOffset = new.startOffset
+            if same == new {
+                moved.append((old, new))
+                continue
+            }
+            same.trimStart = new.trimStart
+            same.trimEnd = new.trimEnd
+            guard same == new else { return nil }
+            trimmed.append((old, new))
+        }
+        func found(_ verb: String, _ clip: TimelineClip) -> Found {
+            Found(name: "\(verb) \(clipLabel(clip, in: before))", what: verb.lowercased(), ids: ids)
+        }
+        func meet(_ end: CMTime, _ start: CMTime) -> Bool { EditingProject.meet(end, start) }
+        trimmed.sort { $0.old.startOffset < $1.old.startOffset }
+        if trimmed.count == 1, !moved.isEmpty {
+            let (old, new) = trimmed[0]
+            if old.startOffset == new.startOffset, old.endOffset != new.endOffset, moved.allSatisfy({ $0.old.startOffset >= old.endOffset }) {
+                return found("Ripple", old)
+            }
+        }
+        if trimmed.count == 2, moved.isEmpty {
+            let (a, b) = (trimmed[0], trimmed[1])
+            if a.old.startOffset == a.new.startOffset, b.old.endOffset == b.new.endOffset,
+               meet(a.old.endOffset, b.old.startOffset), meet(a.new.endOffset, b.new.startOffset) {
+                return found("Roll Cut after", a.old)
+            }
+        }
+        if moved.count == 1, (1...2).contains(trimmed.count) {
+            let slid = moved[0]
+            let follow = trimmed.allSatisfy { old, new in
+                meet(old.endOffset, slid.old.startOffset) && meet(new.endOffset, slid.new.startOffset)
+                    || meet(slid.old.endOffset, old.startOffset) && meet(slid.new.endOffset, new.startOffset)
+            }
+            if follow { return found("Slide", slid.old) }
+        }
+        return nil
     }
 
     private func transitionEdit(_ old: ClipTransition?, _ new: ClipTransition?, end: String, what: String) -> ClipEdit {

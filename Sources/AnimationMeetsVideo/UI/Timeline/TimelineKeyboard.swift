@@ -88,6 +88,9 @@ extension TimelineView {
            !controlKeepsArrowKeys(event) {
             return moveSelectionAcrossLayers(by: event.keyCode == 126 ? -1 : 1)
         }
+        // With the Trim tool they do what its drags do, and the bracket keys
+        // pick what they move, as in Final Cut Pro.
+        if tool == .trim, let handled = handleTrimKey(event, flags: flags) { return handled }
         // With the Retime and Loop tools the nudge keys do what those do to
         // the selected clip, the keyboard path for their drags: , and .
         // move its end a frame, with Option its start, ten frames with
@@ -147,7 +150,7 @@ extension TimelineView {
             return true
         }
         if let chosen = TimelineTool(shortcutKey: key), !flags.contains(.shift) {
-            tool = chosen
+            pressToolKey(event, for: chosen)
             return true
         }
         // J, K and L, as in Final Cut Pro, Premiere and Resolve: play
