@@ -21,6 +21,10 @@ struct TabSegments<Tab: Hashable & Identifiable>: View, Equatable {
         SteppedWidth(steps: TabSegmentsStyle.allCases, key: titles) { style, _ in
             TabSegmentsControl(tabs: tabs, titles: titles, symbols: symbols, style: style, selection: $selection)
         }
+        // A control of its own for each set of tabs: the system's, made for
+        // the one tab a designer leaves, kept that tab's size once there
+        // were three again.
+        .id(titles)
     }
 
     nonisolated static func == (lhs: TabSegments, rhs: TabSegments) -> Bool {

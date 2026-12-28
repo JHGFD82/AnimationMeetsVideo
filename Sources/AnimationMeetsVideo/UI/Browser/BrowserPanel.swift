@@ -187,9 +187,12 @@ struct BrowserPanel: View {
                 .help("Import media")
                 .accessibilityLabel("Import media")
             }
+            // Made again as the Shape Designer gives the browser back: laid
+            // out while it was out of sight, the tabs came back tiny.
+            .id(designsShapes)
             switch shownTab {
             case .clips:
-                if project.clips.isEmpty && imports?.items.isEmpty != false && !hasShapes {
+                if project.clips.isEmpty && imports?.items.isEmpty != false && !hasObjects {
                     noMedia
                 } else {
                     MediaProblemsBar(
