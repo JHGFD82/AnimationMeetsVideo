@@ -403,8 +403,8 @@ struct ClipBlockView: View {
             .offset(x: drawnX)
             .offset(carry)
             .offset(arrival)
-            // The arrow and the loop tool move the clip; the slip tool slides its footage
-            // under it, like film under a window: right brings earlier
+            // The arrow, retime and loop tools move the clip; the slip tool
+            // slides its footage under it, like film under a window: right brings earlier
             // frames in. One gesture for both, which only begins past
             // three points, so a click is left to the taps below and
             // doesn't end a drag that never began. Measured in window
