@@ -102,7 +102,18 @@ final class SubjectMaskMaker {
         try await SubjectMaskMaker.make(stretch, from: parts, into: store, progress: progress)
     }
 
-    @ObservationIgnored private var wanted: [Stretch] = []
+    @ObservationIgnored private var wanted: [Stretch] = [] { didSet { changes += 1 } }
+    /// Those of `wanted` whose mattes aren't all made, kept rather than
+    /// asked of the store each time: that looks at the file and at its
+    /// folder for every stretch, on the main thread, as Play was pressed
+    /// and four times a second by the render worker (F241 in
+    /// docs/code-review-notes.md).
+    @ObservationIgnored private var unmade: Set<Stretch> = [] { didSet { changes += 1 } }
+    /// Bumped as either changes, for a look at the store to tell whether
+    /// what it found is still of them.
+    @ObservationIgnored private var changes = 0
+    /// The look at the store under way in the background (`checkStore`).
+    @ObservationIgnored private var check: Task<Void, Never>?
     /// Stretches that couldn't be read, not tried again this session.
     @ObservationIgnored private var failed: Set<Stretch> = []
     @ObservationIgnored private var job: Task<Void, Never>?
@@ -127,9 +138,39 @@ final class SubjectMaskMaker {
     /// Takes what `project` uses, stopping the stretch under way if it is
     /// no longer wanted, and starts on what is missing.
     func update(project: EditingProject) {
-        wanted = Self.stretches(in: project, sceneTracks: sceneTracks())
-        if let making, !wanted.contains(making) { job?.cancel() }
+        take(project, askingOfAll: false)
+        checkStore()
+    }
+
+    /// Takes the stretches `project` wants, asking the store now of those
+    /// not wanted before, or of them all.
+    private func take(_ project: EditingProject, askingOfAll: Bool) {
+        let known = askingOfAll ? [] : Set(wanted)
+        let now = Self.stretches(in: project, sceneTracks: sceneTracks())
+        if now != wanted { wanted = now }
+        let left = Set(now.filter { known.contains($0) ? unmade.contains($0) : !store.isMade($0.name, of: $0.url) })
+        if left != unmade { unmade = left }
+        if let making, !now.contains(making) { job?.cancel() }
         startIfNeeded()
+    }
+
+    /// Asks the store of every stretch again, in the background, for
+    /// mattes cleared from the Caches folder or whose footage was replaced
+    /// since; asked again if what is wanted changed meanwhile.
+    private func checkStore() {
+        guard check == nil, !wanted.isEmpty else { return }
+        let wanted = wanted, store = store, before = changes
+        check = Task { [weak self] in
+            let left = await Task.detached(priority: .utility) {
+                Set(wanted.filter { !store.isMade($0.name, of: $0.url) })
+            }.value
+            guard let self else { return }
+            self.check = nil
+            guard before == self.changes else { return self.checkStore() }
+            guard left != self.unmade else { return }
+            self.unmade = left
+            self.startIfNeeded()
+        }
     }
 
     /// Nothing new is started while playing, where Vision would take from
@@ -170,7 +211,7 @@ final class SubjectMaskMaker {
     /// they are: what an export waits for. Cancelling the calling task
     /// stops waiting.
     func makeAll(for project: EditingProject, progress: @escaping (Double) -> Void = { _ in }) async throws {
-        update(project: project)
+        take(project, askingOfAll: true)
         urgent += 1
         defer {
             urgent -= 1
@@ -191,7 +232,8 @@ final class SubjectMaskMaker {
     }
 
     private var missing: [Stretch] {
-        wanted.filter { !failed.contains($0) && !store.isMade($0.name, of: $0.url) }
+        guard !unmade.isEmpty else { return [] }
+        return wanted.filter { unmade.contains($0) && !failed.contains($0) }
     }
 
     /// A stretch with a fix not yet patched into its stored mattes, while
@@ -213,9 +255,13 @@ final class SubjectMaskMaker {
     }
 
     private func startIfNeeded() {
-        let left = missing.count
-        if stretchesLeft != left { stretchesLeft = left }
+        defer {
+            let left = missing.count
+            if stretchesLeft != left { stretchesLeft = left }
+        }
         guard job == nil, !isPlaying || urgent > 0 else { return }
+        // Another window's maker may have made some since they were asked of.
+        for stretch in missing where store.isMade(stretch.name, of: stretch.url) { unmade.remove(stretch) }
         if let (quick, parts) = unpatched {
             // A click shows at once: the frames it holds patched, then the
             // whole stretch made again, its colors learned with it.
@@ -253,6 +299,7 @@ final class SubjectMaskMaker {
                 ok = false
             }
             guard let self else { return }
+            if ok { self.unmade.remove(next) }
             let cancelled = Task.isCancelled
             self.job = nil
             self.making = nil

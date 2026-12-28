@@ -163,6 +163,53 @@ import Testing
         #expect(made.value == 1)
     }
 
+    /// What is made is kept in mind, not asked of the disk each time
+    /// (F241), yet mattes cleared from the Caches folder are noticed after
+    /// the next edit, and those another window's maker made aren't made
+    /// again.
+    @Test func whatIsMadeIsKeptInMindAndCheckedAfterAnEdit() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let clip = try await fixture.addClip(luma: 128, frames: 6, compressed: true)
+        fixture.project.editClip(clip.clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
+        let store = store()
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        let project = fixture.project
+        let made = MadeCount()
+        func maker() -> SubjectMaskMaker {
+            let maker = SubjectMaskMaker(store: store)
+            maker.copies = { copiesOfThemselves(project) }
+            maker.make = { stretch, _, store, _ in
+                made.add()
+                try store.write(SubjectMatte(width: 4, height: 4, values: .init(repeating: 255, count: 16)), of: stretch.url, frame: 0)
+            }
+            return maker
+        }
+        let first = maker(), second = maker()
+        second.setPlaying(true)
+        second.update(project: project)
+        #expect(!second.isSettled)
+        first.update(project: project)
+        try await waitUntil("the stretch is made") { first.version == 1 }
+
+        // The other window's, asked of before it was made.
+        second.setPlaying(false)
+        #expect(second.isSettled)
+        #expect(second.stretchesLeft == 0)
+        #expect(made.value == 1)
+
+        first.setPlaying(true)
+        let stretch = try #require(SubjectMaskMaker.stretches(in: project).first)
+        store.remove(stretch.url)
+        first.update(project: project)
+        try await waitUntil("the cleared mattes to be noticed") { !first.isSettled }
+        #expect(first.stretchesLeft == 1)
+        first.setPlaying(false)
+        try await waitUntil("the stretch is made again") { first.version == 2 }
+        #expect(first.isSettled)
+        #expect(made.value == 2)
+    }
+
     @Test func anExportWaitsForTheMattes() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }

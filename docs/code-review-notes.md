@@ -199,6 +199,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F238 | The scrub cache read frames on Swift's cooperative pool: several editors' caches filling at once stalled every read and background task for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · the event suites run together on CI (`PatternCanvasInteractionTests.aCellThatFollowsIsMeasured` stalled) | nonblocking |
 | F239 | The filmstrip pictures shown while a fast scrub catches up were lighter than the frames they stood in for, so the footage flickered under the drag | 9 | color | 3 | reproduced on CI | fixed | this entry's commit · `itIsAsLightAsTheFootage`, `aSteadyDragNeverStepsBack` | nonblocking |
 | F240 | Every edit looked at each ProRes copy's file and at the footage it was made from, on the main thread and twice an edit, and compared every scene wanted with every copy | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerCopiesTests` | nonblocking |
+| F241 | Play, every edit and the render worker, four times a second, asked the disk whether each masked scene's mattes were made, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `SubjectMaskMakerTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5406,6 +5407,15 @@ look is still made at once as a package opens, as an export asks, and as
 footage replaced at its place is accepted, since the build that edit asks
 for would otherwise draw the file before. Copies are chosen and deleted on
 the main actor as before.
+
+**F241 — *(fixed, not measured)* Masked scenes were asked of the disk.**
+`SubjectMaskMaker.missing` looked at the file and hashed its folder's name
+for every stretch each time it was read: up to three times an edit, at
+Play, and every 250 ms while renders waited. What isn't made is now kept
+(`unmade`): the store is asked at once only of stretches new to the
+project, and of all of them in the background after each edit, for
+mattes cleared from the Caches folder, and before anything is started,
+for those another window made.
 
 ### Fixed early in the review: detail
 
