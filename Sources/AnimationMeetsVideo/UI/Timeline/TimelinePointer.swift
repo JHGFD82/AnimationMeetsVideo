@@ -26,14 +26,17 @@ enum TimelinePointer: Hashable {
         }
     }
 
+    /// The same object each time, the system's own cursors too: AppKit may
+    /// make those anew each time they are asked for, and what is shown is
+    /// told by comparing with it (`TimelinePointers`).
     @MainActor var cursor: NSCursor {
         switch self {
-        case .tool(.arrow): .arrow
+        case .tool(.arrow): Self.made(self) { .arrow }
         case .tool(.blade): Self.made(self) { HandleCursors.symbol(TimelineTool.blade.systemImage, pointSize: 15) }
         case .tool(let tool): Self.made(self) { HandleCursors.arrow(with: tool.systemImage) }
-        case .hand: .openHand
-        case .closedHand: .closedHand
-        case .sideways(.arrow): .resizeLeftRight
+        case .hand: Self.made(self) { .openHand }
+        case .closedHand: Self.made(self) { .closedHand }
+        case .sideways(.arrow): Self.made(self) { .resizeLeftRight }
         case .sideways(let tool): Self.made(self) { HandleCursors.sideways(with: tool.systemImage) }
         case .transitionLength: Self.made(self) { HandleCursors.transitionLength }
         }
