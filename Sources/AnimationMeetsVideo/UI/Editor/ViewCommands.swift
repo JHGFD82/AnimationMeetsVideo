@@ -151,11 +151,17 @@ struct PanelMenuItems: View {
     @AppStorage(Preferences.showsEffectsLibrary) private var showsEffectsLibrary = false
     @AppStorage(Preferences.showsAudioMeter) private var showsMeter = false
     @AppStorage(Preferences.showsClipBin) private var showsClipBin = false
+    /// Set while the window in front designs a pattern.
+    @FocusedValue(\.patternActions) private var patternActions
 
     var body: some View {
         Menu("Browser") {
+            let offered = BrowserTab.offered(designingPattern: patternActions != nil)
             ForEach(BrowserTab.allCases) { tab in
-                Toggle(tab.title, isOn: Binding(get: { browserTab == tab }, set: { _ in browserTab = tab }))
+                Toggle(tab.title, isOn: Binding(
+                    get: { offered.contains(browserTab) ? browserTab == tab : tab == offered.first }, set: { _ in browserTab = tab }
+                ))
+                .disabled(!offered.contains(tab))
             }
         }
         Toggle("Inspector", isOn: Binding(

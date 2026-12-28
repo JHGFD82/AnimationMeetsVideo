@@ -4,6 +4,11 @@ import Testing
 @testable import AnimationMeetsVideo
 
 @Suite struct BrowserEntryTests {
+    @Test func aPatternIsDesignedFromAssetsAlone() {
+        #expect(BrowserTab.offered(designingPattern: true) == [.clips])
+        #expect(BrowserTab.offered(designingPattern: false) == BrowserTab.allCases)
+    }
+
     private func s(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
 
     private func scene(from start: Double, to end: Double) -> BrowserEntry {

@@ -389,9 +389,9 @@ a tile shows the layout's mirror lines and turning points.
 The designer is a **mode of the window**. The card (`DraftCard`) along
 the bottom holds the pattern's own timeline, with its settings and
 their keyframes beside it, in place of the editor's timeline. The
-viewer, browser, inspector and effects panel stay lit and work on the
-pattern; the editor's transport, timeline tools and project-wide menus
-are dimmed. What is live is a set of panels the mode names, not a
+viewer, browser (its Assets tab alone, as nothing in the others can go in
+a pattern), inspector and effects panel stay lit and work on the pattern;
+the editor's transport, timeline tools and project-wide menus are dimmed. What is live is a set of panels the mode names, not a
 rectangle given to the card.
 
 Its timeline has a **Video area only**. A pattern shows and plays none

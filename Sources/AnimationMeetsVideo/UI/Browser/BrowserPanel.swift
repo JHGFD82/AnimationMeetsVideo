@@ -25,6 +25,12 @@ enum BrowserTab: String, CaseIterable, Identifiable {
         case .generators: "square.on.circle"
         }
     }
+
+    /// The tabs of a window, which while it designs a pattern has only the
+    /// one whose contents can go in it.
+    static func offered(designingPattern: Bool) -> [BrowserTab] {
+        designingPattern ? [.clips] : allCases
+    }
 }
 
 /// The browser left of the viewer: what can go into a timeline, in tabs.
@@ -91,6 +97,12 @@ struct BrowserPanel: View {
     /// The clip a new object goes beside: the one selected in the timeline.
     private var clipForNewObjects: UUID? { selection.flatMap { $0.timelineID == activeTimelineID ? $0.timelineClipID : nil } }
 
+    private var isDesigningPattern: Bool { patternDesign?.isActive == true }
+    private var offeredTabs: [BrowserTab] { BrowserTab.offered(designingPattern: isDesigningPattern) }
+    /// The tab chosen, or while it isn't offered the first that is; it is
+    /// back when the Pattern Designer closes.
+    private var shownTab: BrowserTab { offeredTabs.contains(tab) ? tab : offeredTabs[0] }
+
     /// Whether the Shape Designer is open, which has the browser for its
     /// shapes meanwhile.
     private var designsShapes: Bool { graphs?.effectDesign?.kind == .shape }
@@ -130,12 +142,14 @@ struct BrowserPanel: View {
             awaitingDesign = nil
         }
         .focusedSceneValue(\.importMedia, FileMenuAction(subject: menuSubject, run: importMedia))
-        .focusedSceneValue(\.newPattern, patternDesign?.isActive == true ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
+        .focusedSceneValue(\.newPattern, isDesigningPattern ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
     }
 
     private var tabs: some View {
         VStack(spacing: 0) {
-            PanelTabBar(tabs: BrowserTab.allCases, selection: $tab, title: \.title, symbol: \.symbol) {
+            PanelTabBar(
+                tabs: offeredTabs, selection: Binding(get: { shownTab }, set: { tab = $0 }), title: \.title, symbol: \.symbol
+            ) {
                 Button {
                     showingSettings.toggle()
                 } label: {
@@ -152,7 +166,7 @@ struct BrowserPanel: View {
                 .help("Import media")
                 .accessibilityLabel("Import media")
             }
-            switch tab {
+            switch shownTab {
             case .clips:
                 if project.clips.isEmpty && imports?.items.isEmpty != false && !hasShapes {
                     noMedia
@@ -207,7 +221,7 @@ struct BrowserPanel: View {
             .pickerStyle(.menu)
             .help("The order of the clips, and of the timelines when sorted by name")
             // Only timelines nest, so only their tab offers the tree.
-            if tab == .timelines {
+            if shownTab == .timelines {
                 Picker("Timelines", selection: $timelinesLayout) {
                     ForEach(TimelinesLayout.allCases) { layout in
                         Text(layout.title).tag(layout)

@@ -35,7 +35,10 @@ panel's Inspector and Effects tabs (`PanelTabBar`). The chosen tab is
 remembered; one no longer offered (a remembered Presets tab, from
 before it moved) opens on Clips. In a browser too narrow for them the
 tabs step down, so they stay clear of the buttons after them: smaller,
-then one menu showing the chosen tab (`TabSegments`). The side panel's
+then one menu showing the chosen tab (`TabSegments`). While a pattern is
+designed only Assets is offered (`BrowserTab.offered`), here and in the
+View menu, since nothing in the others can go in it; the chosen tab is
+back after. The side panel's
 and the Effects Library's do the same, and the menu is as tall and as
 wide in each.
 
