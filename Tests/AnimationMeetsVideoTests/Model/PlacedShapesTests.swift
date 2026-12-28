@@ -45,7 +45,9 @@ import Testing
         let added = project.addShapeLayer(.ellipse, to: main), title = project.addShapeLayer(.text, to: main)
         let ellipse = try #require(added).clipID, text = try #require(title).clipID
         #expect(project.placedShapes(activeIn: main).count == 2)
-        let again = try #require(project.duplicateClip(ellipse, in: main)), third = try #require(project.duplicateClip(again, in: main))
+        let copied = project.duplicateClip(ellipse, in: main)
+        let again = try #require(copied), copiedAgain = project.duplicateClip(again, in: main)
+        let third = try #require(copiedAgain)
         for (id, layers) in [(again, 1), (third, 2)] {
             project.editClip(id, in: main) { clip in
                 clip.effects += (0..<layers).map { _ in Effect(kind: .rectangle) }
@@ -55,7 +57,8 @@ import Testing
         project.deleteClips([ellipse], in: main)
         #expect(project.placedShapes(activeIn: main).count == 2)
 
-        let other = try #require(project.duplicateClip(text, in: main))
+        let copied = project.duplicateClip(text, in: main)
+        let other = try #require(copied)
         #expect(project.placedShapes(activeIn: main).count == 2)
         project.editClip(other, in: main) { $0.effects[0].text?.string = "Something else" }
         #expect(project.placedShapes(activeIn: main).count == 3)

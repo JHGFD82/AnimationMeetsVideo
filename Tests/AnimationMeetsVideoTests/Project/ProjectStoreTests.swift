@@ -611,7 +611,8 @@ private struct Sandbox {
         defer { sandbox.cleanUp() }
         var (project, _, _) = sandbox.makeProject()
         let main = project.rootTimelineID, added = project.addShapeLayer(.star, to: main)
-        let star = try #require(added).clipID, copy = try #require(project.duplicateClip(star, in: main))
+        let star = try #require(added).clipID, copied = project.duplicateClip(star, in: main)
+        let copy = try #require(copied)
         try await ProjectStore.save(project, to: sandbox.packageURL)
         let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
         #expect(loaded.project.clipAndLayer(copy, in: main)?.clip.copyOf == star)

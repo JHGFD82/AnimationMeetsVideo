@@ -275,7 +275,8 @@ struct PatternSetupTests {
         let textID = try #require(text).clipID
         _ = project.addShapeLayer(.ellipse, to: piece.assetID)
         let empty = try #require(project.timeline(id: id)?.layers.first { $0.clips.isEmpty }).id
-        #expect(project.addPieces([piece], intoLayer: empty, in: id, at: .zero)?.count == 1)
+        let landed = project.addPieces([piece], intoLayer: empty, in: id, at: .zero)
+        #expect(landed?.count == 1)
         #expect(project.landing(of: [piece], onLayer: empty, in: id, at: .zero) == nil)
         _ = project.duplicateClip(try #require(project.timeline(id: id)?.layer(id: empty)?.clips.first).id, in: id)
         let bundle = try #require(project.clipBundle(textID, in: main))
