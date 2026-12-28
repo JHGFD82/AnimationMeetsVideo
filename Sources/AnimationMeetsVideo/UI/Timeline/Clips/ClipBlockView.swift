@@ -204,7 +204,9 @@ struct ClipBlockView: View {
             guard model.height - Self.labelBand >= ClipThumbnails.minimumHeight else { return nil }
             switch model.info {
             case .media(let media)? where media.kind.hasPictures: return .file(media)
-            case .timeline(let timeline)?: return .timeline(timeline.id, frame: timeline.frameDuration, isStill: model.isStillPattern)
+            case .timeline(let timeline)?: return .timeline(
+                timeline.id, frame: timeline.frameDuration, isStill: model.isStillPattern, size: timeline.shownSize
+            )
             default: return nil
             }
         }()

@@ -16,8 +16,21 @@ struct ClipThumbnails: View {
         case file(MediaClip)
         /// A nested timeline, by ID, drawn from its `TimelinePreview`, and
         /// how long its frames are; with `isStill`, one picture throughout,
-        /// as a pattern's in which nothing moves.
-        case timeline(UUID, frame: CMTime, isStill: Bool = false)
+        /// as a pattern's in which nothing moves. `size` is the size it is
+        /// shown at (`Timeline.shownSize`), whose shape its tiles have.
+        case timeline(UUID, frame: CMTime, isStill: Bool = false, size: CGSize = CGSize(width: 16, height: 9))
+    }
+
+    /// How wide a tile is: 16:9 for a file, and a nested timeline's own
+    /// shape, so a square pattern isn't drawn between black bars. Kept
+    /// within bounds, since a strip of a timeline a few pixels tall would
+    /// make tiles wider than the clip, and a sliver hundreds of them.
+    static func tileWidth(of footage: Footage, height: CGFloat) -> CGFloat {
+        var shape: CGFloat = 16 / 9
+        if case .timeline(_, _, _, let size) = footage, size.width > 0, size.height > 0 {
+            shape = min(max(size.width / size.height, 0.5), 4)
+        }
+        return max(1, (height * shape).rounded())
     }
 
     /// The clip as drawn (a drag's preview included).
@@ -42,7 +55,7 @@ struct ClipThumbnails: View {
     static let minimumHeight: CGFloat = 22
 
     var body: some View {
-        let tile = (height * 16 / 9).rounded()
+        let tile = Self.tileWidth(of: footage, height: height)
         let into = drawnX - originX
         let first = Int((into / tile).rounded(.down))
         let last = Int(((into + width) / tile).rounded(.up))
@@ -61,7 +74,7 @@ struct ClipThumbnails: View {
                         }
                         restartMarks(Design.ClipTone.video.color)
                     }
-                case .timeline(let timelineID, _, _):
+                case .timeline(let timelineID, _, _, _):
                     if let preview = nestedPreviews?.preview(of: timelineID) {
                         ForEach(first..<last, id: \.self) { index in
                             if let time = time(atTile: index, width: tile) {
@@ -127,9 +140,9 @@ struct ClipThumbnails: View {
                 from: media.fileTime(forSourceTime: clip.trimStart), to: media.fileTime(forSourceTime: clip.trimEnd),
                 frame: Timeline.frameDuration(for: media.frameRate), showsMiddle: true, backwards: clip.isReversed
             )
-        case .timeline(_, _, isStill: true):
+        case .timeline(_, _, isStill: true, _):
             return .zero
-        case .timeline(_, let frame, _):
+        case .timeline(_, let frame, _, _):
             if let fold {
                 return fold.time(CMTime(seconds: source, preferredTimescale: EditingProject.audioPlacementTimescale)).map {
                     Self.frameTime(at: $0.seconds, from: fold.footage.start, to: fold.footage.end, frame: frame, showsMiddle: false, backwards: clip.isReversed)
