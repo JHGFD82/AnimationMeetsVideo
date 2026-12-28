@@ -1148,6 +1148,8 @@ sound to fade it on its own.
   clips' other transitions: the outgoing clip's way in and the incoming
   clip's way out, or the lead of a joint at its far end, so two joints
   on a short clip never overlap.
+- Click another transition between two clips to open that one in the lanes
+  instead. What was done to the first stays.
 - Disabling either clip parts them: a disabled clip plays as a gap, so
   the transition is drawn and plays at an open end inside the incoming
   clip, as the export plays it. Enabled again, they join as before.

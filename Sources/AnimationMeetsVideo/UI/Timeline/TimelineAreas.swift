@@ -727,7 +727,14 @@ extension TimelineView {
                             host.dispatch(TimelineAction.setTransition(layer: layer.id, clip: clipID, kind, edge))
                         },
                         onRemoveTransition: { clipID, edge in host.dispatch(TimelineAction.removeTransition(layer: layer.id, clip: clipID, edge)) },
-                        onSelectTransition: { clip, edge in host.dispatch(TimelineAction.selectTransition(layer: layer.id, clip: clip, edge)) },
+                        onSelectTransition: { clip, edge in
+                            // The lane open for one goes on to the other;
+                            // what was done in it was kept as it was done.
+                            if expandedJoint != nil, edge == .leading, project.joint(at: clip.id, in: timelineID, layer: layer.id) != nil {
+                                expandedJoint = clip.id
+                            }
+                            host.dispatch(TimelineAction.selectTransition(layer: layer.id, clip: clip, edge))
+                        },
                         onSetTransitionCurve: { clipID, edge, curve in host.dispatch(TimelineAction.setTransitionCurve(layer: layer.id, clip: clipID, edge, curve)) },
                         onDetachAudio: timeline.isPattern ? nil : { clipID in detachAudio(of: clipsActedOn(clipID)) },
                         tool: tool,
