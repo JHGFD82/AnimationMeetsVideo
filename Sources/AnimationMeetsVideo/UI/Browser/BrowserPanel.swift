@@ -105,6 +105,18 @@ struct BrowserPanel: View {
     /// back when the Pattern Designer closes.
     private var shownTab: BrowserTab { offeredTabs.contains(tab) ? tab : offeredTabs[0] }
 
+    private var tabSelection: Binding<BrowserTab> {
+        let shown = shownTab
+        return Binding(get: { shown }, set: { tab = $0 })
+    }
+
+    /// What a double-click on a shape does; nothing while a pattern is
+    /// designed.
+    private var shapeDesign: ((PlacedShape) -> Void)? {
+        guard !isDesigningPattern else { return nil }
+        return { shape in design(shape) }
+    }
+
     /// Whether the Shape Designer is open, which has the browser for its
     /// shapes meanwhile.
     private var designsShapes: Bool { graphs?.effectDesign?.kind == .shape }
@@ -158,9 +170,7 @@ struct BrowserPanel: View {
 
     private var tabs: some View {
         VStack(spacing: 0) {
-            PanelTabBar(
-                tabs: offeredTabs, selection: Binding(get: { shownTab }, set: { tab = $0 }), title: \.title, symbol: \.symbol
-            ) {
+            PanelTabBar(tabs: offeredTabs, selection: tabSelection, title: \.title, symbol: \.symbol) {
                 Button {
                     showingSettings.toggle()
                 } label: {
@@ -190,7 +200,7 @@ struct BrowserPanel: View {
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
                         revealing: $revealing, onImport: importMedia, onAddShape: addCopy,
-                        onDesignShape: isDesigningPattern ? nil : design, keywordFilter: $keywordFilter
+                        onDesignShape: shapeDesign, keywordFilter: $keywordFilter
                     )
                 }
             case .timelines: timelinesList
