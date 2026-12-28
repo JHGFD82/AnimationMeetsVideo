@@ -146,12 +146,12 @@ struct PatternDesignerMenuTests {
         #expect(editor.state.value.timelines.count == 2 && editor.memory.openTimeline(in: editor.state.value) == main)
     }
 
-    /// Finished, a pattern no clip shows is in the Timelines tab, which
-    /// comes up for it.
+    /// Finished, a pattern no clip shows is in the Assets tab, which comes
+    /// up for it.
     @Test func aFinishedPatternShowsInTheBrowser() async throws {
         let defaults = UserDefaults.standard, tab = defaults.object(forKey: Preferences.browserTab)
         defer { defaults.set(tab, forKey: Preferences.browserTab) }
-        defaults.set(BrowserTab.clips.rawValue, forKey: Preferences.browserTab)
+        defaults.set(BrowserTab.timelines.rawValue, forKey: Preferences.browserTab)
         let editor = Editor()
         try await editor.harness.settle(400)
         var project = EditingProject.empty
@@ -162,10 +162,10 @@ struct PatternDesignerMenuTests {
         #expect(found, "no clip menu with the item")
         try await waitUntil("the new pattern to open in its designer") { editor.card != nil }
         try await editor.harness.settle(400)
-        #expect(defaults.string(forKey: Preferences.browserTab) == BrowserTab.clips.rawValue)
+        #expect(defaults.string(forKey: Preferences.browserTab) == BrowserTab.timelines.rawValue)
         try await editor.key("\r", code: 36)
         #expect(editor.card == nil && editor.state.value.timelines.count == 2)
-        try await waitUntil("the Timelines tab") { defaults.string(forKey: Preferences.browserTab) == BrowserTab.timelines.rawValue }
+        try await waitUntil("the Assets tab") { defaults.string(forKey: Preferences.browserTab) == BrowserTab.clips.rawValue }
         editor.harness.keepPicture("pattern-finished-browser")
     }
 }
