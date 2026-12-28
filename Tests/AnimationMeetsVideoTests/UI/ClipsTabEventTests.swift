@@ -34,14 +34,14 @@ struct ClipsTabEventTests {
 
     private func harness(
         _ project: EditingProject, picks: Picks, access: ProjectAccess = ProjectAccess(), memory: TimelineViewMemory? = nil,
-        hearsScrolledTaps: Bool = false, splitter: SceneSplitter? = nil
+        hearsScrolledTaps: Bool = false, splitter: SceneSplitter? = nil, analysis: AssetAnalysis = AssetAnalysis()
     ) async throws -> EventHarness {
         access.value = project
         let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-events"))
         defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
         defaults.set(ThumbnailSize.small.rawValue, forKey: Preferences.thumbnailSize)
         let tab = ClipsTab(
-            access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: AssetAnalysis(),
+            access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: analysis,
             replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {},
             onPicked: { picks.value = $0 }
         )
@@ -102,8 +102,13 @@ struct ClipsTabEventTests {
         var (project, clip) = project()
         let half = CMTimeMultiplyByRatio(clip.duration, multiplier: 1, divisor: 2)
         project.editScenesFollowingClips(ofAsset: clip.id, track: nil) { $0.addCut(at: half) }
+        // A video is listed by its scenes only once its scores are in.
+        let analysis = AssetAnalysis()
+        let track = ChangeScoreTrack(timescale: 24, times: (0..<96).map(Int64.init), scores: Array(repeating: 2, count: 96))
+        analysis.reset(tracks: [clip.id: track], sources: AnalysisSources(scores: [clip.id: FileStamp(byteCount: 100, modified: 1)]))
         let picks = Picks(), access = ProjectAccess(), splitter = SceneSplitter()
-        let harness = try await harness(project, picks: picks, access: access, splitter: splitter)
+        splitter.sceneTracks = { analysis.tracks }
+        let harness = try await harness(project, picks: picks, access: access, splitter: splitter, analysis: analysis)
         splitter.onEdit = { change in
             change(&access.value)
             splitter.update(project: access.value)
