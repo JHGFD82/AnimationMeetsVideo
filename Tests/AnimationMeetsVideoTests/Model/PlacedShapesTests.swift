@@ -57,8 +57,8 @@ import Testing
         project.deleteClips([ellipse], in: main)
         #expect(project.placedShapes(activeIn: main).count == 2)
 
-        let copied = project.duplicateClip(text, in: main)
-        let other = try #require(copied)
+        let copiedText = project.duplicateClip(text, in: main)
+        let other = try #require(copiedText)
         #expect(project.placedShapes(activeIn: main).count == 2)
         project.editClip(other, in: main) { $0.effects[0].text?.string = "Something else" }
         #expect(project.placedShapes(activeIn: main).count == 3)
