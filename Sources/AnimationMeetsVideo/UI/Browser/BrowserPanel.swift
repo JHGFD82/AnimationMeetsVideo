@@ -178,7 +178,8 @@ struct BrowserPanel: View {
                     ClipsTab(
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
-                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy, onDesignShape: design, keywordFilter: $keywordFilter
+                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy,
+                        onDesignShape: isDesigningPattern ? nil : design, keywordFilter: $keywordFilter
                     )
                 }
             case .timelines: timelinesList
@@ -328,6 +329,8 @@ struct BrowserPanel: View {
         guard shape.timelineID != activeTimelineID else { return openDesigner(of: shape) }
         awaitingDesign = shape
         onOpenTimeline(shape.timelineID)
+        // Refused, the pattern it is in may be opened later for itself.
+        if project.timeline(id: shape.timelineID)?.isPattern == true, !isDesigningPattern { awaitingDesign = nil }
     }
 
     private func openDesigner(of shape: PlacedShape) {

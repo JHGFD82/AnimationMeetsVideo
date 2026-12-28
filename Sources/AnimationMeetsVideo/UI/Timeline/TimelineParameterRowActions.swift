@@ -37,7 +37,8 @@ extension TimelineView {
                 onDesign: { row in
                     guard let (clipID, target) = designed(row, on: layer, at: time) else { return }
                     graphs?.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), target: target)
-                }
+                },
+                opensOnDoubleClick: !timeline.isPattern
             )
         }
     }

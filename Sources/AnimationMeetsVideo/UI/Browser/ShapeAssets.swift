@@ -15,7 +15,9 @@ struct ShapeAssets: View {
     /// A click on one, which takes the place of what is picked above.
     let onPick: () -> Void
     let onAdd: (PlacedShape) -> Void
-    let onDesign: (PlacedShape) -> Void
+    /// Opens one in its designer, for a double-click; nil while a pattern is
+    /// designed, when a double-click does nothing.
+    let onDesign: ((PlacedShape) -> Void)?
 
     /// Read here and not handed in: the browser is drawn again only when
     /// the project's structure changes, and these when they look different.
@@ -46,7 +48,8 @@ struct ShapeAssetGrid: View {
     var onPress: () -> Void = {}
     var onPick: () -> Void = {}
     let onAdd: (PlacedShape) -> Void
-    /// Opens one in its designer, for a double-click; nil has that add it.
+    /// Opens one in its designer, for a double-click. Without it that adds
+    /// one, or does nothing where it can be dragged in.
     var onDesign: ((PlacedShape) -> Void)?
 
     var body: some View {
@@ -112,6 +115,7 @@ private struct ShapeAssetTile: View, Equatable {
 
     nonisolated static func == (lhs: ShapeAssetTile, rhs: ShapeAssetTile) -> Bool {
         lhs.shape == rhs.shape && lhs.action == rhs.action && lhs.isDraggable == rhs.isDraggable
+            && (lhs.onDesign == nil) == (rhs.onDesign == nil)
     }
 
     var body: some View {
@@ -120,7 +124,7 @@ private struct ShapeAssetTile: View, Equatable {
                 face.overlay {
                     ShapeDragSource(
                         url: ShapeDragPayload(timelineID: shape.timelineID, clipID: shape.clipID).url, onPress: onPress,
-                        onClick: { clicks in if clicks == 2 { (onDesign ?? onAdd)() } else { pick() } },
+                        onClick: { clicks in if clicks == 2 { onDesign?() } else { pick() } },
                         image: { ImageRenderer(content: face.frame(width: 90)).nsImage }
                     )
                 }
@@ -142,13 +146,18 @@ private struct ShapeAssetTile: View, Equatable {
             if let onDesign { Button("\(designer.name)…", action: onDesign) }
             Button(action, action: onAdd)
         }
-        .help("\(shape.name), from \u{201C}\(shape.timelineName)\u{201D}. Double-click: \(onDesign == nil ? action.lowercased() : "open in the \(designer.name)").")
+        .help("\(shape.name), from \u{201C}\(shape.timelineName)\u{201D}. \(clicksHelp)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(shape.name), from \(shape.timelineName)")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("\(action).")
         .accessibilityAction { onAdd() }
         .accessibilityActions { if let onDesign { Button(designer.openAction, action: onDesign) } }
+    }
+
+    private var clicksHelp: String {
+        if onDesign != nil { return "Double-click: open in the \(designer.name)." }
+        return isDraggable ? "Drag it onto the timeline." : "Double-click: \(action.lowercased())."
     }
 
     private func pick() {

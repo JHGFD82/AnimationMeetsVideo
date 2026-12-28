@@ -193,7 +193,8 @@ A shape is there as long as a clip of it is; copies left as they were are
 listed once.
 
 - **Double-clicked**, it opens in its designer (Shape, Text or Waveform),
-  on the timeline it is on, which is shown first.
+  on the timeline it is on, which is shown first. While a pattern is
+  designed a double-click does nothing.
 - **Add a Copy at the Playhead** in its menu, or Return once it is picked,
   puts a copy at the playhead of the timeline in front, or in the pattern
   being designed for all of its length: the way to bring a shape into a

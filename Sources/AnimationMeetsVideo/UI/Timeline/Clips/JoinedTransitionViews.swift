@@ -22,6 +22,8 @@ struct JoinedTransitionBridge: View {
     let onRemove: () -> Void
     /// Opens the Transition Designer on it.
     var onDesign: () -> Void = {}
+    /// Not on a pattern's timeline, as with the clips there.
+    var opensOnDoubleClick = true
     /// The joint after widening by a distance on each side, for the drag.
     let previewWiden: (CMTime) -> TransitionJoint?
     /// Widens it by a distance on each side (narrows when negative).
@@ -34,6 +36,12 @@ struct JoinedTransitionBridge: View {
     @State private var escape = EscapableDrag()
     /// The transition's length over the pointer while a side is dragged.
     @Environment(DragTimecodeReadout.self) private var readout: DragTimecodeReadout?
+
+    private var clicksHelp: String {
+        guard opensOnDoubleClick else { return "right-click to expand its video and audio" }
+        return joint.transition.kind.isAudio ? "double-click to expand it"
+            : "double-click for the Transition Designer, right-click to expand its video and audio"
+    }
 
     var body: some View {
         let joint = draft?.joint ?? self.joint
@@ -63,7 +71,7 @@ struct JoinedTransitionBridge: View {
                 .strokeBorder(isSelected || isDropTarget ? Design.accent : Design.textOnColor.opacity(0.6), lineWidth: isSelected || isDropTarget ? 1.5 : 1)
         )
         .contentShape(Rectangle())
-        .gesture(TapGesture(count: 2).onEnded(transition.kind.isAudio ? onEdit : onDesign).exclusively(before: TapGesture().onEnded(onSelect)))
+        .gesture(TapGesture(count: 2).onEnded { if opensOnDoubleClick { (transition.kind.isAudio ? onEdit : onDesign)() } }.exclusively(before: TapGesture().onEnded(onSelect)))
         .contextMenu {
             let current = transition.curve.preset
             ForEach(TransitionCurve.Preset.allCases) { preset in
@@ -93,7 +101,7 @@ struct JoinedTransitionBridge: View {
             let canTake = onHoverTransition($0)
             isDropTarget = $0 && canTake
         }
-        .help("\(transition.kind.name) joining two clips: drag a side to resize it about its center, \(transition.kind.isAudio ? "double-click to expand it" : "double-click for the Transition Designer, right-click to expand its video and audio")")
+        .help("\(transition.kind.name) joining two clips: drag a side to resize it about its center, \(clicksHelp)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(transition.kind.name) joining two clips")
         .accessibilityValue("\(transition.duration.formatted) long, \(transition.curve.preset?.name ?? "custom curve")")

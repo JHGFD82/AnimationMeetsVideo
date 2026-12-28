@@ -528,6 +528,7 @@ struct LayerClipRow: View {
             isInGroup: isInGroup,
             groupSpansLayers: isInGroup && groupSpansLayers,
             isLocked: locked.contains(clip.id),
+            isInPattern: isInPattern,
             selectedTransition: isSelected ? selection?.transitionEdge : nil,
             pixelsPerSecond: pixelsPerSecond,
             height: height,
@@ -582,6 +583,8 @@ struct LayerClipRow: View {
     private func offersMotionDesign(for clip: TimelineClip) -> Bool {
         layer.kind != .music && !clip.isReversed
     }
+
+    private var isInPattern: Bool { project.timeline(id: timelineID)?.isPattern == true }
 
     /// What a clip's block does, made when the block first acts after the
     /// row is drawn (`LiveClipHandlers`), from the row as it was then, so
@@ -755,6 +758,7 @@ struct LayerClipRow: View {
                         onSetCurve: { curve in onSetTransitionCurve(clip.id, .leading, curve) },
                         onRemove: { onRemoveTransition(clip.id, .leading) },
                         onDesign: { onDesignTransition(clip.id, .leading) },
+                        opensOnDoubleClick: !isInPattern,
                         previewWiden: { widen in
                             var copy = project
                             copy.applyJointEdit(.widen(widen), at: clip.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())

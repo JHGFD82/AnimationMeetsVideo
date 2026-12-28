@@ -39,6 +39,9 @@ struct ClipBlockModel: Equatable {
     /// change it meanwhile: the block shows a lock, and offers no move,
     /// trim, blade, drop or edit (`ProjectState.lock`).
     var isLocked = false
+    /// Whether it is on a pattern's timeline, where a double-click opens
+    /// nothing.
+    var isInPattern = false
     /// The transition selected on this clip, which shows its curve's points
     /// when there is room.
     var selectedTransition: TransitionEdge?

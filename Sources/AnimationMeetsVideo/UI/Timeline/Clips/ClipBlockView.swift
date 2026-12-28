@@ -795,10 +795,10 @@ struct ClipBlockView: View {
     /// The second click of a double-click, over the transition at `edge` or
     /// the clip itself. With Command or Shift it goes on picking clips.
     func doubleClicked(over edge: TransitionEdge?) {
-        guard SelectClick.current == .only else { return }
+        guard SelectClick.current == .only, !model.isInPattern else { return }
         let handlers = handlers
         let opens = ClipDoubleClick.opening(
-            model.clip, with: model.tool, over: edge, isLocked: model.isLocked,
+            model.clip, with: model.tool, over: edge, isLocked: model.isLocked, inPattern: model.isInPattern,
             offered: handlers.offered, designers: handlers.effectDesigners
         )
         switch opens {

@@ -1647,8 +1647,9 @@ A double-click opens the designer of what is under it (`ClipDoubleClick`):
 | The name of a parameter's row | Keyframe Designer |
 
 Footage opens in the Color Designer whatever text or shapes are over it.
-With Command or Shift held, a double-click goes on picking clips, and the
-Blade, Slip and Loop tools open nothing. Everything here is in the clips'
+On a pattern's timeline, in the Pattern Designer, a double-click opens
+nothing: the designers open from the menus there. With Command or Shift
+held, a double-click goes on picking clips, and the Blade, Slip and Loop tools open nothing. Everything here is in the clips'
 menus and the Design menu too.
 
 ## Going into a nested timeline

@@ -13,13 +13,14 @@ enum ClipDoubleClick: Equatable {
     case effect(EffectDesignerKind)
 
     /// With `tool` on `clip`, over its transition at `edge` if any. Nil
-    /// opens nothing: the tools whose clicks do something else, and a clip
-    /// with nothing to open.
+    /// opens nothing: the tools whose clicks do something else, a clip
+    /// with nothing to open, and a pattern's timeline, where the designers
+    /// open from the menus alone.
     static func opening(
-        _ clip: TimelineClip, with tool: TimelineTool, over edge: TransitionEdge? = nil, isLocked: Bool = false,
+        _ clip: TimelineClip, with tool: TimelineTool, over edge: TransitionEdge? = nil, isLocked: Bool = false, inPattern: Bool = false,
         offered: ClipBlockHandlers.Offered, designers: [EffectDesignerKind]
     ) -> ClipDoubleClick? {
-        guard watches(tool) else { return nil }
+        guard watches(tool), !inPattern else { return nil }
         if offered.beatMatch { return .beatMatch }
         if tool == .retime { return offered.motionDesign && !isLocked ? .motion : nil }
         if let edge {

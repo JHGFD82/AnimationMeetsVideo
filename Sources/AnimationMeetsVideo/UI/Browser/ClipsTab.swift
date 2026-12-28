@@ -93,7 +93,7 @@ struct ClipsTab: View {
     /// list no shapes.
     var onAddShape: ((PlacedShape) -> Void)? = nil
     /// Opens one of them in its designer, on the timeline it is on.
-    var onDesignShape: (PlacedShape) -> Void = { _ in }
+    var onDesignShape: ((PlacedShape) -> Void)?
     /// Told what is picked each time the person picks something, for the
     /// event tests, which can't see the tab's own state.
     var onPicked: ((BrowserSelection<BrowserItemID>) -> Void)? = nil

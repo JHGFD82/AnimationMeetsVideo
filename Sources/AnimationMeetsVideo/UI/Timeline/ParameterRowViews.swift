@@ -45,6 +45,8 @@ struct ParameterRowHeaders: View {
     var onPasteKeyframes: (TimelineParameterRow) -> Void = { _ in }
     /// Opens the Keyframe Designer on the row's control.
     var onDesign: (TimelineParameterRow) -> Void = { _ in }
+    /// Not on a pattern's timeline, as with its clips.
+    var opensOnDoubleClick = true
 
     var body: some View {
         // Tab goes from value to value within this panel.
@@ -92,8 +94,8 @@ struct ParameterRowHeaders: View {
                 .lineLimit(1)
                 .frame(width: 92, alignment: .leading)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { if shown.canDesign { onDesign(row) } }
-                .help(shown.canDesign ? "\(row.name): double-click for the Keyframe Designer" : row.name)
+                .onTapGesture(count: 2) { if shown.canDesign, opensOnDoubleClick { onDesign(row) } }
+                .help(shown.canDesign && opensOnDoubleClick ? "\(row.name): double-click for the Keyframe Designer" : row.name)
             if let values = shown.values {
                 ForEach(Array(values.enumerated()), id: \.offset) { index, value in
                     NumericField(

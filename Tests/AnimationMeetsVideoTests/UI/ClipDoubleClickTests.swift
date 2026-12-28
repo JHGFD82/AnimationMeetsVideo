@@ -46,6 +46,19 @@ struct ClipDoubleClickTests {
         #expect(opens(footage, .retime, offered(motion: false)) == nil)
     }
 
+    /// The rule is the main timeline's: a pattern's opens nothing.
+    @Test func nothingOpensOnAPatternsTimeline() {
+        var shape = clip(.graphic, [.rectangle])
+        shape.transitionIn = ClipTransition(kind: .crossDissolve, duration: CMTime(value: 1, timescale: 1))
+        for tool in TimelineTool.allCases {
+            for edge in [nil, .leading] as [TransitionEdge?] {
+                #expect(ClipDoubleClick.opening(
+                    shape, with: tool, over: edge, inPattern: true, offered: offered(nested: true), designers: EffectDesignerKind.offered(for: shape)
+                ) == nil)
+            }
+        }
+    }
+
     @Test func songsAndNestedTimelinesOpenTheirOwn() {
         #expect(opens(clip(.media(UUID())), .arrow, offered(song: true, motion: false)) == .beatMatch)
         #expect(opens(clip(.timeline(UUID())), .arrow, offered(nested: true)) == .nested)
