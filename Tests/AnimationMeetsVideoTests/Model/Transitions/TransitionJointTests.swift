@@ -118,6 +118,37 @@ private func video(url: URL? = nil, duration: Double = 10) -> MediaClip {
         #expect(CMTimeAdd(narrower.start, seconds(0.25)) == center)
     }
 
+    /// A drag of one end leaves the other where it is, up to the footage
+    /// there is on its side.
+    @Test func resizingMovesOneEndAlone() throws {
+        var f = Fixture()
+        f.project.setTransition(.crossDissolve, at: .leading, of: f.b, in: f.t, layer: f.layer)
+        func apply(_ edge: TransitionEdge, _ by: Double) throws -> [CMTime] {
+            f.project.applyJointEdit(.resize(edge, seconds(by)), at: f.b, in: f.t, layer: f.layer)
+            let joint = try #require(f.joint)
+            return [joint.start, joint.end]
+        }
+        #expect(try apply(.trailing, 0.5) == [seconds(3.5), seconds(5)])
+        #expect(try apply(.leading, -1) == [seconds(2.5), seconds(5)])
+        #expect(try apply(.leading, 0.75) == [seconds(3.25), seconds(5)])
+        // To the end of the incoming clip, and in as far as the cut.
+        #expect(try apply(.trailing, 20) == [seconds(3.25), seconds(7)])
+        #expect(try apply(.trailing, -20) == [seconds(3.25), seconds(4)])
+        // Never less than a frame.
+        #expect(try apply(.leading, 20).first == CMTimeSubtract(seconds(4), CMTime(value: 1, timescale: 24)))
+    }
+
+    /// With no footage before the cut, the end after it still follows.
+    @Test func resizingWithRoomOnOneSide() throws {
+        var f = Fixture(bTrimStart: 0)
+        f.project.setTransition(.crossDissolve, at: .leading, of: f.b, in: f.t, layer: f.layer)
+        let before = try #require(f.joint)
+        f.project.applyJointEdit(.resize(.trailing, seconds(0.5)), at: f.b, in: f.t, layer: f.layer)
+        #expect(f.joint?.start == before.start && f.joint?.end == CMTimeAdd(before.end, seconds(0.5)))
+        f.project.applyJointEdit(.resize(.leading, seconds(-0.5)), at: f.b, in: f.t, layer: f.layer)
+        #expect(f.joint?.start == before.start)
+    }
+
     /// The sound's shape is set on its own; its timing stays the
     /// transition's.
     @Test func settingTheSoundsShapeLeavesTheTiming() throws {

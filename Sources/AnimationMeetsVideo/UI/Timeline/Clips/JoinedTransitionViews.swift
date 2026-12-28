@@ -1,3 +1,4 @@
+import AppKit
 import CoreMedia
 import SwiftUI
 
@@ -24,14 +25,13 @@ struct JoinedTransitionBridge: View {
     var onDesign: () -> Void = {}
     /// Not on a pattern's timeline, as with the clips there.
     var opensOnDoubleClick = true
-    /// The joint after widening by a distance on each side, for the drag.
-    let previewWiden: (CMTime) -> TransitionJoint?
-    /// Widens it by a distance on each side (narrows when negative).
-    let onWiden: (CMTime) -> Void
+    /// The joint after an edit of its length, for the drag.
+    let previewResize: (JointEdit) -> TransitionJoint?
+    let onResize: (JointEdit) -> Void
 
     @State private var isDropTarget = false
     /// The joint as a side drag in progress leaves it.
-    @State private var draft: (widen: CMTime, joint: TransitionJoint)?
+    @State private var draft: (edit: JointEdit, joint: TransitionJoint)?
     /// Escape during a drag of a side, which drops it.
     @State private var escape = EscapableDrag()
     /// The transition's length over the pointer while a side is dragged.
@@ -62,8 +62,8 @@ struct JoinedTransitionBridge: View {
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textOnColor.opacity(0.9))
                 .frame(width: width, height: height)
-            sideHandle(atX: 0, outward: -1)
-            sideHandle(atX: width, outward: 1)
+            sideHandle(.leading, atX: 0)
+            sideHandle(.trailing, atX: width)
         }
         .frame(width: width, height: height, alignment: .topLeading)
         .overlay(
@@ -101,7 +101,7 @@ struct JoinedTransitionBridge: View {
             let canTake = onHoverTransition($0)
             isDropTarget = $0 && canTake
         }
-        .help("\(transition.kind.name) joining two clips: drag a side to resize it about its center, \(clicksHelp)")
+        .help("\(transition.kind.name) joining two clips: drag a side to move that end, with Option both ends about its center, \(clicksHelp)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(transition.kind.name) joining two clips")
         .accessibilityValue("\(transition.duration.formatted) long, \(transition.curve.preset?.name ?? "custom curve")")
@@ -118,9 +118,8 @@ struct JoinedTransitionBridge: View {
         .offset(x: x)
     }
 
-    /// A side of the transition: dragging it outward lengthens the
-    /// transition by as much on the other side, keeping its center.
-    private func sideHandle(atX x: CGFloat, outward: CGFloat) -> some View {
+    /// A side of the transition, which a drag moves (`JointEdit.resized`).
+    private func sideHandle(_ edge: TransitionEdge, atX x: CGFloat) -> some View {
         Rectangle()
             .fill(Color.clear)
             .frame(width: 6, height: height)
@@ -133,16 +132,16 @@ struct JoinedTransitionBridge: View {
                             readout?.hide()
                             draft = nil
                         }) else { return }
-                        let widen = CMTime(seconds: Double(value.translation.width * outward / pixelsPerSecond), preferredTimescale: 600)
-                        if let joint = previewWiden(widen) {
-                            draft = (widen, joint)
+                        let edit = JointEdit.resized(edge, by: CMTime(seconds: Double(value.translation.width / pixelsPerSecond), preferredTimescale: 600))
+                        if let joint = previewResize(edit) {
+                            draft = (edit, joint)
                             readout?.showLength(joint.transition.duration, from: self.joint.transition.duration, pointer: value.location)
                         }
                     }
                     .onEnded { _ in
                         guard escape.end() else { return }
                         readout?.hide()
-                        if let draft { onWiden(draft.widen) }
+                        if let draft { onResize(draft.edit) }
                         draft = nil
                     }
             )
@@ -150,12 +149,21 @@ struct JoinedTransitionBridge: View {
     }
 }
 
+extension JointEdit {
+    /// A drag of one end of a transition so far: that end alone moves, or
+    /// with Option held both do, about its center.
+    @MainActor static func resized(_ edge: TransitionEdge, by delta: CMTime) -> JointEdit {
+        guard NSEvent.modifierFlags.contains(.option) else { return .resize(edge, delta) }
+        return .widen(edge == .leading ? CMTimeSubtract(.zero, delta) : delta)
+    }
+}
+
 /// The footage a joining transition draws on, opened under the layer by
 /// Expand Transition in the transition's menu. The top row is the outgoing clip, the
 /// bottom the incoming one; the faint parts are their spare footage past
 /// the trims, which the transition plays. Drag the transition to move it
-/// across the cut, either edge to resize it about its center, and the cut line
-/// to roll the cut (trimming one clip as the other grows). Edits keep to
+/// across the cut, either edge to move that end (with Option both, about its
+/// center), and the cut line to roll the cut (trimming one clip as the other grows). Edits keep to
 /// the spare footage and are committed when a drag ends.
 struct TransitionFootageLane: View {
     let joint: TransitionJoint
@@ -213,9 +221,8 @@ struct TransitionFootageLane: View {
                 .offset(x: startX, y: 4)
                 .gesture(drag { delta in .place(duration: self.joint.transition.duration, lead: CMTimeSubtract(self.joint.lead, delta)) })
                 .help("Drag to move the transition across the cut")
-            // Either side resizes it about its center.
-            edgeHandle(atX: startX) { delta in .widen(CMTimeSubtract(.zero, delta)) }
-            edgeHandle(atX: endX) { delta in .widen(delta) }
+            edgeHandle(atX: startX) { delta in .resized(.leading, by: delta) }
+            edgeHandle(atX: endX) { delta in .resized(.trailing, by: delta) }
 
             // Like film under a window: dragging right brings earlier frames in.
             if tool == .slip {
@@ -297,17 +304,17 @@ struct TransitionFootageLane: View {
             .offset(x: x - handleWidth / 2)
             .gesture(drag(edit))
             .pointerStyle(.transitionLength)
-            .help("Drag to change the transition's length, about its center")
+            .help("Drag to move this end of the transition; with Option both ends move, about its center")
     }
 
     /// What the box over the pointer shows for `change` leaving `joint`:
     /// the transition's start when it moves, the cut when it rolls, the
-    /// length when it widens, and how far the footage went in a slip.
+    /// length when an end moves, and how far the footage went in a slip.
     private func showReading(of change: JointEdit, _ joint: TransitionJoint, pointer: CGPoint) {
         switch change {
         case .place: readout?.show(joint.start, from: self.joint.start, pointer: pointer)
         case .roll: readout?.show(joint.cut, from: self.joint.cut, pointer: pointer)
-        case .widen: readout?.showLength(joint.transition.duration, from: self.joint.transition.duration, pointer: pointer)
+        case .resize, .widen: readout?.showLength(joint.transition.duration, from: self.joint.transition.duration, pointer: pointer)
         case .slipOut: readout?.showSlip(CMTimeSubtract(joint.outgoing.trimStart, self.joint.outgoing.trimStart), pointer: pointer)
         case .slipIn: readout?.showSlip(CMTimeSubtract(joint.incoming.trimStart, self.joint.incoming.trimStart), pointer: pointer)
         case .soundCrossfade: break
@@ -331,7 +338,7 @@ struct TransitionFootageLane: View {
                 switch change {
                 case .slipOut: onTrimPreview(joint.outgoing, .both)
                 case .slipIn: onTrimPreview(joint.incoming, .both)
-                case .roll, .place, .widen, .soundCrossfade: break
+                case .roll, .place, .resize, .widen, .soundCrossfade: break
                 }
                 showReading(of: change, joint, pointer: value.location)
             }

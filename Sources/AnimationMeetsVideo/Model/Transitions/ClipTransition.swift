@@ -462,6 +462,9 @@ enum JointEdit: Equatable {
     case roll(CMTime)
     /// Sets the transition's length and how much of it plays before the cut.
     case place(duration: CMTime, lead: CMTime)
+    /// Moves one end of the transition by a distance (later when positive),
+    /// the other staying where it is.
+    case resize(TransitionEdge, CMTime)
     /// Lengthens the transition by twice a distance (shortens it, when
     /// negative), half on each side, so its center stays where it is.
     case widen(CMTime)
@@ -604,6 +607,22 @@ extension EditingProject {
         in timeline: Timeline,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> (duration: CMTime, lead: CMTime)? {
+        let (before, after) = jointRoom(outgoing: outgoing, incoming: incoming, in: timeline, sceneTracks: sceneTracks)
+        let longest = CMTimeAdd(before, after)
+        let frame = timeline.frameDuration
+        guard longest >= frame else { return nil }
+        let fitted = CMTimeMinimum(CMTimeMaximum(timeline.frameAligned(duration, .nearest), frame), longest)
+        let lowest = CMTimeMaximum(.zero, CMTimeSubtract(fitted, after))
+        let highest = CMTimeMinimum(before, fitted)
+        let wanted = timeline.frameAligned(lead, .nearest)
+        return (fitted, CMTimeMinimum(CMTimeMaximum(wanted, lowest), highest))
+    }
+
+    /// The most a transition joining the clips can play before the cut and
+    /// after it, in whole frames (see `fittedJoint`).
+    private func jointRoom(
+        outgoing: TimelineClip, incoming: TimelineClip, in timeline: Timeline, sceneTracks: [UUID: ChangeScoreTrack]?
+    ) -> (before: CMTime, after: CMTime) {
         let spare = spareFootage(outgoing: outgoing, incoming: incoming, frame: timeline.frameDuration, sceneTracks: sceneTracks)
         let clips = timeline.layers.first { $0.clips.contains { $0.id == incoming.id } }?.clips ?? []
         // The outgoing clip's own way in, the part of it inside the clip.
@@ -616,14 +635,7 @@ extension EditingProject {
         let nextLead = successor(joining: incoming, among: clips).flatMap { joinedLead(of: $0, among: clips) } ?? .zero
         let insideRoom = CMTimeSubtract(CMTimeSubtract(incoming.placedDuration, incoming.transitionOut?.duration ?? .zero), nextLead)
         let after = timeline.frameAligned(CMTimeMinimum(spare.tail, CMTimeMaximum(.zero, insideRoom)), .down)
-        let longest = CMTimeAdd(CMTimeMaximum(.zero, before), CMTimeMaximum(.zero, after))
-        let frame = timeline.frameDuration
-        guard longest >= frame else { return nil }
-        let fitted = CMTimeMinimum(CMTimeMaximum(timeline.frameAligned(duration, .nearest), frame), longest)
-        let lowest = CMTimeMaximum(.zero, CMTimeSubtract(fitted, after))
-        let highest = CMTimeMinimum(CMTimeMaximum(.zero, before), fitted)
-        let wanted = timeline.frameAligned(lead, .nearest)
-        return (fitted, CMTimeMinimum(CMTimeMaximum(wanted, lowest), highest))
+        return (CMTimeMaximum(.zero, before), CMTimeMaximum(.zero, after))
     }
 
     /// How much of `clip`'s way in plays before its start, over the clip
@@ -685,6 +697,26 @@ extension EditingProject {
             var transition = joint.transition
             transition.duration = fit.duration
             transition.lead = fit.lead
+            updateClip(incomingID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: .leading) }
+        case .resize(let edge, let delta):
+            let room = jointRoom(outgoing: joint.outgoing, incoming: joint.incoming, in: timeline, sceneTracks: sceneTracks)
+            let frame = timeline.frameDuration
+            var before = CMTimeMinimum(joint.lead, room.before)
+            var after = CMTimeMinimum(CMTimeMaximum(.zero, CMTimeSubtract(joint.transition.duration, joint.lead)), room.after)
+            // To the footage there is on that side, and no less than a
+            // frame in all; an end can come up to the cut but not cross it.
+            switch edge {
+            case .leading:
+                let wanted = timeline.frameAligned(CMTimeSubtract(before, delta), .nearest)
+                before = CMTimeMinimum(CMTimeMaximum(wanted, CMTimeMaximum(.zero, CMTimeSubtract(frame, after))), room.before)
+            case .trailing:
+                let wanted = timeline.frameAligned(CMTimeAdd(after, delta), .nearest)
+                after = CMTimeMinimum(CMTimeMaximum(wanted, CMTimeMaximum(.zero, CMTimeSubtract(frame, before))), room.after)
+            }
+            var transition = joint.transition
+            transition.duration = CMTimeAdd(before, after)
+            transition.lead = before
+            guard transition.duration >= frame else { return }
             updateClip(incomingID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: .leading) }
         case .widen(let delta):
             let duration = CMTimeAdd(joint.transition.duration, CMTimeMultiply(delta, multiplier: 2))

@@ -1077,8 +1077,8 @@ nearer end of the clip gets it. Each end holds at most one, a second long
 by default (shorter to fit beside the other end), and dropping another kind
 on the same end keeps its length. With the arrow tool, dragging a
 transition's side on the timeline changes its length: a transition joining
-two clips grows or shrinks about its center (`JointEdit.widen`), the
-other side moving as much the other way; one on a clip's free end keeps
+two clips has that end alone moved (`JointEdit.resize`), or with Option
+held both, about its center (`JointEdit.widen`); one on a clip's free end keeps
 its outer side at the clip's end and the inner side follows the drag.
 The inspector sets the length in frames
 and removes it; so does the clip's menu. A shaded wedge on the clip shows
@@ -1143,8 +1143,8 @@ rolling it in the video lane moves the sound's crossfade too. Detach the
 sound to fade it on its own.
 
 - Drag the transition to move it across the cut, and either edge to change
-  its length about its center (the other edge moves as much the other
-  way). It can't need more footage than there is, nor reach into the
+  its length from there; with Option the other edge moves as much the other
+  way, so its center stays. It can't need more footage than there is, nor reach into the
   clips' other transitions: the outgoing clip's way in and the incoming
   clip's way out, or the lead of a joint at its far end, so two joints
   on a short clip never overlap.

@@ -764,12 +764,12 @@ struct LayerClipRow: View {
                         onRemove: { onRemoveTransition(clip.id, .leading) },
                         onDesign: { onDesignTransition(clip.id, .leading) },
                         opensOnDoubleClick: !isInPattern,
-                        previewWiden: { widen in
+                        previewResize: { edit in
                             var copy = project
-                            copy.applyJointEdit(.widen(widen), at: clip.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())
+                            copy.applyJointEdit(edit, at: clip.id, in: timelineID, layer: layer.id, sceneTracks: sceneTracks())
                             return copy.joint(at: clip.id, in: timelineID, layer: layer.id)
                         },
-                        onWiden: { widen in onApplyJointEdit(clip.id, .widen(widen)) }
+                        onResize: { edit in onApplyJointEdit(clip.id, edit) }
                     )
                     // The edges it covers are what the retime and loop
                     // tools drag.

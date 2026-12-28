@@ -87,7 +87,7 @@ struct DoubleClickDesignerTests {
         let bridge = JoinedTransitionBridge(
             joint: joint, isSelected: true, pixelsPerSecond: 50, height: 40, onSelect: {}, onEdit: { opened.names.append("expand") },
             onSetKind: { _ in }, onSetCurve: { _ in }, onRemove: {}, onDesign: { opened.names.append("design") },
-            previewWiden: { _ in nil }, onWiden: { _ in }
+            previewResize: { _ in nil }, onResize: { _ in }
         )
         let harness = EventHarness(bridge.frame(width: 200, height: 40, alignment: .topLeading), size: CGSize(width: 200, height: 40))
         try await harness.settle(200)
