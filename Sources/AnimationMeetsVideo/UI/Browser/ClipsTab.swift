@@ -438,12 +438,14 @@ struct ClipsTab: View {
         }
         .onChange(of: order) { _, order in
             interaction.picked.keep(only: order)
+            showSplitterPicks(in: snapshot)
             coverageCache.keep(only: Set(project.clips.map(\.id)))
         }
         // Clips gone, or made shorter (a replacement file), since their
         // ranges were picked: whenever what is listed is worked out again.
         .onChange(of: memos.filtered.revision) { _, _ in
             interaction.picked.keep(only: order)
+            showSplitterPicks(in: snapshot)
             ClipsTabModel.keepRanges(&interaction.picked, snapshot: snapshot)
             // A keyword renamed or taken off every clip can't stay picked.
             let names = project.keywordNames
@@ -478,6 +480,14 @@ struct ClipsTab: View {
             viewMemory?.updateBrowser { $0.clipRanges = spans }
             onPicked?(interaction.picked)
         }
+        // What is picked in the splitter is picked here, and scrolled to
+        // when the person picked it there.
+        .onChange(of: splitter?.lead) { _, lead in
+            guard let lead, let focus = splitter?.focus else { return }
+            if lead.isPick { collapsed.ids.remove(focus.assetID) }
+            guard let first = showSplitterPicks(in: snapshot), lead.isPick else { return }
+            pendingKeyScroll = ClipsTabModel.lineID(of: first, in: memos.lines.latest ?? [])
+        }
         .removalConfirmation($pendingRemoval, finder: finder)
         .sheet(item: $bulkInfo) { target in
             let current = project
@@ -506,6 +516,18 @@ struct ClipsTab: View {
     }
 
     // MARK: - Show in Assets
+
+    /// Picks the clips of the scenes picked in the splitter, while that is
+    /// where the last pick was made: the first of them.
+    @discardableResult
+    private func showSplitterPicks(in snapshot: Snapshot) -> BrowserItemID? {
+        guard let splitter, splitter.isOpen, splitter.lead != nil, let focus = splitter.focus else { return nil }
+        let ids = ClipsTabModel.entryIDs(of: focus.assetID, in: splitter.pickedStretches, snapshot: snapshot)
+        guard interaction.picked.items != Set(ids) else { return ids.first }
+        interaction.picked.mirror(ids)
+        onPicked?(interaction.picked)
+        return ids.first
+    }
 
     /// Picks the footage a timeline clip plays (see
     /// `ClipsTabInteraction.revealSelection`) and scrolls to it.

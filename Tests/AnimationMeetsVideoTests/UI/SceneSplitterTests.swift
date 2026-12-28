@@ -134,6 +134,56 @@ private final class Harness {
         #expect(harness.splitter.mergeable?.count == 2)
     }
 
+    /// Both halves of a scene split stay picked, and undoing it, or
+    /// merging them, picks the one scene again.
+    @Test func whatIsPickedOutlastsEdits() {
+        let harness = Harness(cuts: [2, 5]), splitter = harness.splitter
+        defer { splitter.skim.end() }
+        harness.open(from: 0, to: 10)
+        #expect(splitter.selection.items.isEmpty)
+        splitter.click(atSeconds: 3.5)
+        #expect(splitter.lead?.isPick == true)
+        let before = harness.project, both: Set = [seconds(2).sceneID, seconds(3.5).sceneID]
+        splitter.split()
+        #expect(harness.starts == [0, 2, 3.5, 5])
+        #expect(splitter.selection.items == both)
+        #expect(splitter.lead?.isPick == false)
+        #expect(splitter.pickedStretches.map(\.duration.seconds) == [1.5, 1.5])
+        splitter.update(project: before)
+        #expect(splitter.selection.items == [seconds(2).sceneID])
+
+        splitter.split()
+        #expect(splitter.selection.items == both)
+        splitter.merge()
+        #expect(harness.starts == [0, 2, 5])
+        #expect(splitter.selection.items == [seconds(2).sceneID])
+    }
+
+    /// A video in one piece is picked in the browser as itself, so there
+    /// is no scene given; its halves are picked all the same.
+    @Test func aWholeVideoSplitStaysPicked() {
+        let harness = Harness(), splitter = harness.splitter
+        defer { splitter.skim.end() }
+        harness.open(from: 0, to: 10)
+        #expect(splitter.selection.items.count == 1 && splitter.lead == nil)
+        splitter.placeMarker(atSeconds: 4)
+        splitter.split()
+        #expect(harness.starts == [0, 4])
+        #expect(splitter.selection.items.count == 2 && splitter.lead != nil)
+        // What the browser picks next is its own.
+        splitter.follow(SceneSplitter.Focus(assetID: harness.footage.id, start: seconds(4), end: seconds(10)), selecting: [seconds(4).sceneID])
+        #expect(splitter.selection.items == [seconds(4).sceneID] && splitter.lead == nil)
+    }
+
+    @Test func aMirroredPickIsNotThePersons() {
+        var selection = BrowserSelection<Int>()
+        selection.setRange(of: 1, from: 0, to: 1, duration: 4)
+        let revision = selection.revision
+        selection.mirror([2, 3])
+        #expect(selection.items == [2, 3] && selection.range == nil && selection.anchor == 2)
+        #expect(selection.revision == revision)
+    }
+
     @Test func splittingAnAnimatedClipWaitsToBeAgreedTo() throws {
         let harness = Harness { footage in
             var clip = TimelineClip(source: .media(footage.id), startOffset: .zero, trimStart: seconds(1), trimEnd: seconds(6))

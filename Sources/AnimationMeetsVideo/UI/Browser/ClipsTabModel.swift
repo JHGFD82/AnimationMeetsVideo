@@ -787,6 +787,17 @@ enum ClipsTabModel {
         return SceneSplitter.Focus(assetID: first.clip.id, start: start, end: end)
     }
 
+    /// The clips of `assetID` listed whose middles are in `stretches`: of a
+    /// scene, itself, or its parts where an opening takes some of it, or
+    /// the video, when it is all one scene.
+    static func entryIDs(of assetID: UUID, in stretches: [CMTimeRange], snapshot: Snapshot) -> [BrowserItemID] {
+        snapshot.order.filter { id in
+            guard id.assetID == assetID, let entry = snapshot.byID[id] else { return false }
+            let middle = CMTimeAdd(entry.start, CMTimeMultiplyByRatio(entry.duration, multiplier: 1, divisor: 2))
+            return stretches.contains { $0.containsTime(middle) }
+        }
+    }
+
     /// The scenes of `assetID` among `ids`.
     static func sceneIDs(_ ids: [BrowserItemID], of assetID: UUID) -> [String] {
         ids.compactMap { id in

@@ -7,7 +7,7 @@ import SwiftUI
 /// window (`WindowPopover`), for splitting an asset's scenes and merging
 /// them, by hand at a frame or by the cut sensitivity of a
 /// stretch. It shows what is selected in the browser, as an inspector
-/// does, and follows it. Every change is made at once as its own undo
+/// does, follows it, and has the browser show what is picked here. Every change is made at once as its own undo
 /// step, and the timeline clips cut from those scenes are split and joined
 /// with them (`EditingProject.followSceneCuts`); a change that would put
 /// animated clips into timelines of their own asks first. See
@@ -34,6 +34,14 @@ final class SceneSplitter {
 
     enum Side { case previous, next }
 
+    /// What is picked here for the browser to show as picked too.
+    struct Lead: Equatable {
+        /// Goes up with each, so the same scenes picked again count.
+        var count: Int
+        /// Picked by the person, not carried through an edit.
+        var isPick: Bool
+    }
+
     private(set) var project = EditingProject.empty
     private(set) var focus: Focus?
     private(set) var isOpen = false
@@ -47,8 +55,22 @@ final class SceneSplitter {
     /// so finding one by searching was a cost paid at every redraw.
     @ObservationIgnored private var indexByID: [String: Int] = [:]
     /// The scenes picked in the panel, by ID, which Merge joins. Seeded
-    /// from the browser's picks.
+    /// from the browser's picks, and kept through edits by the footage
+    /// picked (`held`): both halves of a scene that is split.
     private(set) var selection = BrowserSelection<String>()
+    /// The last pick made here; nil while what is picked is what the
+    /// browser had.
+    private(set) var lead: Lead?
+    @ObservationIgnored private var leadCount = 0
+    /// The footage picked, in original time, however it is cut now.
+    @ObservationIgnored private var held: [CMTimeRange] = []
+    /// What the browser was last told or told this is picked.
+    @ObservationIgnored private var mirrored: Set<String> = []
+    /// Picks given that haven't been looked for among the scenes yet.
+    @ObservationIgnored private var isSeeding = false
+    /// Set when the one scene there was is picked, as nothing was given:
+    /// whether the video's scenes had been found by then.
+    @ObservationIgnored private var pickedOnly: Bool?
     /// The marker: the frame last clicked or stepped to, in the asset's
     /// original time. Skimming shows other frames without moving it; only
     /// a click, the arrow keys and playing do. Never saved.
@@ -204,6 +226,45 @@ final class SceneSplitter {
         var picked = BrowserSelection<String>()
         for id in ids { picked.commandClick(id) }
         selection = picked
+        lead = nil
+        isSeeding = true
+    }
+
+    /// The stretches of the scenes picked, for the browser to pick its
+    /// clips of them.
+    var pickedStretches: [CMTimeRange] {
+        scenes.filter { selection.contains($0.id) }.map { CMTimeRange(start: $0.start, end: $0.end) }
+    }
+
+    private func leadBrowser(isPick: Bool) {
+        mirrored = selection.items
+        leadCount += 1
+        lead = Lead(count: leadCount, isPick: isPick)
+    }
+
+    /// Settles what is picked among the scenes as they are now: those just
+    /// given, or those the footage picked is in since an edit.
+    private func settleSelection(tracked: Bool) {
+        if let before = pickedOnly, before != tracked { isSeeding = true; selection = BrowserSelection() }
+        if isSeeding {
+            isSeeding = false
+            pickedOnly = nil
+            selection.keep(only: scenes.map(\.id))
+            // A video of one scene is picked in the browser as itself.
+            if selection.items.isEmpty, scenes.count == 1 {
+                selection.click(scenes[0].id)
+                pickedOnly = tracked
+            }
+            held = pickedStretches
+            mirrored = selection.items
+            return
+        }
+        let ids = scenes.filter { scene in
+            held.contains { CMTimeCompare(scene.start, $0.end) < 0 && CMTimeCompare(scene.end, $0.start) > 0 }
+        }.map(\.id)
+        selection.mirror(ids)
+        // A sensitivity being dragged makes no scenes the browser has.
+        if draftSensitivity == nil, selection.items != mirrored { leadBrowser(isPick: false) }
     }
 
     /// Keeps it current with the project, after any edit, undo or redo.
@@ -250,7 +311,7 @@ final class SceneSplitter {
         allScenes = all
         indexByID = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         scenes = Self.overlapping(all, focus)
-        selection.keep(only: scenes.map(\.id))
+        settleSelection(tracked: track != nil)
         guard let span, let target = skimTarget else { return }
         if marker.map({ CMTimeCompare($0, span.start) < 0 || CMTimeCompare($0, span.end) > 0 }) ?? true {
             marker = span.start
@@ -310,6 +371,9 @@ final class SceneSplitter {
         } else {
             selection.click(scene.id)
         }
+        pickedOnly = nil
+        held = pickedStretches
+        leadBrowser(isPick: true)
     }
 
     /// Steps the marker `frames` frames, a frame being the footage's.
@@ -431,15 +495,12 @@ final class SceneSplitter {
 
     /// Joins the picked scenes into one, taking away the cuts between them.
     func merge() {
-        guard let picked = mergeable, let first = picked.first else { return }
+        guard let picked = mergeable else { return }
         let cuts = picked.dropFirst().map { SceneCut(time: $0.start, origin: $0.origin) }
         // Taking cuts away adds none, so nothing can be embedded.
         edit(addsCuts: false) { edits in
             for cut in cuts { edits.removeCut(cut) }
         }
-        var joined = BrowserSelection<String>()
-        joined.click(first.id)
-        selection = joined
     }
 
     /// Shows the scenes `value` would make while its slider is dragged.

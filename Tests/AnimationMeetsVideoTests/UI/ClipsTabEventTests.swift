@@ -96,6 +96,33 @@ struct ClipsTabEventTests {
         splitter.close()
     }
 
+    /// A scene picked in the splitter is picked in the browser, and so are
+    /// both halves once it is split there.
+    @Test func whatIsPickedInTheSplitterIsPickedInTheBrowser() async throws {
+        var (project, clip) = project()
+        let half = CMTimeMultiplyByRatio(clip.duration, multiplier: 1, divisor: 2)
+        project.editScenesFollowingClips(ofAsset: clip.id, track: nil) { $0.addCut(at: half) }
+        let picks = Picks(), access = ProjectAccess(), splitter = SceneSplitter()
+        let harness = try await harness(project, picks: picks, access: access, splitter: splitter)
+        splitter.onEdit = { change in
+            change(&access.value)
+            splitter.update(project: access.value)
+        }
+        splitter.update(project: project)
+        splitter.openForPreview(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.duration))
+        defer { splitter.close() }
+        let second = BrowserItemID.scene(asset: clip.id, scene: SceneRange(start: half, end: clip.duration, origin: .manual).id)
+        splitter.click(atSeconds: half.seconds * 1.5)
+        try await waitUntil("the scene to be picked") {
+            picks.value.items == [second]
+        }
+        splitter.split()
+        try await waitUntil("both halves to be picked; \(picks.value.items)") { picks.value.items.count == 2 }
+        #expect(picks.value.items.contains(second))
+        try await harness.settle(200)
+        #expect(picks.value.items.count == 2 && splitter.selection.items.count == 2)
+    }
+
     /// Sorted by series, a click on a series' heading picks every file in
     /// it, and they stay picked: the list's own click, for picking nothing,
     /// mustn't hear the same click once it's clear it wasn't a double one.

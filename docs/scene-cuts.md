@@ -391,7 +391,10 @@ strip run edge to edge along its bottom.
   stepped or played off screen is scrolled back into view.
 - **Picking** works as in the browser: click, Shift-click for a run,
   Command-click to add or take away. Picks made in the browser come along
-  when the popover follows them. **Merge** joins the picked scenes into one,
+  when the popover follows them, and what is picked here is picked in the
+  browser, which scrolls to it (`SceneSplitter.lead`). What is picked is
+  footage: split a scene and both halves stay picked, here and there, and
+  undoing it picks the one again. **Merge** joins the picked scenes into one,
   and only when there are two or more side by side with no scene between
   them; otherwise it is off and the popover says why.
 - **Split into new clip** starts a new scene, and so a new clip, at the

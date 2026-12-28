@@ -160,6 +160,16 @@ struct BrowserSelection<ID: Hashable>: Equatable {
         leaveRange()
     }
 
+    /// Picks what something else that shows these items has picked. Not
+    /// the person's own pick here, so `revision` stays and what follows
+    /// that isn't sent back where this came from.
+    mutating func mirror(_ ids: [ID]) {
+        guard range != nil || items != Set(ids) else { return }
+        leaveRange()
+        items = Set(ids)
+        if anchor.map(items.contains) != true { anchor = ids.first }
+    }
+
     /// Drops items that are gone, keeping the order of what remains.
     mutating func keep(only order: [ID]) {
         let listed = Set(order)
