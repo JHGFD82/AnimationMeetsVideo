@@ -603,8 +603,8 @@ Differences from `SectionLane`:
   to `areaLayout.showsLoop` as that one is to `showsSections`.
 - With both the loop bar and the sections shown, a `Groove` parts them,
   `separatorHeight` high, counted in `railHeight`.
-- Over empty bar the pointer is the crosshair (`.pointerStyle(.rectSelection)`),
-  as over the keyframe graph, to say that a drag there draws.
+- Over empty bar the pointer is the arrow. It was a crosshair, to say that
+  a drag there draws, which read as a tool left on.
 - `TimelineKeyboard.handleKey`: `c` without modifiers toggles; with no
   region it makes one over the selected clips (`selection` or
   `groupSelection`: earliest start to latest end), else `0...duration`

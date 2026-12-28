@@ -103,6 +103,8 @@ struct BeatMatchWaveform: View {
                     NSCursor.arrow.set()
                 }
             }
+            // The card closes from under the pointer.
+            .onDisappear { NSCursor.arrow.set() }
             .background(
                 TimelineInputMonitor(
                     onMagnify: { factor, _, x, _ in session.zoom(by: factor, aboutX: x, pinching: true) },

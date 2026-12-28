@@ -399,7 +399,7 @@ struct ClipBlockView: View {
             // However short the clip, a press within a few points of it
             // lands on it, to select or move it.
             .contentShape(MinimumWidthRectangle(minWidth: Self.minimumHitWidth))
-            .pointerStyle(pointerStyle)
+            .timelinePointer(pointer, .clip)
             .offset(x: drawnX)
             .offset(carry)
             .offset(arrival)
@@ -764,19 +764,13 @@ struct ClipBlockView: View {
         ClipDoubleClick.watches(tool) ? .all : .subviews
     }
 
-    /// The pointer over the block: an open hand with the arrow (and the
-    /// loop tool, which moves clips by their middle too), closed
-    /// while the clip is carried (but for an Option-drag, which shows the
-    /// copy pointer); the resize arrows with the slip tool, which slides
-    /// the footage sideways. The trim handles show their own.
-    private var pointerStyle: PointerStyle? {
+    /// The pointer over the block, by the tool (`TimelinePointer.clip`),
+    /// but for an Option-drag, which shows the copy pointer. The trim
+    /// handles show their own.
+    private var pointer: TimelinePointer? {
         // Nothing to grab on a clip open in the motion designer.
-        if model.isLocked { return nil }
-        return switch model.tool {
-        case .arrow, .loop: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
-        case .slip: .columnResize
-        case .blade, .retime: nil
-        }
+        if model.isLocked || isCopying { return nil }
+        return .clip(model.tool, isCarried: isLifted)
     }
 
     private func setBladeX(_ x: CGFloat?) {
@@ -1328,6 +1322,7 @@ struct ClipBlockView: View {
         return Color.clear
             .frame(width: width, height: model.height)
             .contentShape(Rectangle())
+            .timelinePointer(.sideways(model.tool), .edge)
             .offset(x: handleX)
             .gesture(
                 // From no distance, so a click on a handle still selects
@@ -1358,7 +1353,6 @@ struct ClipBlockView: View {
                         }
                     }
             )
-            .pointerStyle(.columnResize)
     }
 }
 

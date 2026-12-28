@@ -5624,4 +5624,32 @@ struct UISnapshots {
         .preferredColorScheme(.dark)
         try SnapshotSupport.render(view, "processing-notice", size: CGSize(width: 504, height: 270))
     }
+
+    /// The timeline's pointers, drawn as images at twice their size: a
+    /// snapshot has no pointer in it.
+    @Test func timelinePointers() throws {
+        let rows: [[TimelinePointer]] = [
+            TimelineTool.allCases.map { .tool($0) },
+            TimelineTool.allCases.map { .clip($0, isCarried: false) },
+            TimelineTool.allCases.filter(\.dragsEdges).map { .sideways($0) } + [.transitionLength, .closedHand],
+        ]
+        let view = VStack(spacing: 16) {
+            ForEach(rows.indices, id: \.self) { row in
+                HStack(spacing: 16) {
+                    ForEach(rows[row], id: \.self) { pointer in
+                        let image = pointer.cursor.image
+                        Image(nsImage: image)
+                            .resizable()
+                            .frame(width: image.size.width * 2, height: image.size.height * 2)
+                            .frame(width: 80, height: 70)
+                            .background(Design.ClipTone.video.color)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Design.Surface.sunken.color)
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "timeline-pointers", size: CGSize(width: 500, height: 270))
+    }
 }

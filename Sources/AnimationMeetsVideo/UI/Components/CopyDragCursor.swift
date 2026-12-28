@@ -5,7 +5,7 @@ import AppKit
 /// shows it only for drags it carries.
 @MainActor
 enum CopyDragCursor {
-    private static var isShown = false
+    private(set) static var isShown = false
 
     /// Shows or hides the copy pointer as Option is held or let go, and
     /// says whether the drag copies.

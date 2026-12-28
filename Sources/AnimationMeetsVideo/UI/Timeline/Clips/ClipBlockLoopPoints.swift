@@ -68,6 +68,7 @@ extension ClipBlockView {
         return Color.clear
             .frame(width: width, height: model.height)
             .contentShape(Rectangle())
+            .timelinePointer(.sideways(.loop), .loopPoint)
             .offset(x: CGFloat(time.seconds) * model.pixelsPerSecond - width / 2)
             .gesture(
                 // From no distance, so a click still selects the clip; the
@@ -79,7 +80,6 @@ extension ClipBlockView {
                     }
                     .onEnded { _ in loopPointDragEnded() }
             )
-            .pointerStyle(.columnResize)
             .help("Drag to change how long each iteration is")
     }
 

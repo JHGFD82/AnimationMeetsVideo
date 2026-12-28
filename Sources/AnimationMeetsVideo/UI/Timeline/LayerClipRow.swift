@@ -794,6 +794,7 @@ struct LayerClipRow: View {
             isNearView = near
         }
         .contentShape(Rectangle())
+        .timelinePointer(.tool(tool), .track)
         // The clip under the pointer has its block, ready for a press. Once
         // the pointer leaves, the last one keeps it: its menu may be open.
         .onContinuousHover { phase in

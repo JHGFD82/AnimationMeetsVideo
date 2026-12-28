@@ -665,8 +665,7 @@ editors: changed in one, it changes in all. It
 is drawn in cyan with the loop glyph and its length, and greyed while
 off.
 
-- Drag across empty bar to draw one (the pointer is a crosshair there,
-  as over the keyframe graph); it is turned on, and replaces any
+- Drag across empty bar to draw one; it is turned on, and replaces any
   region there was (that one stays, dimmed, until the release, and
   Escape brings it back). Too short a drag, under a quarter second,
   makes nothing.
@@ -995,11 +994,22 @@ functions commit what they return.
 - An edit let go of that the project **refuses** springs back at once,
   with the block's rim flashing in the warning colour and the alert
   sound, rather than sitting in the wrong place until it gives up.
-- The pointer over a clip is an open hand with the Arrow and Loop, closed while
-  the clip is carried, and the resize arrows with Slip. Over a clip's edge
-  it is the system's resize arrows; over a transition's side, which
-  changes the transition's length, a small transition between two
-  arrowheads (`PointerStyle.transitionLength`).
+- **The pointer says which tool is out** (`TimelinePointer`). Over the
+  layers it is the arrow with the tool's symbol beside it, or the scissors
+  for the blade; with the Arrow tool it is the plain arrow. Over a clip it
+  is an open hand with the Arrow, the resize arrows with the film under
+  them with Slip, and the tool's own with the others; a clip carried has
+  the closed hand. Over a clip's edge it is the system's resize arrows, with
+  the tool's symbol under them for Retime and Loop. Over a transition's
+  side, which changes the transition's length, it is a small transition
+  between two arrowheads.
+
+  It is set at every move of the pointer (`TimelinePointers`), not with
+  SwiftUI's `pointerStyle`, which changes it only on going from one style to
+  another: a cursor set by anything else meanwhile stayed, so the edges
+  showed the plain arrow and a crosshair could follow the pointer about.
+  The views that do set one of their own, as the viewer's drawing tools
+  do, put the arrow back as they go (`hoverCursor`).
 - While a clip is carried or trimmed its pictures and sound aren't read:
   the tiles keep what they show, and what is new comes in once let go.
 

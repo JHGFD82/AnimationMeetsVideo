@@ -141,12 +141,14 @@ struct ViewerHandlesOverlay: View {
             // as letting go would, and the keys go back.
             if hidden {
                 finishDrag()
+                leaveHover()
                 isFocused = false
             }
         }
         .onChange(of: playback.isPlaying) { _, playing in if playing { finishDrag() } }
         .onDisappear {
             finishDrag()
+            leaveHover()
             marquee = nil
         }
     }
@@ -650,6 +652,15 @@ struct ViewerHandlesOverlay: View {
             hoverPoint = nil
             NSCursor.arrow.set()
         }
+    }
+
+    /// The handles went away, perhaps from under the pointer, whose hover
+    /// then never ends: the anchor's crosshair stayed over the window.
+    private func leaveHover() {
+        guard hovered != nil else { return }
+        hovered = nil
+        hoverPoint = nil
+        NSCursor.arrow.set()
     }
 
     private func cursor(for id: HandleID?, _ shown: Shown, _ list: [ViewerHandle]) -> NSCursor {

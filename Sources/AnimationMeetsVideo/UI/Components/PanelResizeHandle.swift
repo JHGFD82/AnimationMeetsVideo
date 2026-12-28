@@ -15,22 +15,14 @@ struct PanelResizeHandle: View {
     var onEnded: () -> Void = {}
     @State private var startWidth: Double?
     static let thickness: CGFloat = 6
-    @State private var showsCursor = false
 
     var body: some View {
         Color.clear
             .frame(width: Self.thickness)
             .contentShape(Rectangle())
-            .onHover { inside in
-                // Pushed once and popped once, also when a drag ends outside.
-                if inside, !showsCursor {
-                    NSCursor.resizeLeftRight.push()
-                    showsCursor = true
-                } else if !inside, showsCursor, startWidth == nil {
-                    NSCursor.pop()
-                    showsCursor = false
-                }
-            }
+            // Not a pushed NSCursor, which stayed when the hover's end was
+            // never heard (see `LayerResizeDivider`).
+            .pointerStyle(.columnResize)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onChanged { value in

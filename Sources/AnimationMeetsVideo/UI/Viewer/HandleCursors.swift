@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 /// The pointer over each kind of handle: a resize arrow along the handle's
 /// direction and a curved arrow round a corner, both turned with the box,
@@ -63,9 +62,9 @@ enum HandleCursors {
     /// changes how long it is: the transition's box, half of it filled as
     /// its wedge is, between two arrowheads. A clip's edge has the system's
     /// resize arrows, and a transition's side is often a few points from one.
-    static let transitionLengthImage: NSImage = {
+    static var transitionLength: NSCursor {
         let size = NSSize(width: 32, height: 18)
-        return NSImage(size: size, flipped: true) { _ in
+        let image = NSImage(size: size, flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             let box = CGRect(x: 10, y: 3, width: 12, height: 12)
             let outline = CGMutablePath()
@@ -87,7 +86,8 @@ enum HandleCursors {
             context.fillPath()
             return true
         }
-    }()
+        return NSCursor(image: image, hotSpot: NSPoint(x: size.width / 2, y: size.height / 2))
+    }
 
     /// Where the pen's point is, in the image (points, from the top left).
     private static let tip = CGPoint(x: 2, y: 2)
@@ -195,12 +195,6 @@ enum HandleCursors {
     }
 
     private static func make(_ name: String, angle: Double) -> NSCursor? {
-        let base = NSImage.SymbolConfiguration(pointSize: 13, weight: .bold)
-        guard let dark = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(base.applying(NSImage.SymbolConfiguration(paletteColors: [.black]))),
-            let light = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(base.applying(NSImage.SymbolConfiguration(paletteColors: [.white])))
-        else { return nil }
         let side: CGFloat = 26
         // Drawn now, at twice the size for a Retina screen.
         guard let rep = NSBitmapImageRep(
@@ -216,12 +210,7 @@ enum HandleCursors {
         context.translateBy(x: side / 2, y: side / 2)
         // The image is drawn y up; the angle is clockwise on screen.
         context.rotate(by: -CGFloat(angle))
-        let size = dark.size
-        let rect = NSRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
-        for (dx, dy) in [(-1.0, 0.0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
-            light.draw(in: rect.offsetBy(dx: CGFloat(dx), dy: CGFloat(dy)))
-        }
-        dark.draw(in: rect)
+        guard draw(name, pointSize: 13, at: .zero) else { return nil }
         graphics.flushGraphics()
         let image = NSImage(size: rep.size)
         image.addRepresentation(rep)
@@ -229,17 +218,59 @@ enum HandleCursors {
     }
 }
 
+// The timeline's tools (`TimelinePointer`).
+extension HandleCursors {
+    /// The symbol by itself, its middle the hot spot.
+    static func symbol(_ name: String, pointSize: CGFloat) -> NSCursor {
+        let side: CGFloat = 26, middle = NSPoint(x: side / 2, y: side / 2)
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+            draw(name, pointSize: pointSize, at: middle)
+        }
+        return NSCursor(image: image, hotSpot: middle)
+    }
+
+    /// The system's arrow with the symbol at its lower right.
+    static func arrow(with name: String) -> NSCursor {
+        let arrow = NSCursor.arrow.image, hotSpot = NSCursor.arrow.hotSpot
+        let size = NSSize(width: arrow.size.width + 13, height: max(arrow.size.height + 4, 28))
+        let image = NSImage(size: size, flipped: false) { _ in
+            arrow.draw(in: NSRect(x: 0, y: size.height - arrow.size.height, width: arrow.size.width, height: arrow.size.height))
+            return draw(name, pointSize: 11, at: NSPoint(x: size.width - 9, y: 9))
+        }
+        return NSCursor(image: image, hotSpot: hotSpot)
+    }
+
+    /// The resize arrows with the symbol under them.
+    static func sideways(with name: String) -> NSCursor {
+        let size = NSSize(width: 28, height: 32)
+        let image = NSImage(size: size, flipped: false) { _ in
+            draw("arrow.left.and.right", pointSize: 13, at: NSPoint(x: 14, y: 23)) && draw(name, pointSize: 10, at: NSPoint(x: 14, y: 9))
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: 14, y: 9))
+    }
+
+    /// Draws the symbol about `center` in the current context, black with a
+    /// white rim; false when there is no such symbol.
+    private static func draw(_ name: String, pointSize: CGFloat, at center: NSPoint) -> Bool {
+        let base = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .bold)
+        guard let dark = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(base.applying(NSImage.SymbolConfiguration(paletteColors: [.black]))),
+            let light = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(base.applying(NSImage.SymbolConfiguration(paletteColors: [.white])))
+        else { return false }
+        let size = dark.size
+        let rect = NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        for (dx, dy) in [(-1.0, 0.0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+            light.draw(in: rect.offsetBy(dx: CGFloat(dx), dy: CGFloat(dy)))
+        }
+        dark.draw(in: rect)
+        return true
+    }
+}
+
 private extension CGPath {
     func copy(using transform: [CGAffineTransform]) -> CGPath {
         var matrix = transform[0]
         return copy(using: &matrix) ?? self
-    }
-}
-
-extension PointerStyle {
-    /// Over a side of a transition, which changes its length.
-    @MainActor
-    static var transitionLength: PointerStyle {
-        .image(Image(nsImage: HandleCursors.transitionLengthImage), hotSpot: .center)
     }
 }
