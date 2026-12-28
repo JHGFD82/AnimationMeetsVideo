@@ -44,7 +44,9 @@ struct DesignerAssets: View {
                     .sunken(.sunken)
             } else {
                 ScrollView {
-                    ShapeAssetGrid(shapes: shapes, width: frame.width - 2 * Design.Space.group, action: "Add to the Design", onAdd: onAdd)
+                    ShapeAssetSections(
+                        shapes: shapes, width: frame.width - 2 * Design.Space.group, actions: ShapeAssetActions(addName: "Add to the Design", add: onAdd)
+                    )
                         .padding(Design.Space.group)
                         .frame(maxWidth: .infinity, minHeight: max(0, height - covered), alignment: .top)
                         .contentShape(Rectangle())

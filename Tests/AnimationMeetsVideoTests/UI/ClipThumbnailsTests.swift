@@ -50,6 +50,20 @@ struct ClipThumbnailsTests {
         }
     }
 
+    /// A nested timeline's tiles have its shape, so a square pattern has
+    /// no black either side of it.
+    @Test func aNestedTimelinesTilesHaveItsShape() {
+        func width(_ size: CGSize) -> CGFloat {
+            ClipThumbnails.tileWidth(of: .timeline(UUID(), frame: CMTime(value: 1, timescale: 24), size: size), height: Self.height)
+        }
+        #expect(ClipThumbnails.tileWidth(of: .file(media(24)), height: Self.height) == Self.tile)
+        #expect(width(CGSize(width: 1920, height: 1080)) == Self.tile)
+        #expect(width(CGSize(width: 400, height: 400)) == Self.height)
+        #expect(width(CGSize(width: 1080, height: 1920)) == (Self.height * 9 / 16).rounded())
+        #expect(width(CGSize(width: 4000, height: 10)) == Self.height * 4)
+        #expect(width(.zero) == Self.tile)
+    }
+
     /// A shot two seconds long, with tiles of four: its one tile starts
     /// before the shot does.
     @Test(arguments: [24.0, 24000.0 / 1001, 29.97, 60])

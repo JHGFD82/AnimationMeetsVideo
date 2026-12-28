@@ -67,6 +67,8 @@ struct FilmstripMouseView: NSViewRepresentable {
         /// because a layer under the pointer draws the media instead.
         private var dragImage: NSImage?
         private var dragImageHidden = false
+        /// Whether the cursor is the resize arrows this strip set.
+        private var showsHandleCursor = false
 
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -85,31 +87,55 @@ struct FilmstripMouseView: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             addTrackingArea(NSTrackingArea(
-                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self
             ))
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
-        override func mouseMoved(with event: NSEvent) {
+        override func viewWillMove(toWindow new: NSWindow?) {
+            super.viewWillMove(toWindow: new)
+            if new == nil { StripPointer.shared.remove(self) }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { StripPointer.shared.add(self) }
+        }
+
+        override func mouseMoved(with event: NSEvent) { StripPointer.shared.moved(event) }
+
+        override func mouseExited(with event: NSEvent) { StripPointer.shared.left(self) }
+
+        /// The pointer moved over the strip, with nothing over it.
+        func pointerMoved(_ event: NSEvent) {
             let point = layoutPoint(event)
             showCursor(over: point)
             configuration?.onHover(point)
         }
 
-        override func mouseExited(with event: NSEvent) {
-            if !tracking { NSCursor.arrow.set() }
+        func pointerLeft() {
+            if !tracking { endHandleCursor() }
             configuration?.onHover(nil)
         }
 
-        /// The resize cursor over a handle, the arrow elsewhere.
+        /// The resize cursor over a handle. Elsewhere the cursor is left to
+        /// the window: set to the arrow at each move, it also took away the
+        /// cursor of whatever was drawn over a strip.
         private func showCursor(over point: CGPoint) {
             if configuration?.isOnHandle(point) == true {
+                showsHandleCursor = true
                 NSCursor.resizeLeftRight.set()
             } else {
-                NSCursor.arrow.set()
+                endHandleCursor()
             }
+        }
+
+        private func endHandleCursor() {
+            guard showsHandleCursor else { return }
+            showsHandleCursor = false
+            NSCursor.arrow.set()
         }
 
         override func mouseDown(with event: NSEvent) {
@@ -130,6 +156,7 @@ struct FilmstripMouseView: NSViewRepresentable {
             if tracking {
                 guard tracked || moved else { return }
                 tracked = true
+                showsHandleCursor = true
                 NSCursor.resizeLeftRight.set()
                 configuration?.onPress(.track(point))
                 return

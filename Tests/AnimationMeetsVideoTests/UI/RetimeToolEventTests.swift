@@ -95,17 +95,15 @@ struct RetimeToolEventTests {
         #expect(clip.endOffset == CMTime(value: 3, timescale: 1))
     }
 
-    /// The block's middle isn't a handle, and with the Retime tool a drag
-    /// there does nothing: a move would push the clips after it along.
-    @Test func draggingTheMiddleMovesNothing() async throws {
+    /// The block's middle isn't a handle: a drag there moves the clip, as
+    /// with the arrow, and leaves its speed alone.
+    @Test func draggingTheMiddleMovesTheClip() async throws {
         let editing = Editing()
         let harness = harness(editing)
         try await harness.press(at: CGPoint(x: 50, y: 20), dragTo: CGPoint(x: 150, y: 20))
         harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))
-        try await harness.settle(200)
-        #expect(editing.moves == 0)
+        try await waitUntil("the clip to be moved") { editing.moves == 1 }
         #expect(editing.retimes == 0)
-        #expect(editing.clip.startOffset == .zero)
         #expect(editing.clip.speed(atSource: .zero) == 100)
     }
 }

@@ -124,6 +124,7 @@ struct JoinedTransitionBridge: View {
             .fill(Color.clear)
             .frame(width: 6, height: height)
             .contentShape(Rectangle())
+            .timelinePointer(.transitionLength, .transition)
             .offset(x: x - 3)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -145,7 +146,6 @@ struct JoinedTransitionBridge: View {
                         draft = nil
                     }
             )
-            .pointerStyle(.transitionLength)
     }
 }
 
@@ -250,9 +250,9 @@ struct TransitionFootageLane: View {
             }
             .frame(width: 12, height: Self.height)
             .contentShape(Rectangle())
+            .timelinePointer(.sideways(.arrow), .transition)
             .offset(x: cutX - 6)
             .gesture(drag { delta in .roll(delta) })
-            .pointerStyle(.columnResize)
             .help("Drag to roll the cut: the transition draws on different footage")
     }
 
@@ -268,9 +268,9 @@ struct TransitionFootageLane: View {
         }
         .frame(width: 12, height: Self.height / 2)
         .contentShape(Rectangle())
+        .timelinePointer(.sideways(.slip), .transition)
         .offset(x: cutX - 6, y: y)
         .gesture(drag(edit))
-        .pointerStyle(.columnResize)
     }
 
     private func x(_ time: CMTime) -> CGFloat {
@@ -301,9 +301,9 @@ struct TransitionFootageLane: View {
             .fill(Color.clear)
             .frame(width: handleWidth, height: Self.height)
             .contentShape(Rectangle())
+            .timelinePointer(.transitionLength, .transition)
             .offset(x: x - handleWidth / 2)
             .gesture(drag(edit))
-            .pointerStyle(.transitionLength)
             .help("Drag to move this end of the transition; with Option both ends move, about its center")
     }
 

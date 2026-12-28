@@ -64,7 +64,7 @@ struct MaskDrawingOverlay: View {
                 .onChanged { moved($0) }
                 .onEnded { ended($0) }
         )
-        .onContinuousHover { phase in if case .active = phase { NSCursor.crosshair.set() } }
+        .hoverCursor(.crosshair)
         .focusable(live)
         .focusEffectDisabled()
         .focused($isFocused)

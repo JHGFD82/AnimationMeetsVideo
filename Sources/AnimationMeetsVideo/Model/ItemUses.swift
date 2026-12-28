@@ -11,6 +11,8 @@ import Foundation
 enum UsedItem: Hashable {
     case media(UUID)
     case timeline(UUID)
+    /// A shape and its copies, each a clip of its own.
+    case shape(ShapeFamily)
 }
 
 /// One place a timeline uses an asset or a timeline: a clip of it, the
@@ -39,6 +41,8 @@ extension EditingProject {
     /// scene's), only clips and inputs playing some of it count.
     func uses(of item: UsedItem, within range: CMTimeRange? = nil) -> [ItemUse] {
         var found: [ItemUse] = []
+        var copies: Set<UUID> = []
+        if case .shape(let family) = item { copies = clips(ofShape: family) }
         for timeline in timelines {
             for layer in timeline.layers {
                 for clip in layer.clips.sorted(by: { $0.startOffset < $1.startOffset }) {
@@ -49,7 +53,7 @@ extension EditingProject {
                         )
                     }
                     let played = clip.playedRange
-                    if Self.source(clip.source, is: item), Self.overlaps(played.start, played.end, range) {
+                    if Self.source(clip.source, is: item) || copies.contains(clip.id), Self.overlaps(played.start, played.end, range) {
                         found.append(use())
                     }
                     for effect in clip.effects {
@@ -70,7 +74,8 @@ extension EditingProject {
     /// Whether anything uses `item`: `uses(of:)` isn't empty, found without
     /// listing them, since every browser row's menu asks.
     func isUsed(_ item: UsedItem) -> Bool {
-        timelines.contains { timeline in
+        if case .shape(let family) = item { return !clips(ofShape: family).isEmpty }
+        return timelines.contains { timeline in
             timeline.layers.contains { layer in
                 layer.clips.contains { clip in
                     Self.source(clip.source, is: item) || clip.effects.contains { effect in
@@ -85,6 +90,8 @@ extension EditingProject {
         switch item {
         case .media(let id): source == .media(id)
         case .timeline(let id): source == .timeline(id)
+        // Known by the clip, not by what it plays.
+        case .shape: false
         }
     }
 
@@ -92,6 +99,7 @@ extension EditingProject {
         switch item {
         case .media(let id): source == .asset(id)
         case .timeline(let id): source == .timeline(id)
+        case .shape: false
         }
     }
 
@@ -158,6 +166,16 @@ extension EditingProject {
             return false
         }
         return Array(deleted)
+    }
+
+    /// Deletes a shape and its copies from every timeline and pattern (their
+    /// layers stay). Returns the clips deleted.
+    @discardableResult
+    mutating func deleteShapes(_ family: ShapeFamily) -> Set<UUID> {
+        let deleted = clips(ofShape: family)
+        guard !deleted.isEmpty else { return [] }
+        removeUses { deleted.contains($0.id) } input: { _ in false }
+        return deleted
     }
 
     /// Deletes the clips `clip` picks, and takes the inputs `input` picks

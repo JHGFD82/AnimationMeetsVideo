@@ -87,7 +87,7 @@ struct ClipSungEditor<Menu: View>: View {
                     let over = strokeBegun(atX: location.x, in: sung).movesEnd
                     if over != isOverEnd { isOverEnd = over }
                 }
-                .pointerStyle(isOverEnd ? .columnResize : .rectSelection)
+                .timelinePointer(isOverEnd ? .sideways(.arrow) : .tool(.arrow), .foot)
                 .help("Where the song is sung: drag an end to move it, across a gap to mark it, or across a bar to clear it")
                 .contextMenu { menu }
                 .onTapGesture(perform: onClick)

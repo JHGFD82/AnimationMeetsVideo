@@ -468,7 +468,9 @@ control with the keyboard keeps Space to press it.
 - **Shapes in the Assets tab** are buttons, named and saying where each is
   used. Return adds the focused one to the timeline, or to the design while
   the Shape Designer is open, as a double-click does; adding is a VoiceOver
-  action too.
+  action too, as are opening in the designer, Duplicate, Find All and
+  Delete, which Delete does as well. **Patterns** there have the same, with
+  Rename; each type's title is a heading.
 - **Generators** (the browser's text and shape tiles) read their name;
   their default action makes one at the playhead and opens its designer
   (Shape offers which, and has an action for each), and an action adds

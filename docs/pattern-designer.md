@@ -168,12 +168,14 @@ region", as in [loop-region.md](loop-region.md).
 
 ### A pattern
 
-A pattern is listed in the browser's Timelines tab with a symbol of its
-own, and dragged from there onto any video layer. Inside, it is a
+A pattern is listed in the browser's Assets tab, under a heading of its
+own after the shapes and text, and dragged from there onto any video layer. Inside, it is a
 timeline with privileges:
 
 - Its layers hold the **art**: anything a timeline takes, at its own
-  times, frame for frame. Video on them plays in every instance.
+  times, frame for frame. Video on them plays in every instance. A shape
+  copied in from another timeline goes on following the one there as that
+  is edited, but for what was changed here ([browser.md](browser.md)).
 - Its **cell** is drawn over the art with handles.
 - It has settings a timeline doesn't: its [layout](#layouts), the cell's
   size and shape, and its Offset. All but the layout have keyframes, in
@@ -438,7 +440,7 @@ no timeline that uses it. That makes each of them simple:
 - **Done** keeps the pattern in the project. In the editor's history it
   is one step, "Edit Pattern" or "New Pattern". The window goes back to
   the timeline it showed; when that has no clip of the pattern, the
-  browser switches to its Timelines tab with the pattern picked and
+  browser switches to its Assets tab with the pattern picked and
   scrolled to (`PatternDesignController.toReveal`), ready to drag in. If the pattern's length
   changed, pattern clips keep their trims and After Its End covers the
   rest.

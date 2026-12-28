@@ -48,6 +48,28 @@ import Testing
         #expect(project.containingTimelines(of: loose).isEmpty)
     }
 
+    /// Patterns are among the assets, not the timelines; one embedded only
+    /// in a pattern is still listed, at the top.
+    @Test func patternsArentListed() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let scene = Self.addTimeline("Scene", to: &project)
+        _ = project.importClip(Self.media(), intoTimeline: scene)
+        let made = project.addNewPattern(like: main)
+        let pattern = try #require(made)
+        #expect(TimelinesList.nodes(of: project).map(\.timelineID) == [main, scene])
+        let inPattern = project.embedTimeline(scene, intoTimeline: pattern)
+        try #require(inPattern != nil)
+        let onMain = project.embedTimeline(pattern, intoTimeline: main)
+        try #require(onMain != nil)
+        let nodes = TimelinesList.nodes(of: project)
+        #expect(nodes.map(\.timelineID) == [main, scene])
+        #expect(nodes[0].children == nil)
+
+        #expect(project.listedPatterns(designing: nil).map(\.id) == [pattern])
+        #expect(project.listedPatterns(designing: pattern).isEmpty)
+    }
+
     /// Detail is embedded in both Main and Scene, which Main embeds too: it
     /// is listed once, under Main, the shallower of the two.
     @Test func listsATimelineEmbeddedTwiceOnce() throws {

@@ -41,7 +41,7 @@ enum EaseTemplatePresenter {
     static func show(_ browser: EaseTemplatePopover) {
         // Once the menu has closed and given the window back its keys.
         DispatchQueue.main.async {
-            guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let content = window.contentView else { return }
+            guard let window = window(), let content = window.contentView else { return }
             popover?.close()
             let host = NSHostingController(rootView: browser)
             host.sizingOptions = .preferredContentSize
@@ -55,6 +55,13 @@ enum EaseTemplatePresenter {
             // For Tab and the arrows to reach the tiles.
             host.view.window?.makeKey()
         }
+    }
+
+    /// The window the menu was picked in. No window is key while the app
+    /// isn't the active one, as in tests: the front one then, rather than
+    /// the item doing nothing.
+    private static func window() -> NSWindow? {
+        NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeKey }
     }
 
     /// Where the pointer is, which is where the menu was picked from; the

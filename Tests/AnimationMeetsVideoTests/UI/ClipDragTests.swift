@@ -18,11 +18,10 @@ struct ClipDragTests {
         #expect(ClipDragBook.gestureMask(for: tool) == .all)
     }
 
-    /// Between its edges the retime tool drags nothing: a move pushes the
-    /// clips after it along, and a retime moves no other clip.
-    @Test func theRetimeToolMovesNoClip() {
-        #expect(ClipDragBook.Kind(tool: .retime) == nil)
-        #expect(ClipDragBook.gestureMask(for: .retime) == .subviews)
+    /// Between its edges the retime tool moves clips, as the arrow does.
+    @Test func theRetimeToolMovesClips() {
+        #expect(ClipDragBook.Kind(tool: .retime) == .move)
+        #expect(ClipDragBook.gestureMask(for: .retime) == .all)
     }
 
     /// A transition joining two clips covers both their edges, which the

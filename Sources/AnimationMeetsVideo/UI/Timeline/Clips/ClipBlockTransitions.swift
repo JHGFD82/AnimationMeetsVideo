@@ -64,6 +64,7 @@ extension ClipBlockView {
             .fill(Color.clear)
             .frame(width: 6, height: model.height)
             .contentShape(Rectangle())
+            .timelinePointer(.transitionLength, .transition)
             .offset(x: x - 3)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -88,7 +89,6 @@ extension ClipBlockView {
                     }
             )
             .simultaneousGesture(TapGesture(count: 2).onEnded { doubleClicked(over: edge) })
-            .pointerStyle(.transitionLength)
             .help("Drag to change the transition's length")
     }
 }

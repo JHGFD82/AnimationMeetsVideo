@@ -36,7 +36,7 @@ struct ShapeDesigner<Settings: View>: View {
     var body: some View {
         let actions = actions, shapes = actions.shapes, shown = shown(shapes)
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key, showsTime: shown == nil) {
+            EffectDesignerBar(hud: hud, tone: .shapeDesigner, key: key, showsTime: false) {
                 ShapeToolPicker(canvas: canvas)
                 PanelTrack {
                     PanelSegmentButton(
@@ -63,10 +63,9 @@ struct ShapeDesigner<Settings: View>: View {
                         .id(shown)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    Text("Pick a shape to change its size, color and stroke.")
-                        .font(Design.Typeface.label)
-                        .foregroundStyle(Design.textTertiary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    DesignerIdleSettings(
+                        hud: hud, key: key, controlWidth: Self.controlWidth, hint: "Pick a shape to change its size, color and stroke."
+                    )
                 }
             }
         }

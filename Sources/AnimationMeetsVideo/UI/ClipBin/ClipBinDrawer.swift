@@ -26,6 +26,8 @@ struct ClipBinDrawer: View {
     @AppStorage(Preferences.browserSkimAudio) private var skimAudio = true
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
+    /// Off while a designer is open: the bin then lies behind it.
+    @Environment(\.isEnabled) private var isEnabled
 
     /// A clip of the bin as the viewer's skimmer knows it, which no item of
     /// the browser is.
@@ -56,6 +58,10 @@ struct ClipBinDrawer: View {
         .onDrop(of: [.text], delegate: ClipBinDropDelegate(
             takes: { [project] in $0.contains(where: project.canStow) }, isTargeted: $isTargeted, onDrop: stow
         ))
+        // What the pointer had started stops as a designer opens.
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled { endSkim() }
+        }
         .focusable()
         .focused($focused)
         .listFocus(of: .clipBin, $focused)
@@ -235,7 +241,7 @@ struct ClipBinDrawer: View {
             if hover.clipID == item.id { endSkim() }
             return
         }
-        guard hover.clipID != item.id, !MediaDragSession.shared.isFromBin else { return }
+        guard isEnabled, hover.clipID != item.id, !MediaDragSession.shared.isFromBin else { return }
         hover.rest(on: item.id) { play(item) }
     }
 

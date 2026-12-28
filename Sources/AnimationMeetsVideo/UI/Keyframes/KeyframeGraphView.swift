@@ -370,6 +370,8 @@ struct KeyframeGraphView: View {
                 leaveHover()
             }
         }
+        // Closed by a key, the graph goes from under the pointer.
+        .onDisappear { if pointer.location != nil { leaveHover() } }
         // The panel hides with the app, which may not end the hover.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in leaveHover() }
         .contextMenu {

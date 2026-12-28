@@ -205,6 +205,7 @@ final class MotionDesignController {
         if let history, let session, let current = history.current?() {
             var elsewhere = current
             session.writeOpened(into: &elsewhere)
+            elsewhere.followShapes(from: current)
             do {
                 try history.endDesigner(.gesture, elsewhere: elsewhere, designed: current)
             } catch {

@@ -50,14 +50,7 @@ struct ColorPickOverlay: View {
                     take()
                 }
         )
-        .onContinuousHover { phase in
-            if case .active(let point) = phase {
-                NSCursor.crosshair.set()
-                move(to: point)
-            } else {
-                NSCursor.arrow.set()
-            }
-        }
+        .hoverCursor(.crosshair) { if let point = $0 { move(to: point) } }
         .focusable(live)
         .focusEffectDisabled()
         .focused($isFocused)
@@ -85,7 +78,6 @@ struct ColorPickOverlay: View {
             return
         }
         state.colorPick = nil
-        NSCursor.arrow.set()
         pick.take(spot)
     }
 

@@ -2973,6 +2973,8 @@ struct UISnapshots {
         try render(picked: grouped, "shape-designer-group", size: CGSize(width: 1300, height: 450))
         project = plain
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 360))
+        // Nothing picked: the timeline stays to the right of the list.
+        try render(picked: [], "shape-designer-none", size: CGSize(width: 1300, height: 450))
         // Text among them, with its words and font.
         let text = project.addEffect(.text, toClip: placed.clipID, in: id)
         try render(picked: [try #require(text)], "shape-designer-text", size: CGSize(width: 1300, height: 530))
@@ -5177,12 +5179,14 @@ struct UISnapshots {
             cut.combining = .subtract
             project.editClip(placed.clipID, in: main) { $0.effects.append(cut) }
         }
-        let shapes = ShapeAssets(timelineID: main, width: 256, onPick: {}, onAdd: { _ in }, onDesign: { _ in })
+        let shapes = ShapeAssets(
+            timelineID: main, width: 256, actions: ShapeAssetActions(addName: "Add a Copy at the Playhead", add: { _ in }, design: { _ in })
+        )
             .padding(Design.Space.group)
             .frame(maxHeight: .infinity, alignment: .top)
             .panelSurface(.base)
             .environment(ProjectState(project))
-        try SnapshotSupport.render(shapes.preferredColorScheme(.dark), "assets-shapes", size: CGSize(width: 280, height: 200))
+        try SnapshotSupport.render(shapes.preferredColorScheme(.dark), "assets-shapes", size: CGSize(width: 280, height: 260))
     }
 
     /// The timeline's view options, with skimming beside zoom and the
@@ -5619,5 +5623,33 @@ struct UISnapshots {
         .background(Design.viewerSurround)
         .preferredColorScheme(.dark)
         try SnapshotSupport.render(view, "processing-notice", size: CGSize(width: 504, height: 270))
+    }
+
+    /// The timeline's pointers, drawn as images at twice their size: a
+    /// snapshot has no pointer in it.
+    @Test func timelinePointers() throws {
+        let rows: [[TimelinePointer]] = [
+            TimelineTool.allCases.map { .tool($0) },
+            TimelineTool.allCases.map { .clip($0, isCarried: false) },
+            TimelineTool.allCases.filter(\.dragsEdges).map { .sideways($0) } + [.transitionLength, .closedHand],
+        ]
+        let view = VStack(spacing: 16) {
+            ForEach(rows.indices, id: \.self) { row in
+                HStack(spacing: 16) {
+                    ForEach(rows[row], id: \.self) { pointer in
+                        let image = pointer.cursor.image
+                        Image(nsImage: image)
+                            .resizable()
+                            .frame(width: image.size.width * 2, height: image.size.height * 2)
+                            .frame(width: 80, height: 70)
+                            .background(Design.ClipTone.video.color)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Design.Surface.sunken.color)
+        .preferredColorScheme(.dark)
+        try SnapshotSupport.render(view, "timeline-pointers", size: CGSize(width: 500, height: 270))
     }
 }

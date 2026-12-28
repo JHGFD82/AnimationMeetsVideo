@@ -117,7 +117,11 @@ final class TimelinePreview {
     /// a full HD frame to a filmstrip's 90 pixels, the generator handed
     /// back blocks of stale memory over much of the picture for some
     /// timelines (title cards nested in SongFocus's), while the frame the
-    /// compositor drew was whole. Drawing small is cheaper too.
+    /// compositor drew was whole. Drawing small is cheaper too. So no
+    /// `maximumSize` is set either: the compositor rounds each side to an
+    /// even number on its own, and a limit worked out here was often a pixel
+    /// or so under that, for which the generator shrank the picture after
+    /// all, stale memory and all.
     private func generator(for composed: ComposedTimeline, pixels: Int) -> AVAssetImageGenerator {
         if let existing = generators[pixels] { return existing }
         let generator = AVAssetImageGenerator(asset: composed.composition)
@@ -125,8 +129,6 @@ final class TimelinePreview {
         generator.videoComposition = composed.videoComposition(scaledBy: scale)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        let aspect = frameSize.height > 0 ? frameSize.width / frameSize.height : 16.0 / 9
-        generator.maximumSize = CGSize(width: CGFloat(pixels) * aspect, height: CGFloat(pixels))
         generators[pixels] = generator
         return generator
     }
@@ -275,6 +277,9 @@ final class TimelinePreviews {
 final class NestedTimelinePreviews {
     @ObservationIgnored private let previews: TimelinePreviews
     @ObservationIgnored private var project: EditingProject?
+    /// The timelines `project` has, watched so that what asked for a new
+    /// one before it was here asks again.
+    private var timelineIDs: Set<UUID> = []
 
     init(settleDelay: Duration = .milliseconds(500)) {
         previews = TimelinePreviews(settleDelay: settleDelay)
@@ -283,12 +288,14 @@ final class NestedTimelinePreviews {
     /// The preview of `timelineID`; nil before the first project or when
     /// it has no such timeline.
     func preview(of timelineID: UUID) -> TimelinePreview? {
-        guard let project else { return nil }
+        guard timelineIDs.contains(timelineID), let project else { return nil }
         return previews.preview(of: timelineID, in: project)
     }
 
     func projectChanged(_ project: EditingProject, copies: ViewerCopyIndex? = nil) {
         self.project = project
+        let ids = Set(project.timelines.map(\.id))
+        if ids != timelineIDs { timelineIDs = ids }
         previews.projectChanged(project, copies: copies)
     }
 

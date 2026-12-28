@@ -204,7 +204,9 @@ struct ClipBlockView: View {
             guard model.height - Self.labelBand >= ClipThumbnails.minimumHeight else { return nil }
             switch model.info {
             case .media(let media)? where media.kind.hasPictures: return .file(media)
-            case .timeline(let timeline)?: return .timeline(timeline.id, frame: timeline.frameDuration, isStill: model.isStillPattern)
+            case .timeline(let timeline)?: return .timeline(
+                timeline.id, frame: timeline.frameDuration, isStill: model.isStillPattern, size: timeline.shownSize
+            )
             default: return nil
             }
         }()
@@ -397,12 +399,12 @@ struct ClipBlockView: View {
             // However short the clip, a press within a few points of it
             // lands on it, to select or move it.
             .contentShape(MinimumWidthRectangle(minWidth: Self.minimumHitWidth))
-            .pointerStyle(pointerStyle)
+            .timelinePointer(pointer, .clip)
             .offset(x: drawnX)
             .offset(carry)
             .offset(arrival)
-            // The arrow and the loop tool move the clip; the slip tool slides its footage
-            // under it, like film under a window: right brings earlier
+            // The arrow, retime and loop tools move the clip; the slip tool
+            // slides its footage under it, like film under a window: right brings earlier
             // frames in. One gesture for both, which only begins past
             // three points, so a click is left to the taps below and
             // doesn't end a drag that never began. Measured in window
@@ -762,19 +764,13 @@ struct ClipBlockView: View {
         ClipDoubleClick.watches(tool) ? .all : .subviews
     }
 
-    /// The pointer over the block: an open hand with the arrow (and the
-    /// loop tool, which moves clips by their middle too), closed
-    /// while the clip is carried (but for an Option-drag, which shows the
-    /// copy pointer); the resize arrows with the slip tool, which slides
-    /// the footage sideways. The trim handles show their own.
-    private var pointerStyle: PointerStyle? {
+    /// The pointer over the block, by the tool (`TimelinePointer.clip`),
+    /// but for an Option-drag, which shows the copy pointer. The trim
+    /// handles show their own.
+    private var pointer: TimelinePointer? {
         // Nothing to grab on a clip open in the motion designer.
-        if model.isLocked { return nil }
-        return switch model.tool {
-        case .arrow, .loop: isLifted ? (isCopying ? nil : .grabActive) : .grabIdle
-        case .slip: .columnResize
-        case .blade, .retime: nil
-        }
+        if model.isLocked || isCopying { return nil }
+        return .clip(model.tool, isCarried: isLifted)
     }
 
     private func setBladeX(_ x: CGFloat?) {
@@ -1326,6 +1322,7 @@ struct ClipBlockView: View {
         return Color.clear
             .frame(width: width, height: model.height)
             .contentShape(Rectangle())
+            .timelinePointer(.sideways(model.tool), .edge)
             .offset(x: handleX)
             .gesture(
                 // From no distance, so a click on a handle still selects
@@ -1356,7 +1353,6 @@ struct ClipBlockView: View {
                         }
                     }
             )
-            .pointerStyle(.columnResize)
     }
 }
 

@@ -124,6 +124,34 @@ import Testing
         #expect(preview.cachedImage(at: CMTime(seconds: 0.5, preferredTimescale: 600), height: 36) != nil)
     }
 
+    /// The compositor draws a picture at the size it is handed over at,
+    /// whatever the height asked for and the timeline's shape: where the
+    /// generator had to shrink it by a pixel, much of it came back as stale
+    /// memory.
+    @Test func picturesAreWholeAtEveryHeight() async throws {
+        for frame in [CGSize(width: 128, height: 72), CGSize(width: 90, height: 160), CGSize(width: 100, height: 100)] {
+            var fixture = try DrawingFixture(frame: frame)
+            defer { fixture.cleanUp() }
+            try await fixture.addClip(luma: 180, frames: 4)
+            let preview = TimelinePreview(timelineID: fixture.timelineID, project: fixture.project)
+            for height: CGFloat in [11, 17.5, 23, 28.5, 33] {
+                let made = await preview.image(at: .zero, height: height)
+                let image = try #require(made)
+                let bitmap = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init))
+                let size = ComposedTimeline.reducedSize(frame, scale: (height * 2).rounded(.up) / frame.height)
+                #expect(CGSize(width: bitmap.pixelsWide, height: bitmap.pixelsHigh) == size, "\(frame) at \(height)")
+                // The movie is the first frame's shape, so it fills it.
+                guard frame.width == 128 else { continue }
+                for x in [2, bitmap.pixelsWide / 2, bitmap.pixelsWide - 3] {
+                    for y in [2, bitmap.pixelsHigh / 2, bitmap.pixelsHigh - 3] {
+                        let color = try #require(bitmap.colorAt(x: x, y: y))
+                        #expect(abs(Double(color.brightnessComponent) * 255 - 180) < 25, "\(x), \(y) at \(height)")
+                    }
+                }
+            }
+        }
+    }
+
     @Test func aTimelineIsSkimmedFromItsPreview() throws {
         var project = EditingProject.empty
         _ = project.importClip(

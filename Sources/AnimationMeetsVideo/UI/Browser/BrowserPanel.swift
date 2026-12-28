@@ -75,8 +75,8 @@ struct BrowserPanel: View {
     @State private var awaitingDesign: PlacedShape?
     /// Footage from Show in Assets, for the Assets tab to pick.
     @State private var revealing: MediaPiece?
-    /// A pattern just finished, for the Timelines tab to pick.
-    @State private var revealingTimeline: UUID?
+    /// A pattern just finished, for the Assets tab to pick.
+    @State private var revealingPattern: UUID?
     /// What the Assets tab's filter bar lets through, kept while the window
     /// is open, across switching tabs.
     @State private var keywordFilter = KeywordFilter()
@@ -100,6 +100,7 @@ struct BrowserPanel: View {
     private var clipForNewObjects: UUID? { selection.flatMap { $0.timelineID == activeTimelineID ? $0.timelineClipID : nil } }
 
     private var isDesigningPattern: Bool { patternDesign?.isActive == true }
+    private var designedPattern: UUID? { isDesigningPattern ? activeTimelineID : nil }
     private var offeredTabs: [BrowserTab] { BrowserTab.offered(designingPattern: isDesigningPattern) }
     /// The tab chosen, or while it isn't offered the first that is; it is
     /// back when the Pattern Designer closes.
@@ -121,9 +122,10 @@ struct BrowserPanel: View {
     /// shapes meanwhile.
     private var designsShapes: Bool { graphs?.effectDesign?.kind == .shape }
 
-    /// Whether a timeline has shapes or text, which the Assets tab lists.
-    private var hasShapes: Bool {
-        project.timelines.contains { $0.layers.contains { $0.clips.contains { $0.source == .graphic } } }
+    /// Whether there are shapes, text or patterns, which the Assets tab
+    /// lists.
+    private var hasObjects: Bool {
+        project.timelines.contains { $0.isPattern && $0.id != designedPattern } || project.timelines.contains { $0.layers.contains { $0.clips.contains { $0.source == .graphic } } }
     }
 
     var body: some View {
@@ -147,14 +149,13 @@ struct BrowserPanel: View {
             tab = .clips
             revealing = piece
         }
-        // Without this a new pattern was nowhere to be seen once finished,
-        // with the Assets tab showing.
+        // Without this a new pattern was nowhere to be seen once finished.
         .onChange(of: patternDesign?.toReveal, initial: true) { _, finished in
             guard let finished else { return }
             patternDesign?.toReveal = nil
             guard project.timeline(id: finished) != nil else { return }
-            tab = .timelines
-            revealingTimeline = finished
+            tab = .clips
+            revealingPattern = finished
         }
         // Files from the Finder. The app's own drags are URLs too, but
         // never file URLs.
@@ -187,9 +188,12 @@ struct BrowserPanel: View {
                 .help("Import media")
                 .accessibilityLabel("Import media")
             }
+            // Made again as the Shape Designer gives the browser back: laid
+            // out while it was out of sight, the tabs came back tiny.
+            .id(designsShapes)
             switch shownTab {
             case .clips:
-                if project.clips.isEmpty && imports?.items.isEmpty != false && !hasShapes {
+                if project.clips.isEmpty && imports?.items.isEmpty != false && !hasObjects {
                     noMedia
                 } else {
                     MediaProblemsBar(
@@ -200,7 +204,10 @@ struct BrowserPanel: View {
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
                         revealing: $revealing, onImport: importMedia, onAddShape: addCopy,
-                        onDesignShape: shapeDesign, keywordFilter: $keywordFilter
+                        onDesignShape: shapeDesign,
+                        onEmbedPattern: embedPattern, onOpenPattern: onOpenTimeline,
+                        onOpenPatternInNewWindow: onOpenTimelineInNewWindow,
+                        designedPattern: designedPattern, revealingPattern: $revealingPattern, keywordFilter: $keywordFilter
                     )
                 }
             case .timelines: timelinesList
@@ -309,8 +316,7 @@ struct BrowserPanel: View {
             onDuplicate: { id in project.duplicateTimeline(id) },
             onRename: { id, name in project.renameTimeline(id, to: name) },
             onOpenInNewWindow: onOpenTimelineInNewWindow,
-            onDelete: { ids in project.deleteTimelines(ids) },
-            revealing: $revealingTimeline
+            onDelete: { ids in project.deleteTimelines(ids) }
         )
     }
 
@@ -437,6 +443,14 @@ struct BrowserPanel: View {
             return played.duration > .zero ? .timeline(id, from: played.start, to: played.end) : nil
         }
         embed(pieces, into: activeTimelineID)
+    }
+
+    /// Puts a pattern on the active timeline; a note where it can't go.
+    private func embedPattern(_ id: UUID) {
+        guard project.canEmbed(id, into: activeTimelineID) else {
+            return RefusalNotice.shared.tell(RefusalReason.embedding(id, into: activeTimelineID, of: project))
+        }
+        embed([id], range: nil)
     }
 
     /// Puts pieces (timelines dropped on another in the Timelines tab) on

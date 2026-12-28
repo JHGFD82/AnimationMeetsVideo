@@ -1,24 +1,79 @@
 import CoreMedia
 import SwiftUI
 
+/// A heading of the Assets tab over the objects of one type.
+struct AssetSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Design.Space.close) {
+            Text(title)
+                .font(Design.Typeface.groupTitle)
+                .foregroundStyle(Design.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Tiles of shapes under a heading for each type there is of them
+/// (`ShapeAssetType`), in the types' order.
+struct ShapeAssetSections: View {
+    let shapes: [PlacedShape]
+    let width: CGFloat
+    let actions: ShapeAssetActions
+    var isDraggable = false
+
+    var body: some View {
+        let byType = Dictionary(grouping: shapes, by: \.type)
+        VStack(alignment: .leading, spacing: Design.Space.group) {
+            ForEach(ShapeAssetType.allCases) { type in
+                if let listed = byType[type] {
+                    AssetSection(title: type.title) {
+                        ShapeAssetGrid(shapes: listed, width: width, actions: actions, isDraggable: isDraggable)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What can be done with the shapes listed; nil for what there is no menu
+/// item for.
+struct ShapeAssetActions {
+    /// What `add` does, as its menu and VoiceOver say it.
+    let addName: String
+    let add: (PlacedShape) -> Void
+    /// The button went down on one, for the list around them to leave its
+    /// click to them.
+    var press: () -> Void = {}
+    /// A click on one, which takes the place of what is picked elsewhere.
+    var pick: () -> Void = {}
+    /// One got the keys, or lost them.
+    var focus: (PlacedShape, Bool) -> Void = { _, _ in }
+    /// Opens one in its designer, for a double-click. Without it that adds
+    /// one, or does nothing where it can be dragged in.
+    var design: ((PlacedShape) -> Void)?
+    /// Makes one like it.
+    var duplicate: ((PlacedShape) -> Void)?
+    /// Lists where it and its copies are.
+    var findAll: ((PlacedShape) -> Void)?
+    /// Deletes it and its copies, once agreed to.
+    var delete: ((PlacedShape) -> Void)?
+}
+
 /// The project's shapes and text at the end of the browser's Assets tab, a
 /// tile each: double-clicked one opens in its designer, on the timeline it
 /// is on. Its menu and Return put a copy at the playhead of the timeline or
-/// pattern in front, and a drag puts one where it is dropped. The copy is
-/// its own; changing one leaves the other.
+/// pattern in front, and a drag puts one where it is dropped. A copy on a
+/// timeline is its own, and one in a pattern follows what it came from
+/// (`EditingProject.followShapes`).
 struct ShapeAssets: View {
     let timelineID: UUID
     let width: CGFloat
-    /// The button went down on one, for the list around them to leave its
-    /// click to them.
-    var onPress: () -> Void = {}
-    /// A click on one, which takes the place of what is picked above.
-    let onPick: () -> Void
-    let onAdd: (PlacedShape) -> Void
-    /// Opens one in its designer, for a double-click; nil while a pattern is
-    /// designed, when a double-click does nothing.
-    let onDesign: ((PlacedShape) -> Void)?
-    var onDuplicate: ((PlacedShape) -> Void)?
+    let actions: ShapeAssetActions
 
     /// Read here and not handed in: the browser is drawn again only when
     /// the project's structure changes, and these when they look different.
@@ -27,45 +82,36 @@ struct ShapeAssets: View {
     var body: some View {
         let shapes = projectState?.value.placedShapes(activeIn: timelineID) ?? []
         if !shapes.isEmpty {
-            VStack(alignment: .leading, spacing: Design.Space.close) {
-                Text("Shapes")
-                    .font(Design.Typeface.groupTitle)
-                    .foregroundStyle(Design.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
-                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPress: onPress, onPick: onPick, onAdd: onAdd, onDesign: onDesign, onDuplicate: onDuplicate)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ShapeAssetSections(shapes: shapes, width: width, actions: actions, isDraggable: true)
         }
     }
 }
 
 /// Tiles of shapes, as many to a row as fit `width`.
-struct ShapeAssetGrid: View {
+private struct ShapeAssetGrid: View {
     let shapes: [PlacedShape]
     let width: CGFloat
-    /// What `onAdd` does, as its menu and VoiceOver say it.
-    let action: String
-    var isDraggable = false
-    var onPress: () -> Void = {}
-    var onPick: () -> Void = {}
-    let onAdd: (PlacedShape) -> Void
-    /// Opens one in its designer, for a double-click. Without it that adds
-    /// one, or does nothing where it can be dragged in.
-    var onDesign: ((PlacedShape) -> Void)?
-    /// Makes one like it, in its menu; nil where there is no such item.
-    var onDuplicate: ((PlacedShape) -> Void)?
+    let actions: ShapeAssetActions
+    let isDraggable: Bool
 
     var body: some View {
-        let count = max(1, Int((width + Design.Space.step) / (GeneratorsList.minimumTileWidth + Design.Space.step)))
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Design.Space.step), count: count), spacing: Design.Space.step) {
+        LazyVGrid(columns: AssetTiles.columns(in: width), spacing: Design.Space.step) {
             ForEach(shapes) { shape in
-                ShapeAssetTile(
-                    shape: shape, action: action, isDraggable: isDraggable, onPress: onPress, onPick: onPick,
-                    onDesign: onDesign.map { design in { design(shape) } }, onDuplicate: onDuplicate.map { duplicate in { duplicate(shape) } }, onAdd: { onAdd(shape) }
-                )
-                .equatable()
+                ShapeAssetTile(shape: shape, actions: actions, isDraggable: isDraggable)
+                    .equatable()
             }
         }
+    }
+}
+
+/// The tiles of the Assets tab's objects.
+enum AssetTiles {
+    /// How tall a tile's picture is.
+    static let height: CGFloat = 40
+
+    static func columns(in width: CGFloat) -> [GridItem] {
+        let count = max(1, Int((width + Design.Space.step) / (GeneratorsList.minimumTileWidth + Design.Space.step)))
+        return Array(repeating: GridItem(.flexible(), spacing: Design.Space.step), count: count)
     }
 }
 
@@ -105,21 +151,19 @@ extension ClipDropPayload {
 
 private struct ShapeAssetTile: View, Equatable {
     let shape: PlacedShape
-    let action: String
+    let actions: ShapeAssetActions
     let isDraggable: Bool
-    let onPress: () -> Void
-    let onPick: () -> Void
-    let onDesign: (() -> Void)?
-    let onDuplicate: (() -> Void)?
-    let onAdd: () -> Void
 
     @State private var isHovering = false
-    /// Picked: what Return adds.
+    /// Picked: what Return adds, and Delete deletes.
     @FocusState private var isFocused: Bool
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
 
     nonisolated static func == (lhs: ShapeAssetTile, rhs: ShapeAssetTile) -> Bool {
-        lhs.shape == rhs.shape && lhs.action == rhs.action && lhs.isDraggable == rhs.isDraggable
-            && (lhs.onDesign == nil) == (rhs.onDesign == nil) && (lhs.onDuplicate == nil) == (rhs.onDuplicate == nil)
+        MainActor.assumeIsolated {
+            lhs.shape == rhs.shape && lhs.actions.addName == rhs.actions.addName && lhs.isDraggable == rhs.isDraggable
+                && (lhs.actions.design == nil) == (rhs.actions.design == nil)
+        }
     }
 
     var body: some View {
@@ -127,14 +171,14 @@ private struct ShapeAssetTile: View, Equatable {
             if isDraggable {
                 face.overlay {
                     ShapeDragSource(
-                        url: ShapeDragPayload(timelineID: shape.timelineID, clipID: shape.clipID).url, onPress: onPress,
-                        onClick: { clicks in if clicks == 2 { onDesign?() } else { pick() } },
+                        url: ShapeDragPayload(timelineID: shape.timelineID, clipID: shape.clipID).url, onPress: actions.press,
+                        onClick: { clicks in if clicks == 2 { actions.design?(shape) } else { pick() } },
                         image: { ImageRenderer(content: face.frame(width: 90)).nsImage }
                     )
                 }
             } else {
                 face
-                    .onTapGesture(count: 2, perform: onDesign ?? onAdd)
+                    .onTapGesture(count: 2) { (actions.design ?? actions.add)(shape) }
                     .onTapGesture(perform: pick)
             }
         }
@@ -142,34 +186,49 @@ private struct ShapeAssetTile: View, Equatable {
         .focused($isFocused)
         .focusEffectDisabled()
         .onKeyPress(.return) {
-            onAdd()
+            actions.add(shape)
             return .handled
         }
+        .onKeyPress(keys: [.delete, .deleteForward]) { press in
+            // The browser keeps the focus while another panel is worked in,
+            // whose the keys are then.
+            guard let delete = actions.delete, ActivePanel.hasKeys(.browser, activePanel), press.modifiers.isDisjoint(with: [.control, .option, .shift]) else { return .ignored }
+            delete(shape)
+            return .handled
+        }
+        .onChange(of: isFocused) { _, focused in actions.focus(shape, focused) }
         .onHover { isHovering = $0 }
         .contextMenu {
-            if let onDesign { Button("\(designer.name)…", action: onDesign) }
-            Button(action, action: onAdd)
-            if let onDuplicate { Button("Duplicate", action: onDuplicate) }
+            if let design = actions.design { Button("\(designer.name)…") { design(shape) } }
+            Button(actions.addName) { actions.add(shape) }
+            if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
+            if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
+            if let delete = actions.delete {
+                Divider()
+                Button("Delete \(shape.type.noun.capitalized)") { delete(shape) }
+            }
         }
         .help("\(shape.name), from \u{201C}\(shape.timelineName)\u{201D}. \(clicksHelp)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(shape.name), from \(shape.timelineName)")
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("\(action).")
-        .accessibilityAction { onAdd() }
+        .accessibilityHint("\(actions.addName).")
+        .accessibilityAction { actions.add(shape) }
         .accessibilityActions {
-            if let onDesign { Button(designer.openAction, action: onDesign) }
-            if let onDuplicate { Button("Duplicate", action: onDuplicate) }
+            if let design = actions.design { Button(designer.openAction) { design(shape) } }
+            if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
+            if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
+            if let delete = actions.delete { Button("Delete \(shape.type.noun)") { delete(shape) } }
         }
     }
 
     private var clicksHelp: String {
-        if onDesign != nil { return "Double-click: open in the \(designer.name)." }
-        return isDraggable ? "Drag it onto the timeline." : "Double-click: \(action.lowercased())."
+        if actions.design != nil { return "Double-click: open in the \(designer.name)." }
+        return isDraggable ? "Drag it onto the timeline." : "Double-click: \(actions.addName.lowercased())."
     }
 
     private func pick() {
-        onPick()
+        actions.pick()
         isFocused = true
     }
 
@@ -178,7 +237,7 @@ private struct ShapeAssetTile: View, Equatable {
     private var face: some View {
         VStack(spacing: Design.Space.close) {
             Canvas { context, size in Self.draw(shape, size, in: &context) }
-                .frame(height: 40)
+                .frame(height: AssetTiles.height)
                 .beveledChip(fill: isHovering ? Design.Surface.floating.color : Design.Surface.well.color, radius: Design.Radius.control)
                 .overlay {
                     if isFocused {

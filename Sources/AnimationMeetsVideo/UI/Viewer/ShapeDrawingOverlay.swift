@@ -75,7 +75,7 @@ struct ShapeDrawingOverlay: View {
                 .onChanged { moved($0) }
                 .onEnded { _ in ended() }
         )
-        .onContinuousHover { phase in if case .active = phase { NSCursor.crosshair.set() } else { NSCursor.arrow.set() } }
+        .hoverCursor(.crosshair)
         .background(FlagsMonitor { flags in
             guard drag != nil else { return }
             drag?.snap?.setCommand(flags.contains(.command))
