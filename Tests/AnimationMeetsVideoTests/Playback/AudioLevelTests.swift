@@ -39,6 +39,18 @@ import Testing
         #expect(curves.gain(through: [MixStage(id: UUID(), shift: .zero)], at: 1) == 1)
     }
 
+    // F246: every step of any value drag compiled the project's curves.
+    @Test func theSameCurvesAreNotCompiledAgain() {
+        let id = UUID()
+        let curves = MixCurves(volume: [id: AnimatedValue(-6.0)])
+        let compiled = curves.compiled
+        curves.replace(with: MixCurves.Curves(volume: [id: AnimatedValue(-6.0)]))
+        #expect(curves.compiled === compiled)
+        curves.replace(with: MixCurves.Curves(volume: [id: AnimatedValue(-3.0)]))
+        #expect(curves.compiled !== compiled)
+        #expect(curves.current.volume[id] == AnimatedValue(-3.0))
+    }
+
     @Test func panIsABalance() {
         #expect(AudioPan.gains(0) == SIMD2(1, 1))
         #expect(AudioPan.gains(-100) == SIMD2(1, 0))

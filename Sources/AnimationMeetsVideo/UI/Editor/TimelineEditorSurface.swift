@@ -84,6 +84,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The timelines nested clips play, as pictures along those clips and
     /// in the trim preview.
     @State private var nestedPreviews = NestedTimelinePreviews()
+    /// What the last step of a held drag draws, to tell the next from it.
+    @State private var lastHeld = LastHeld()
     /// The browser's, which follow the project from here.
     @Environment(TimelinePreviews.self) private var browserPreviews: TimelinePreviews?
     /// Turns what the surface shows into the viewer's player items (see
@@ -1336,12 +1338,16 @@ struct TimelineEditorSurface<Library: View>: View {
         let held = stored[musicIn: musicView], previous = storedBefore?[musicIn: musicView]
         playback.mixCurves.replace(with: MixCurves.of(viewed(held), forPreview: true))
         graphs.update(project: held)
-        let key = CompositionKey(project: viewed(held, isHeld: true))
-        let before = CompositionKey(project: viewed(previous ?? project, isHeld: previous != nil))
+        let source = source(of: held, held: true)
+        let key = CompositionKey(project: source.project)
+        // The step before's, worked out then.
+        let before = previous.flatMap { _ in lastHeld.key }
+            ?? CompositionKey(project: viewed(previous ?? project, isHeld: previous != nil))
+        lastHeld.key = key
         // Retiming waits for the mouse to be released; volume and pan need
         // no picture.
         guard key != before, !key.differsOnlyInSpeed(from: before) else { return false }
-        if pipeline?.showHeld(source(of: held, held: true)) == true { return true }
+        if pipeline?.showHeld(source, composition: key) == true { return true }
         projectState?.letGo()
         return false
     }
@@ -1350,6 +1356,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// none. The sound, the graphs and the picture go back to the project,
     /// whose values the item draws as it is.
     private func heldDragEnded(drew: Bool) {
+        lastHeld.key = nil
         playback.mixCurves.replace(with: MixCurves.of(project, forPreview: true))
         graphs.update(project: project)
         if drew { pipeline?.endHeld(source(of: project)) }
@@ -1521,6 +1528,14 @@ struct TimelineResizeHandle: View {
     private func resize(to tall: CGFloat) {
         height = min(maxHeight, max(minHeight, tall))
     }
+}
+
+/// The key of the project at the last step of a held drag, kept rather
+/// than worked out again at the next (`TimelineEditorSurface.drawHeld`).
+/// Not observed: nothing drawn reads it.
+@MainActor
+private final class LastHeld {
+    var key: CompositionKey?
 }
 
 /// Follows a value drag held to one side of the project (see

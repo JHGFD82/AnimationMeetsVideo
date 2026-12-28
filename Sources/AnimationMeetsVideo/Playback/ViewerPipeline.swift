@@ -335,11 +335,14 @@ final class ViewerPipeline {
 
     /// Shows a step of a held value drag, if it changes only values: false
     /// when it changes the structure, which the drag then writes to the
-    /// project instead (`ProjectState.letGo`).
-    func showHeld(_ source: ViewerSource) -> Bool {
+    /// project instead (`ProjectState.letGo`). `composition` is `source`'s
+    /// key, if it is known.
+    func showHeld(_ source: ViewerSource, composition: CompositionKey? = nil) -> Bool {
         var source = source
         source.isHeld = true
-        guard let key = Self.key(of: source), shownKey == .some(key) else { return false }
+        guard source.hasContent else { return false }
+        let key = StructureKey(composition: composition ?? CompositionKey(project: source.project))
+        guard shownKey == .some(key) else { return false }
         send(.valuesChanged(source))
         return true
     }

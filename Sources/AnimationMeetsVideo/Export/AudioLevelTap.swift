@@ -185,7 +185,11 @@ final class MixCurves: @unchecked Sendable {
         return curves
     }
 
+    /// Does nothing for the same curves, as at each step of a drag that
+    /// changes only the picture: compiling them all took part of every
+    /// step (F246 in docs/code-review-notes.md).
     func replace(with new: Curves) {
+        guard new != current else { return }
         // Made before the lock, on the editor's thread.
         let compiled = Compiled(new)
         let old = state.withLock { state in

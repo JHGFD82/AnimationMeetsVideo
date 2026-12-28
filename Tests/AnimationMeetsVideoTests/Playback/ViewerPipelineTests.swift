@@ -405,9 +405,10 @@ import Testing
         try await eventually { h.player.swapped.count == 1 }
         var held = h.project
         held.editClip(h.clipID, in: h.timelineID) { $0.anchorPoint = AnimatedValue(Vector2(x: 3, y: 0)) }
-        #expect(h.pipeline.showHeld(h.source(held)))
+        #expect(h.pipeline.showHeld(h.source(held), composition: CompositionKey(project: held)))
         h.move(to: 3)
         #expect(!h.pipeline.showHeld(h.source()))
+        #expect(!h.pipeline.showHeld(h.source(), composition: CompositionKey(project: h.project)))
         try await eventually { h.player.shownValues == 1 }
         try await settle(h)
         // A held step is drawn, never planned or built.
