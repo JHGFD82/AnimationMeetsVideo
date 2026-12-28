@@ -132,7 +132,7 @@ import Testing
         #expect(type(.waveform) == .waveforms && type(.svg) == .drawings)
         // Text over a shape is one design, and looks change nothing.
         #expect(type(.rectangle, .text) == .shapes)
-        #expect(type(.text, .glow) == .text)
+        #expect(type(.text, .matte) == .text)
     }
 
     /// Deleting one takes its copies too, wherever they are, and leaves the
