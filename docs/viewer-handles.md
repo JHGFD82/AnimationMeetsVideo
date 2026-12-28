@@ -685,6 +685,10 @@ enum ViewerTool: String, CaseIterable, Identifiable {
 The pen brought the picker (`ViewerToolPicker`) into the viewer's rail
 and the external display's bar.
 
+The arrow is the default. A tool picked in a designer, or by one, goes back
+to it as the designer closes, and any goes back as another timeline is shown
+(`ViewerCanvasState.returnToArrow`); the Tape Scrubber's dial stays.
+
 With one tool there is no picker. The second tool brings one into the
 viewer's rail, built as `TimelineToolPicker` is.
 

@@ -179,6 +179,13 @@ final class ViewerCanvasState {
         if let mode, pen.mode != mode { pen.mode = mode }
     }
 
+    /// Goes back to the arrow, the tool there is unless another is asked
+    /// for, once what one was picked for is over. The Tape Scrubber's stays:
+    /// it is no way of drawing, and the picture takes the arrow with it.
+    func returnToArrow() {
+        if tool != .tape { pick(.arrow) }
+    }
+
     /// That surface is gone.
     func stopFollowing(_ playhead: PlayheadState) {
         guard self.playhead === playhead else { return }

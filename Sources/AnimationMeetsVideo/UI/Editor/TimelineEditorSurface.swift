@@ -843,7 +843,12 @@ struct TimelineEditorSurface<Library: View>: View {
         // the pattern's last frame shows for as long as it is asked for.
         .onChange(of: patternSession.map(ObjectIdentifier.init)) { _, _ in
             connectGraphsUndo()
-            if patternSession != nil { activePanel.current = .timeline }
+            if patternSession != nil { activePanel.current = .timeline } else { canvas.returnToArrow() }
+        }
+        // A designer's tool goes with it: left picked, the next press on the
+        // picture drew where a handle was meant.
+        .onChange(of: graphs.designerCard == nil) { _, isClosed in
+            if isClosed { canvas.returnToArrow() }
         }
         .onChange(of: patternSession != nil && patternDesign?.showsLastFrame == true && timeline?.isOnePicture == false) { _, shows in
             if shows { showLastFrame() } else { trimPreview.clear() }
@@ -898,6 +903,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 uses.show(newValue, through: nil)
             }
             trailTarget = nil
+            canvas.returnToArrow()
             park(oldValue)
             let time = showParked(newValue)
             send(.timelineChanged(source(of: project), at: time))
