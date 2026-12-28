@@ -35,6 +35,7 @@ struct TransitionDesignerInteractionTests {
             hud.onSeek = { [weak self] in self?.sought.append($0) }
         }
 
+        var span: TransitionSpan? { state.value.transitionSpan(at: edge, of: key.clipID, in: key.timelineID) }
         var curve: TransitionCurve? { state.value.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge)?.curve }
     }
 
@@ -91,17 +92,37 @@ struct TransitionDesignerInteractionTests {
         #expect(rig.curve == .linear, "\(rig.curve?.points ?? [])")
     }
 
-    /// An end pulled gets a handle, and a press beside the line moves the
-    /// playhead there.
-    @Test func anEndIsPulledAndThePlayheadIsMoved() async throws {
+    /// A plain drag of an end moves that end of the transition, by as much
+    /// as the pointer, and leaves the curve alone.
+    @Test func anEndDraggedMovesTheTransitionsEnd() async throws {
         let rig = try Rig()
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
         try await harness.settle(300)
-        let to = try Self.spot(0.4, 0.01, rig)
-        try await harness.press(at: try Self.spot(0, 0, rig), dragTo: to)
+        let before = try #require(rig.span)
+        let to = try Self.spot(0.5, 1, rig)
+        try await harness.press(at: try Self.spot(1, 1, rig), dragTo: to)
         harness.mouse(.leftMouseUp, at: to)
         try await harness.settle(200)
-        // It stops level with the point.
+        let after = try #require(rig.span)
+        #expect(after.start == before.start)
+        #expect(abs(after.duration.seconds - before.duration.seconds / 2) < 0.05, "\(after)")
+        #expect(rig.curve == .linear)
+    }
+
+    /// An end pulled with Option gets a handle, and a press beside the line moves the
+    /// playhead there.
+    @Test func anEndIsPulledWithOptionAndThePlayheadIsMoved() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)
+        try await harness.settle(300)
+        // Option-arrows, as an Option-drag does: a tested event can't hold
+        // the key down for `NSEvent.modifierFlags`, which a drag reads.
+        try await harness.click(at: try Self.spot(0, 0, rig))
+        try await harness.settle(150)
+        for _ in 0..<4 {
+            harness.key(code: 124, characters: "\u{F703}", flags: [.option, .shift])
+            try await harness.settle(150)
+        }
         let handle = try #require(rig.curve?.points[0].outHandle)
         #expect(abs(handle.dx - 0.4) < 0.03 && handle.dy == 0, "\(handle)")
         #expect(rig.sought.isEmpty)
@@ -143,7 +164,7 @@ struct TransitionDesignerInteractionTests {
         #expect(added.count == 3 && abs(added[1].time - 0.5) < 1e-6, "\(added); at first \(before); after the ruler \(ruler); after the point \(picked)")
         harness.key(code: 48, characters: "\u{19}", flags: .shift)
         try await harness.settle(150)
-        harness.key(code: 124, characters: "\u{F703}", flags: .shift)
+        harness.key(code: 124, characters: "\u{F703}", flags: [.option, .shift])
         try await harness.settle(150)
         // Back on the start, which grew a handle.
         #expect(rig.curve?.points[0].outHandle != nil && rig.curve?.points.count == 3, "\(rig.curve?.points ?? [])")

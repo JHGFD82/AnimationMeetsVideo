@@ -6,26 +6,36 @@ import SwiftUI
 /// (`DesignerTimeRail`): across is time, with some of the timeline shown on
 /// either side of the transition, and up is how much of the clip shows, so
 /// that of a way out falls, as its wedge does on the
-/// timeline (`TransitionWedge`). Its points and handles are dragged, a press
-/// on the line adds a point, and a press beside it moves the playhead
+/// timeline (`TransitionWedge`). Its points and handles are dragged, its two
+/// ends taking the transition's start and end with them; an Option-drag
+/// pulls a handle out of a point. A press on the line adds a point, and a press beside it moves the playhead
 /// there. Below it, the ready-made curves and what is done to the point
 /// picked.
 struct TransitionCurveChart: View {
     let hud: KeyframeGraphHUDs
     let key: KeyframeDesignerKey
     let edge: TransitionEdge
+    var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
 
     @State private var drag = DesignerDrag()
     @State private var press: Press?
     @State private var picked: TransitionCurveGrip?
+    /// What the chart showed when a drag of an end began: refitted as it
+    /// goes, the end would keep away from the pointer.
+    @State private var heldWindow: ClosedRange<Double>?
     @FocusState private var isFocused: Bool
 
     /// What a press on the chart is doing.
     private enum Press {
         /// Moving part of the curve, from where it was on the chart.
         case moving(TransitionCurve, TransitionCurveGrip, from: CGPoint)
-        /// Option-clicking a point, or the line's stretch after one.
-        case corner(Int), straighten(Int)
+        /// Moving the transition's own start or end.
+        case resizing(TransitionEdge)
+        /// With Option on a point, from where it was on the chart: a drag
+        /// pulls a handle out of it, and a click makes it a corner or not.
+        case pulling(TransitionCurve, TransitionCurveGrip, from: CGPoint)
+        /// Option-clicking the line's stretch after a point.
+        case straighten(Int)
         case scrubbing
     }
 
@@ -36,6 +46,8 @@ struct TransitionCurveChart: View {
     private nonisolated static let insets = (top: CGFloat(22), bottom: CGFloat(26))
     /// The height of the row under the chart.
     static let toolsHeight: CGFloat = 34
+    /// How far an Option-press may go and still be a click, in points.
+    private static let clickReach: CGFloat = 4
     /// The least shown on either side of the transition, in seconds: what
     /// Loop Transition plays there.
     static let beside = 0.5
@@ -65,7 +77,7 @@ struct TransitionCurveChart: View {
             if let transition = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge),
                let span = project.transitionSpan(at: edge, of: key.clipID, in: key.timelineID), let timeline = project.timeline(id: key.timelineID) {
                 DesignerTimeRail(
-                    hud: hud, timeline: timeline, window: Self.window(of: span), limits: Self.loopLimits(of: span, in: timeline), markedClips: [key.clipID]
+                    hud: hud, timeline: timeline, window: heldWindow ?? Self.window(of: span), limits: Self.loopLimits(of: span, in: timeline), markedClips: [key.clipID]
                 ) { viewport in
                     chart(transition.curve, span, timeline, viewport)
                 }
@@ -97,7 +109,7 @@ struct TransitionCurveChart: View {
         .claimsKeys(Self.keys, while: $isFocused)
         .onKeyPress(keys: Self.keys.subtracting([.delete, .deleteForward])) { handle($0, curve) }
         .onDeleteKey(while: isFocused) { remove(from: curve) }
-        .help("How much of the clip shows, from the transition\u{2019}s start to its end. Drag the points and handles, click the line to add a point, and Option-click a point for a corner.")
+        .help("How much of the clip shows, from the transition\u{2019}s start to its end. Drag the start or end to change when the transition starts or ends. Drag the points and handles between, and Option-drag any point to pull a handle out of it. Click the line to add a point, and Option-click a point for a corner.")
     }
 
     /// The curve's place in the chart: over the transition's own time.
@@ -225,37 +237,62 @@ struct TransitionCurveChart: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
                 if press == nil { press = begin(at: value.startLocation, curve, plot) }
+                // A click leaves it where it is.
+                let moved = drag.isActive || hypot(value.translation.width, value.translation.height) >= 2
                 switch press {
                 case .moving(let found, let grip, let from):
-                    // A click leaves it where it is.
-                    guard drag.isActive || hypot(value.translation.width, value.translation.height) >= 2 else { return }
-                    var to = plot.curve(CGPoint(x: from.x + value.translation.width, y: from.y + value.translation.height))
-                    let pulled = found.pulled(by: grip)
-                    if case .handle(let index, _) = pulled, !NSEvent.modifierFlags.contains(.command) {
-                        // Level with its point, where the curve is still.
-                        let level = found.points[index].location.y
-                        if abs(plot.screen(CGPoint(x: 0, y: to.y)).y - plot.screen(CGPoint(x: 0, y: level)).y) < 5 { to.y = level }
-                    }
-                    var edited = found
-                    edited.move(pulled, to: to)
-                    picked = edited.place(of: pulled) == nil ? .point(pulled.index) : pulled
-                    drag.step(hud, key, change(edited))
+                    if moved { move(grip, of: found, from: from, by: value.translation, plot) }
+                case .pulling(let found, let grip, let from):
+                    guard drag.isActive || hypot(value.translation.width, value.translation.height) >= Self.clickReach else { return }
+                    let to = plot.curve(CGPoint(x: from.x + value.translation.width, y: from.y))
+                    move(found.pulled(by: grip, toward: to), of: found, from: from, by: value.translation, plot)
+                case .resizing(let end):
+                    guard moved else { return }
+                    if heldWindow == nil { heldWindow = viewport.visibleSeconds }
+                    drag.step(hud, key, resize(end, by: CMTime(seconds: Double(value.translation.width / viewport.pixelsPerSecond), preferredTimescale: 600)))
                 case .scrubbing:
                     hud.onSeek(DesignerRuler.time(atX: value.location.x, in: viewport, of: timeline))
-                case .corner, .straighten, nil:
+                case .straighten, nil:
                     break
                 }
             }
             .onEnded { value in
-                let clicked = hypot(value.translation.width, value.translation.height) < 4
+                let clicked = !drag.isActive && hypot(value.translation.width, value.translation.height) < Self.clickReach
                 switch press {
-                case .corner(let index) where clicked: edit(curve) { $0.toggleCorner(index) }
+                case .pulling(_, let grip, _) where clicked: edit(curve) { $0.toggleCorner(grip.index) }
                 case .straighten(let index) where clicked: edit(curve) { $0.straightenSegment(index) }
                 default: break
                 }
                 press = nil
+                heldWindow = nil
                 drag.end(hud)
             }
+    }
+
+    /// Follows a drag of a point or handle from where it was on the chart.
+    private func move(_ grip: TransitionCurveGrip, of found: TransitionCurve, from: CGPoint, by translation: CGSize, _ plot: Plot) {
+        var to = plot.curve(CGPoint(x: from.x + translation.width, y: from.y + translation.height))
+        if case .handle(let index, _) = grip, !NSEvent.modifierFlags.contains(.command) {
+            // Level with its point, where the curve is still.
+            let level = found.points[index].location.y
+            if abs(plot.screen(CGPoint(x: 0, y: to.y)).y - plot.screen(CGPoint(x: 0, y: level)).y) < 5 { to.y = level }
+        }
+        var edited = found
+        edited.move(grip, to: to)
+        picked = edited.place(of: grip) == nil ? .point(grip.index) : grip
+        drag.step(hud, key, change(edited))
+    }
+
+    /// Which end of the transition a point of the curve is; nil for one
+    /// between them, or a handle.
+    private func end(at grip: TransitionCurveGrip, of curve: TransitionCurve) -> TransitionEdge? {
+        guard case .point(let index) = grip else { return nil }
+        return index == 0 ? .leading : index == curve.points.count - 1 ? .trailing : nil
+    }
+
+    private func resize(_ end: TransitionEdge, by delta: CMTime) -> (inout EditingProject) -> Void {
+        let key = key, edge = edge, tracks = sceneTracks()
+        return { $0.moveTransitionEnd(end, by: delta, ofTransitionAt: edge, of: key.clipID, in: key.timelineID, sceneTracks: tracks) }
     }
 
     /// What a press at `point` takes hold of: the nearest part of the
@@ -271,7 +308,8 @@ struct TransitionCurveChart: View {
         }
         if let near {
             picked = near.grip
-            return option ? .corner(near.grip.index) : .moving(curve, near.grip, from: near.at)
+            if option { return .pulling(curve, near.grip, from: near.at) }
+            return end(at: near.grip, of: curve).map { .resizing($0) } ?? .moving(curve, near.grip, from: near.at)
         }
         let time = Double(plot.curve(point).x)
         guard (0...1).contains(time), plot.path(of: curve).strokedPath(StrokeStyle(lineWidth: 14)).contains(point) else { return .scrubbing }
@@ -303,7 +341,9 @@ struct TransitionCurveChart: View {
 
     /// Tab goes along the curve and then on; the arrows move what is
     /// picked by a hundredth, a tenth with Shift, and Return adds a point
-    /// after it.
+    /// after it. On the start or the end they move that end of the
+    /// transition by a frame, ten with Shift. With Option they pull a
+    /// handle out of the point picked.
     private func handle(_ press: KeyPress, _ curve: TransitionCurve) -> KeyPress.Result {
         let far = press.modifiers.contains(.shift), grips = curve.grips
         if [.tab, .backTab].contains(press.key) {
@@ -315,25 +355,36 @@ struct TransitionCurveChart: View {
             addPoint(to: curve)
             return .handled
         }
-        let step: CGFloat = far ? 0.1 : 0.01
+        let step: CGFloat = far ? 0.1 : 0.01, pulls = press.modifiers.contains(.option)
         switch press.key {
-        case .leftArrow: nudge(CGVector(dx: -step, dy: 0), curve)
-        case .rightArrow: nudge(CGVector(dx: step, dy: 0), curve)
-        case .upArrow: nudge(CGVector(dx: 0, dy: step), curve)
-        case .downArrow: nudge(CGVector(dx: 0, dy: -step), curve)
+        case .leftArrow: nudge(CGVector(dx: -step, dy: 0), curve, pulls: pulls)
+        case .rightArrow: nudge(CGVector(dx: step, dy: 0), curve, pulls: pulls)
+        case .upArrow: nudge(CGVector(dx: 0, dy: step), curve, pulls: pulls)
+        case .downArrow: nudge(CGVector(dx: 0, dy: -step), curve, pulls: pulls)
         default: return .ignored
         }
         return .handled
     }
 
     /// Moves what is picked by a step on the chart, where up shows more of
-    /// the clip whichever end it is at.
-    private func nudge(_ step: CGVector, _ curve: TransitionCurve, _ grip: TransitionCurveGrip? = nil) {
+    /// the clip whichever end it is at. An end of the curve takes that end
+    /// of the transition a frame along, or ten for a long step; `pulls`
+    /// takes a handle out of a point instead.
+    private func nudge(_ step: CGVector, _ curve: TransitionCurve, _ grip: TransitionCurveGrip? = nil, pulls: Bool = false) {
         guard let grip = grip ?? picked else {
             picked = curve.grips.first
             return
         }
-        let pulled = curve.pulled(by: grip), from = curve.place(of: pulled) ?? curve.points[pulled.index].location
+        if !pulls, let end = end(at: grip, of: curve) {
+            guard step.dx != 0, let frame = hud.project.timeline(id: key.timelineID)?.frameDuration else { return }
+            let frames: Int32 = abs(step.dx) >= 0.1 ? 10 : 1
+            hud.onEdit(resize(end, by: CMTimeMultiply(frame, multiplier: step.dx < 0 ? -frames : frames)))
+            return
+        }
+        guard curve.points.indices.contains(grip.index) else { return }
+        let point = curve.points[grip.index].location
+        let pulled = pulls ? curve.pulled(by: grip, toward: CGPoint(x: point.x + step.dx, y: point.y)) : grip
+        let from = curve.place(of: pulled) ?? point
         var edited = curve
         edited.move(pulled, to: CGPoint(x: from.x + step.dx, y: from.y + (edge == .leading ? step.dy : -step.dy)))
         guard edited != curve else { return }
@@ -421,16 +472,28 @@ struct TransitionCurveChart: View {
     private func element(_ grip: TransitionCurveGrip, of curve: TransitionCurve, _ plot: Plot) -> some View {
         let place = curve.place(of: grip) ?? .zero, at = plot.screen(place)
         let shown = Int(((edge == .leading ? place.y : 1 - place.y) * 100).rounded())
+        let isTransitionEnd = end(at: grip, of: curve) != nil
         return Color.clear
             .frame(width: 16, height: 16)
             .allowsHitTesting(false)
             .accessibilityElement()
             .accessibilityLabel(Self.name(of: grip, curve))
             .accessibilityValue("\(Int((place.x * 100).rounded()))% through, \(shown)% shown")
-            .accessibilityAdjustableAction { nudge(CGVector(dx: 0, dy: $0 == .increment ? 0.05 : -0.05), curve, grip) }
+            .accessibilityAdjustableAction { direction in
+                let step = direction == .increment ? 0.05 : -0.05
+                nudge(isTransitionEnd ? CGVector(dx: step, dy: 0) : CGVector(dx: 0, dy: step), curve, grip)
+            }
             .accessibilityActions {
                 Button("Earlier") { nudge(CGVector(dx: -0.05, dy: 0), curve, grip) }
                 Button("Later") { nudge(CGVector(dx: 0.05, dy: 0), curve, grip) }
+                if case .point = grip {
+                    if grip.index > 0 {
+                        Button("Pull a handle toward the start") { nudge(CGVector(dx: -0.3, dy: 0), curve, grip, pulls: true) }
+                    }
+                    if grip.index < curve.points.count - 1 {
+                        Button("Pull a handle toward the end") { nudge(CGVector(dx: 0.3, dy: 0), curve, grip, pulls: true) }
+                    }
+                }
                 Button("Add a point after it") {
                     picked = grip
                     addPoint(to: curve)

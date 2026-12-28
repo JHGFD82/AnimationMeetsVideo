@@ -67,9 +67,14 @@ second shown either side of it, up to a second for a long one: all that
 Loop Transition plays. The cut is a dashed line, and a dot is
 where the playhead has the curve.
 
-- A drag moves a point or a handle. A drag of the start or the end pulls a
-  handle out of it, since the two stay where they are. A handle stops level
-  with its point, where the curve is still, unless ⌘ is held.
+- A drag of the start or the end moves that end of the transition itself,
+  the other staying where it is (`EditingProject.moveTransitionEnd`). At a
+  clip's open end only the inner one moves. The chart keeps its scale until
+  the drag ends, so the end stays under the pointer.
+- A drag moves a point between them, or a handle.
+- An Option-drag of any point pulls a handle out of it, on the side it is
+  dragged to. A handle stops level with its point, where the curve is
+  still, unless ⌘ is held.
 - A press on the line adds a point, which goes on with the drag; one step
   with it.
 - A press beside the line moves the playhead there, before or after the
@@ -77,7 +82,8 @@ where the playhead has the curve.
 - An Option-click makes a point a corner or smooth, and on the line makes
   its stretch straight.
 - Tab goes along the points and handles, the arrows move the one picked by
-  a hundredth, a tenth with Shift, Return adds a point after it, and Delete
+  a hundredth, a tenth with Shift, and the start or the end by a frame, ten
+  with Shift. Option with the arrows pulls a handle out of the point. Return adds a point after it, and Delete
   takes it off. Escape puts a drag back.
 
 Below it are the four ready-made curves, a grid button with thirty more

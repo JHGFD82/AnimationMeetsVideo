@@ -108,6 +108,22 @@ extension EditingProject {
         }
     }
 
+    /// Moves the start or the end of the transition at `edge` of a clip by
+    /// `delta` (later when positive), the other staying where it is. One at
+    /// a clip's open end has its outer end there for good.
+    mutating func moveTransitionEnd(
+        _ end: TransitionEdge, by delta: CMTime, ofTransitionAt edge: TransitionEdge, of clipID: UUID, in timelineID: UUID,
+        sceneTracks: [UUID: ChangeScoreTrack]? = nil
+    ) {
+        guard let layerID = clipAndLayer(clipID, in: timelineID)?.layer.id, let span = transitionSpan(at: edge, of: clipID, in: timelineID) else { return }
+        if span.cut != nil {
+            applyJointEdit(.resize(end, delta), at: clipID, in: timelineID, layer: layerID, sceneTracks: sceneTracks)
+        } else if end != edge {
+            let duration = end == .leading ? CMTimeSubtract(span.duration, delta) : CMTimeAdd(span.duration, delta)
+            setTransitionDuration(CMTimeMaximum(.zero, duration), at: edge, of: clipID, in: timelineID, layer: layerID, sceneTracks: sceneTracks)
+        }
+    }
+
     /// How the transition joining a clip to the one before sits on the cut,
     /// if it is one of the ways there are names for.
     func transitionPlacement(of clipID: UUID, in timelineID: UUID) -> TransitionPlacement? {

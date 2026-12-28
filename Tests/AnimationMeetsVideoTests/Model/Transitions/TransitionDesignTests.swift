@@ -129,10 +129,34 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
 
     @Test func anEndIsPulledIntoAHandle() {
         var curve = TransitionCurve.linear
-        #expect(curve.pulled(by: .point(0)) == .handle(0, .outgoing) && curve.pulled(by: .point(1)) == .handle(1, .incoming))
-        curve.move(curve.pulled(by: .point(0)), to: CGPoint(x: 0.4, y: 0))
+        let to = CGPoint(x: 0.4, y: 0)
+        #expect(curve.pulled(by: .point(0), toward: to) == .handle(0, .outgoing) && curve.pulled(by: .point(1), toward: to) == .handle(1, .incoming))
+        curve.move(curve.pulled(by: .point(0), toward: to), to: to)
         #expect(curve.place(of: .handle(0, .outgoing)) == CGPoint(x: 0.4, y: 0))
         #expect(curve.points[0].location == .zero)
+        // Between the ends, the handle on the side it is pulled to.
+        curve = .linear
+        _ = curve.addPoint(after: nil)
+        #expect(curve.pulled(by: .point(1), toward: CGPoint(x: 0.3, y: 0.5)) == .handle(1, .incoming))
+        #expect(curve.pulled(by: .point(1), toward: CGPoint(x: 0.7, y: 0.5)) == .handle(1, .outgoing))
+    }
+
+    /// At a clip's open end only the inner end moves, and its length with it.
+    @Test(arguments: [TransitionEdge.leading, .trailing])
+    func anEndOfATransitionMoves(_ edge: TransitionEdge) throws {
+        var made = try ColorDesignTests.solid([0.2, 0.4, 0.6, 1], [])
+        let t = made.project.rootTimelineID, frame = try #require(made.project.timeline(id: t)?.frameDuration)
+        made.project.editClip(made.clipID, in: t) {
+            $0.setTransition(ClipTransition(kind: .iris, duration: CMTimeMultiply(frame, multiplier: 12)), at: edge)
+        }
+        let before = try #require(made.project.transitionSpan(at: edge, of: made.clipID, in: t))
+        let inner: TransitionEdge = edge == .leading ? .trailing : .leading, by = CMTimeMultiply(frame, multiplier: 3)
+        made.project.moveTransitionEnd(edge, by: by, ofTransitionAt: edge, of: made.clipID, in: t)
+        #expect(made.project.transitionSpan(at: edge, of: made.clipID, in: t) == before)
+        made.project.moveTransitionEnd(inner, by: by, ofTransitionAt: edge, of: made.clipID, in: t)
+        let after = try #require(made.project.transitionSpan(at: edge, of: made.clipID, in: t))
+        #expect(edge == .leading ? after.start == before.start : after.end == before.end)
+        #expect(edge == .leading ? after.end == CMTimeAdd(before.end, by) : after.start == CMTimeAdd(before.start, by))
     }
 
     @Test func aPointIsAddedMovedAndTakenOff() {

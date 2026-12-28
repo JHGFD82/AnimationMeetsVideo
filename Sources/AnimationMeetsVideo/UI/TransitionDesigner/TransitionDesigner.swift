@@ -40,7 +40,7 @@ struct TransitionDesigner: View {
                         .frame(width: Self.kindsWidth)
                         .frame(maxHeight: .infinity)
                     Groove(axis: .vertical)
-                    TransitionCurveChart(hud: hud, key: key, edge: edge)
+                    TransitionCurveChart(hud: hud, key: key, edge: edge, sceneTracks: sceneTracks)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Groove(axis: .vertical)
                     TransitionSettings(hud: hud, key: key, edge: edge, transition: transition, sceneTracks: sceneTracks)

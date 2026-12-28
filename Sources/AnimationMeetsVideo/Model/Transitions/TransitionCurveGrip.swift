@@ -36,14 +36,14 @@ extension TransitionCurve {
         return handle.map { point.location + $0 }
     }
 
-    /// What a drag of `grip` moves: an end of the curve stays where it is,
-    /// so its handle is pulled out of it instead.
-    func pulled(by grip: TransitionCurveGrip) -> TransitionCurveGrip {
-        switch grip {
-        case .point(0): .handle(0, .outgoing)
-        case .point(points.count - 1): .handle(points.count - 1, .incoming)
-        default: grip
-        }
+    /// What is pulled out of `grip` (an Option-drag) toward `place`: of a
+    /// point, its handle on that side, and of an end, the only one it can
+    /// have. A handle is pulled itself.
+    func pulled(by grip: TransitionCurveGrip, toward place: CGPoint) -> TransitionCurveGrip {
+        guard case .point(let index) = grip, points.indices.contains(index) else { return grip }
+        if index == 0 { return .handle(index, .outgoing) }
+        if index == points.count - 1 { return .handle(index, .incoming) }
+        return .handle(index, Double(place.x) < points[index].time ? .incoming : .outgoing)
     }
 
     mutating func move(_ grip: TransitionCurveGrip, to place: CGPoint) {
