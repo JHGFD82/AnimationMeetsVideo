@@ -127,6 +127,16 @@ final class BrowserSkim {
     @ObservationIgnored private var itemURL: URL?
     @ObservationIgnored private var itemPreview: TimelinePreview?
     @ObservationIgnored private var previewLoad: Task<Void, Never>?
+    /// What a timeline skimmed is drawn by: less while it plays, as in the
+    /// editor's viewer. Its own, so it follows no drag in the editor. Not
+    /// its preview's, whose filmstrip draws every picture whole.
+    @ObservationIgnored private lazy var drawing = DrawingOptions(
+        liveValues: LiveValues(), pictures: ClipPictureCache(budget: 128 << 20)
+    )
+    /// The longest side a timeline is drawn at here, in pixels: about what
+    /// the viewer shows. A 4K timeline drew every frame skimmed over whole
+    /// (F39 in docs/code-review-notes.md).
+    static let longestSide = 1920.0
     @ObservationIgnored private var pendingSeek: Seek?
     /// Seeks roughly while the pointer moves fast, as the timeline's do.
     @ObservationIgnored private var pacing = ScrubPacing()
@@ -292,6 +302,7 @@ final class BrowserSkim {
             player.currentItem?.reversePlaybackEndTime = Self.fileTime(0, in: first)
         }
         isPlaying = true
+        drawing.update(isPlaying: true)
         isBackward = backward
         scrubAudio.stop()
         player.isMuted = soundOverride == false
@@ -352,7 +363,7 @@ final class BrowserSkim {
         previewLoad = Task { [weak self] in
             guard let composed = await preview.composed(), let self, !Task.isCancelled, self.itemPreview === preview else { return }
             let item = AVPlayerItem(asset: composed.composition)
-            item.videoComposition = composed.videoComposition
+            item.videoComposition = self.drawn(composed, size: preview.frameSize)
             item.audioMix = composed.audioMix(curves: preview.curves)
             self.replaceItem(with: item)
             if let target = self.target {
@@ -361,6 +372,12 @@ final class BrowserSkim {
             self.scrubAudio.setComposition(composed, curves: preview.curves)
             self.chase(self.fileTime(self.seconds), exactly: true)
         }
+    }
+
+    /// How a timeline `size` big is drawn here.
+    private func drawn(_ composed: ComposedTimeline, size: CGSize) -> AVVideoComposition? {
+        composed.viewed(with: drawing, meter: RenderMeter())
+            .videoComposition(scaledBy: min(1, Self.longestSide / Double(max(size.width, size.height, 1))))
     }
 
     // MARK: Playing
@@ -386,6 +403,7 @@ final class BrowserSkim {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         isPlaying = false
+        drawing.update(isPlaying: false)
     }
 
     // MARK: Sound

@@ -92,6 +92,17 @@ final class LayeredInstruction: NSObject, AVVideoCompositionInstructionProtocol,
             mattes: mattes, dithers: dithers
         )
     }
+
+    /// The same stretch drawn as a viewer asks for it by `options`, not at
+    /// full quality, and its frames measured by `meter`.
+    func viewed(with options: DrawingOptions, meter: RenderMeter) -> LayeredInstruction {
+        LayeredInstruction(
+            timeRange: timeRange, clips: clips, passthrough: passthroughTrackID, renderSize: renderSize,
+            colorSpace: colorSpace, canvasMargin: canvasMargin, meter: meter, options: options, capture: capture,
+            keeping: keeping, background: background, keepsTransparency: keepsTransparency, decodedOnly: decodedOnly,
+            mattes: mattes, dithers: dithers
+        )
+    }
 }
 
 /// The decoded frames one frame of the viewer was drawn from, by track, with

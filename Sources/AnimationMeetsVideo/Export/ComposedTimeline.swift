@@ -49,10 +49,20 @@ struct ComposedTimeline: @unchecked Sendable {
     /// with new values. Both video compositions are copied; this one is
     /// left as it is.
     func capturing(into capture: SourceCapture) -> ComposedTimeline {
+        changingInstructions { $0.drawing($0.clips, capture: capture) }
+    }
+
+    /// The same timeline drawn as a viewer asks for it by `options`: one
+    /// built without any is drawn at full quality, as export draws it.
+    func viewed(with options: DrawingOptions, meter: RenderMeter) -> ComposedTimeline {
+        changingInstructions { $0.viewed(with: options, meter: meter) }
+    }
+
+    private func changingInstructions(_ change: (LayeredInstruction) -> LayeredInstruction) -> ComposedTimeline {
         func copy(_ videoComposition: AVVideoComposition?) -> AVVideoComposition? {
             videoComposition?.changing { configuration in
                 configuration.instructions = configuration.instructions.map { instruction in
-                    (instruction as? LayeredInstruction).map { $0.drawing($0.clips, capture: capture) } ?? instruction
+                    (instruction as? LayeredInstruction).map { change($0) } ?? instruction
                 }
             }
         }

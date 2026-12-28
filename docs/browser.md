@@ -412,7 +412,8 @@ brings the app forward (`InactiveMouse`).
 
 - Skimming plays from the clip's file with its own player (`BrowserSkim`)
   shown over the viewer's picture, so frames follow the pointer without
-  rebuilding the timeline's composition. Seeks go one at a time and only
+  rebuilding the timeline's composition. A timeline is skimmed as the
+  viewer draws one, at most 1920 pixels across. Seeks go one at a time and only
   the newest waiting move is sought next, so a fast pointer skips frames
   rather than falling behind. They are exact while the pointer moves
   slowly; while it moves fast they may land a little off, on a frame

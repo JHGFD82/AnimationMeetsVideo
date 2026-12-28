@@ -152,6 +152,33 @@ import Testing
         }
     }
 
+    // F39: a timeline skimmed was drawn whole, at full quality, as export
+    // draws it.
+    @Test func aTimelineIsSkimmedNoLargerThanTheViewerShows() async throws {
+        var fixture = try DrawingFixture(frame: CGSize(width: 3840, height: 2160))
+        defer { fixture.cleanUp() }
+        try await fixture.addClip(luma: 120, frames: 4)
+        let timeline = fixture.project.timelines[0]
+        let preview = TimelinePreview(timelineID: timeline.id, project: fixture.project)
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        skim.skim(
+            BrowserSkim.Target(
+                item: "timeline", source: .timeline(preview, name: timeline.name, frameRate: timeline.frameRate),
+                start: .zero, duration: timeline.duration
+            ),
+            at: 0, audible: false
+        )
+        try await waitUntil("the timeline to be skimmed", every: .milliseconds(10)) { skim.player.currentItem != nil }
+        let drawn = try #require(skim.player.currentItem?.videoComposition)
+        #expect(drawn.renderSize == CGSize(width: 1920, height: 1080))
+        #expect(drawn.instructions.allSatisfy { ($0 as? LayeredInstruction)?.options != nil })
+        // The filmstrip's pictures are drawn as they were.
+        let whole = try #require(await preview.composed()?.videoComposition)
+        #expect(whole.renderSize == CGSize(width: 3840, height: 2160))
+        #expect(whole.instructions.allSatisfy { ($0 as? LayeredInstruction)?.options == nil })
+    }
+
     @Test func aTimelineIsSkimmedFromItsPreview() throws {
         var project = EditingProject.empty
         _ = project.importClip(
