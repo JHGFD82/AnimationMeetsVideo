@@ -238,7 +238,7 @@ extension TimelineView {
                 .overlay(alignment: .topLeading) { layerDropIndicator(blocks) }
                 .overlay(alignment: .topLeading) { newLayerMark(newLayer, among: blocks) }
                 .background(alignment: .topLeading) {
-                    LayersGround(height: layersHeight)
+                    LayersGround(height: layersHeight, showsBackdrop: timeline.isPattern)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                             geometryStore.layers[kind] = frame
                         }
@@ -277,8 +277,8 @@ extension TimelineView {
             viewportModel.layerHeightBandKind == kind ? viewportModel.layerHeightBand : RubberBandZoom(), axis: .vertical
         )
         .clipped()
-        // The Pattern Designer's timeline is this one, with its art below
-        // the layers.
+        // The Pattern Designer's timeline is this one, with its art behind
+        // the layers' tracks.
         .background { if timeline.isPattern { DesignerBackdrop(art: .patternDesigner) } }
         // Deeper than the layers' own ground (`LayersGround`), so where
         // they end is plain to see.

@@ -18,7 +18,7 @@ workbench seen from above:
 | Mask | Stencils, masking tape and a craft knife | The keyframe lanes |
 | Motion | A stopwatch, a flip book and a ball's bounces | The graph |
 | Transition | Two strips of film taped together, and the splicer | The curve |
-| Pattern | Wooden stamps, an ink pad and printed cloth | The room below the layers |
+| Pattern | Wooden stamps, an ink pad and printed cloth | The layers' tracks and the room below them |
 
 ## How it is shown
 

@@ -336,9 +336,11 @@ struct LayerEdgeBand: NSViewRepresentable {
 /// the layers go, ending in a shadow on the deeper, empty space below.
 struct LayersGround: View {
     let height: CGFloat
+    /// Whether the area has a designer's backdrop, which shows through.
+    var showsBackdrop = false
 
     var body: some View {
-        Design.Surface.sunken.color
+        (showsBackdrop ? Color.clear : Design.Surface.sunken.color)
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .overlay(alignment: .bottom) {
