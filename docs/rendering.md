@@ -575,7 +575,9 @@ after that works on the copy.
   original and can be made again, so deleting them loses nothing but
   time. A copy no clip uses any more, or of a file whose size or date
   changed (a replaced file), is deleted, and a replaced file's scenes
-  are copied again from the new file. Project Settings shows how much
+  are copied again from the new file. The files are looked at as the
+  package opens, by an export, and in the background after each edit
+  (`ViewerCopies.checkFiles`). Project Settings shows how much
   space they take. With the project open in more than one window, the
   first window's editor makes and deletes copies and the others only
   read its index.

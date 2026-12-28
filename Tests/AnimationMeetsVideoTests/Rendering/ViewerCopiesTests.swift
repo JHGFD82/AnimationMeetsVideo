@@ -507,6 +507,62 @@ import Testing
         #expect(copies.index.copies.count == 1)
     }
 
+    /// The files are looked at in the background after an edit (F240): a
+    /// copy deleted outside the app, or of footage changed there, still
+    /// goes, and its stretch is wanted again.
+    @Test func aCopyChangedOutsideTheAppIsNoticedAfterAnEdit() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 90, frames: 24, compressed: true)
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        defer { copies.packageURL = nil }
+        let original = try #require(fixture.project.clips.first?.url)
+
+        let made = try await copies.makeAll(for: fixture.project)
+        let copy = try #require(made.copies.values.first?.first?.url)
+        // Nothing is copied again meanwhile.
+        copies.setPlaying(true)
+        try FileManager.default.removeItem(at: copy)
+        fixture.project.name = "Edited"
+        copies.update(project: fixture.project)
+        try await waitUntil("the missing copy to be noticed") { copies.index.isEmpty }
+        #expect(copies.unmade.count == 1)
+        #expect(copies.bytesOnDisk == 0)
+
+        let again = try await copies.makeAll(for: fixture.project)
+        #expect(!again.isEmpty)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: original.path)
+        copies.update(project: fixture.project)
+        try await waitUntil("the changed footage to be noticed") { copies.index.isEmpty }
+        #expect(copies.unmade.count == 1)
+        #expect(ViewerCopies.bytes(in: fixture.directory) < 1000)
+    }
+
+    /// Footage replaced at its place, once accepted, is never drawn from
+    /// the copy of the file before: the build the edit asks for reads the
+    /// index as the edit leaves it.
+    @Test func acceptingReplacedFootageDropsItsCopyAtOnce() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        _ = try await fixture.addClip(luma: 90, frames: 24, compressed: true)
+        let original = try #require(fixture.project.clips.first?.url)
+        fixture.project.clips[0].acceptedStamp = FileStamp(url: original)
+        let copies = ViewerCopies()
+        copies.packageURL = fixture.directory
+        defer { copies.packageURL = nil }
+        copies.update(project: fixture.project)
+        let made = try await copies.makeAll(for: fixture.project)
+        #expect(!made.isEmpty)
+        copies.setPlaying(true)
+
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: original.path)
+        fixture.project.clips[0].acceptedStamp = FileStamp(url: original)
+        copies.update(project: fixture.project)
+        #expect(copies.index.isEmpty)
+        #expect(copies.unmade.count == 1)
+    }
+
     /// The clip the viewer is covered for is copied before those ahead of
     /// it in the project: left to its turn, a long edit opened late in it
     /// was covered until everything before was copied (F197).

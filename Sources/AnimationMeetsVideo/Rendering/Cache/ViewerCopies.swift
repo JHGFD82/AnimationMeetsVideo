@@ -22,7 +22,9 @@ struct ViewerCopyIndex: Equatable, Sendable {
 
     /// A copy of `original` holding all of `range`, if there is one.
     func copy(of original: URL, covering range: CMTimeRange) -> Copy? {
-        copies[original.standardizedFileURL]?.first { $0.range.containsTimeRange(range) }
+        // Standardizing asks the file system; the files a project's clips
+        // name are standardized already.
+        (copies[original] ?? copies[original.standardizedFileURL])?.first { $0.range.containsTimeRange(range) }
     }
 
     /// `range` of `original` cut where the copies holding it start and end,
@@ -147,7 +149,8 @@ final class ViewerCopies {
             guard packageURL != oldValue else { return }
             job?.cancel()
             if let oldValue { Self.release(oldValue, by: self) }
-            if let packageURL { Self.claim(packageURL, by: self) }
+            isOwner = packageURL.map { Self.claim($0, by: self) } ?? false
+            sizes = [:]
             records = packageURL.map { Self.readRecords(in: $0) } ?? []
             // What is held depends on the copies already made, and on
             // whether this manager is the one making them.
@@ -163,9 +166,11 @@ final class ViewerCopies {
     /// so two never write one index.
     private static var owners: [URL: ObjectIdentifier] = [:]
 
-    private static func claim(_ package: URL, by copies: ViewerCopies) {
+    /// Whether `copies` is the one making `package`'s, having asked.
+    private static func claim(_ package: URL, by copies: ViewerCopies) -> Bool {
         let key = package.standardizedFileURL
         if owners[key] == nil { owners[key] = ObjectIdentifier(copies) }
+        return owners[key] == ObjectIdentifier(copies)
     }
 
     private static func release(_ package: URL, by copies: ViewerCopies) {
@@ -173,10 +178,9 @@ final class ViewerCopies {
         if owners[key] == ObjectIdentifier(copies) { owners[key] = nil }
     }
 
-    /// Whether this manager makes and deletes its package's copies.
-    private var isOwner: Bool {
-        packageURL.map { Self.owners[$0.standardizedFileURL] == ObjectIdentifier(self) } ?? false
-    }
+    /// Whether this manager makes and deletes its package's copies, settled
+    /// as it takes the package.
+    @ObservationIgnored private var isOwner = false
 
     init() {}
 
@@ -192,7 +196,7 @@ final class ViewerCopies {
     }
 
     /// A stretch of a file a copy should hold.
-    struct Wanted: Equatable {
+    struct Wanted: Hashable {
         var original: URL
         var name: String
         var range: CMTimeRange
@@ -279,6 +283,7 @@ final class ViewerCopies {
     /// yet, and for a manager that doesn't make its package's copies.
     func unshown(in shown: ViewerCopyIndex?) -> [Wanted] {
         guard isOwner, let shown else { return [] }
+        let unmade = Set(unmade)
         return wanted.filter { !unmade.contains($0) && shown.copy(of: $0.original, covering: $0.range) == nil }
     }
     /// Assets the person agreed to copy whole, scenes or not.
@@ -308,7 +313,28 @@ final class ViewerCopies {
     func update(project: EditingProject) {
         take(allWanted(in: project), from: project)
         if let making, !wanted.contains(making) { job?.cancel() }
-        refresh()
+        // Another file in a copy's footage's place: the copy goes now, or
+        // the build this edit asks for would draw the file it replaced.
+        if noteFootage(of: project) { return refresh() }
+        guard let packageURL else { return setIndex(ViewerCopyIndex()) }
+        if isOwner, dropCopies(in: packageURL) { publish(in: packageURL) }
+        startIfNeeded()
+        checkFiles()
+    }
+
+    /// The stamp each of the project's files was last accepted with.
+    @ObservationIgnored private var footage: [URL: FileStamp] = [:]
+
+    /// Whether a file of the project last noted has been accepted anew in
+    /// `project`, as one replaced at its place is.
+    private func noteFootage(of project: EditingProject) -> Bool {
+        var now: [URL: FileStamp] = [:]
+        for clip in project.clips {
+            if let url = clip.url, let stamp = clip.acceptedStamp { now[url] = stamp }
+        }
+        let before = footage
+        footage = now
+        return now.contains { url, stamp in before[url].map { $0 != stamp } ?? false }
     }
 
     /// Lets the whole of each of `assetIDs` be copied though its scenes
@@ -386,7 +412,7 @@ final class ViewerCopies {
     /// manager that doesn't make its package's copies, or has no package.
     var isSettled: Bool {
         guard packageURL != nil, isOwner else { return true }
-        return missing.isEmpty
+        return unmade.isEmpty
     }
 
     /// Makes every copy `project` needs that is missing, at once, and
@@ -415,7 +441,7 @@ final class ViewerCopies {
             holdIfPlaying()
         }
         // The copy under way is still missing until it is made.
-        let total = max(missing.count, 1)
+        let total = max(unmade.count, 1)
         var waited = 0
         while true {
             try Task.checkCancellation()
@@ -433,54 +459,158 @@ final class ViewerCopies {
 
     // MARK: Keeping
 
-    /// Drops the copies whose file is gone or replaced, or that hold no
-    /// stretch wanted; rebuilds the index; and starts copying what is
-    /// missing.
-    private func refresh() {
-        guard let packageURL else {
-            setIndex(ViewerCopyIndex())
-            return
-        }
-        let folder = Self.folder(in: packageURL)
-        // Another window's manager makes this package's copies: take what
-        // it has made, and touch nothing.
-        guard isOwner else {
-            records = Self.readRecords(in: packageURL)
-            publish(records, in: folder)
-            return
-        }
-        var kept: [Record] = []
-        for record in records {
-            let original = URL(fileURLWithPath: record.original)
-            let current = FileStamp(url: original)
-            let used = wanted.contains { $0.original.path == record.original && $0.range.intersection(record.range).duration > .zero }
-            let exists = FileManager.default.fileExists(atPath: folder.appending(path: record.file).path)
-            // One no clip uses any more goes.
-            if exists, current == record.stamp, used {
-                kept.append(record)
+    /// The size of each copy found in the folder, by its file's name.
+    @ObservationIgnored private var sizes: [String: Int64] = [:]
+    /// The look at the files under way in the background (`checkFiles`).
+    @ObservationIgnored private var check: Task<Void, Never>?
+
+    /// What a look at a package's copies found.
+    private struct Found: Sendable {
+        /// The copies that can be used, and the size of each one's file, by
+        /// its name.
+        var records: [Record] = []
+        var sizes: [String: Int64] = [:]
+        /// The files of those that can't: gone, or of footage replaced since.
+        var lost: Set<String> = []
+    }
+
+    /// Looks at the file of each of `records`, and of its footage; with
+    /// none given, at those another window's manager has made, whose
+    /// footage is that manager's to check.
+    nonisolated private static func look(at records: [Record]?, in packageURL: URL) -> Found {
+        let folder = folder(in: packageURL)
+        var found = Found()
+        // Once a file, not once for each scene copied from it.
+        var stamps: [String: FileStamp?] = [:]
+        for record in records ?? readRecords(in: packageURL) {
+            if records != nil, stamps[record.original] == nil {
+                stamps.updateValue(FileStamp(url: URL(fileURLWithPath: record.original)), forKey: record.original)
+            }
+            let isCurrent = records == nil || stamps[record.original] == .some(record.stamp)
+            if isCurrent, let size = size(of: folder.appending(path: record.file)) {
+                found.records.append(record)
+                found.sizes[record.file] = size
             } else {
-                try? FileManager.default.removeItem(at: folder.appending(path: record.file))
+                found.lost.insert(record.file)
             }
         }
-        if kept != records {
-            records = kept
-            Self.writeRecords(kept, in: packageURL)
+        return found
+    }
+
+    /// The bytes of the file at `url`; nil when there is none.
+    nonisolated private static func size(of url: URL) -> Int64? {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map { Int64($0) }
+    }
+
+    /// Looks at the files now, on the main actor, and takes what it finds:
+    /// as a package is opened, an export asks, or footage was replaced.
+    private func refresh() {
+        // What it would find is older.
+        check?.cancel()
+        check = nil
+        guard let packageURL else { return setIndex(ViewerCopyIndex()) }
+        take(Self.look(at: isOwner ? records : nil, in: packageURL), in: packageURL)
+    }
+
+    /// Looks at the files in the background, for a copy or its footage
+    /// changed outside the app. Every edit asks, and with a few hundred
+    /// scenes copied the look held the main thread up each time (F240 in
+    /// docs/code-review-notes.md); one asked for during another is that one.
+    private func checkFiles() {
+        guard check == nil, let packageURL, !isOwner || !records.isEmpty else { return }
+        let records = isOwner ? records : nil
+        check = Task { [weak self] in
+            let found = await Task.detached(priority: .utility) { ViewerCopies.look(at: records, in: packageURL) }.value
+            // Cancelled by `refresh`, which a change of package goes through.
+            guard let self, !Task.isCancelled else { return }
+            self.check = nil
+            self.take(found, in: packageURL)
         }
-        publish(kept, in: folder)
+    }
+
+    /// Takes what a look found: drops the copies lost, rebuilds the index,
+    /// and starts copying what is missing.
+    private func take(_ found: Found, in packageURL: URL) {
+        if isOwner {
+            sizes.merge(found.sizes) { $1 }
+            dropCopies(lost: found.lost, in: packageURL)
+        } else {
+            // Another window's manager makes this package's copies: take
+            // what it has made, and touch nothing.
+            sizes = found.sizes
+            if records != found.records { records = found.records }
+        }
+        publish(in: packageURL)
         startIfNeeded()
     }
 
-    /// Makes `records`, found in `folder`, the copies builds may use, and
-    /// counts what they take.
-    private func publish(_ records: [Record], in folder: URL) {
-        bytesOnDisk = records.reduce(0) { total, record in
-            let size = (try? folder.appending(path: record.file).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            return total + Int64(size)
+    /// Deletes the copies `lost`, by their files' names, and those that
+    /// hold no stretch wanted. Whether there were any.
+    @discardableResult
+    private func dropCopies(lost: Set<String> = [], in packageURL: URL) -> Bool {
+        guard !records.isEmpty else { return false }
+        let used = Dictionary(grouping: wanted, by: { $0.original.path })
+        let kept = records.filter { record in
+            guard !lost.contains(record.file), let wants = used[record.original] else { return false }
+            let range = record.range
+            return wants.contains { $0.range.intersection(range).duration > .zero }
         }
+        guard kept.count != records.count else { return false }
+        let folder = Self.folder(in: packageURL), names = Set(kept.map(\.file))
+        for record in records where !names.contains(record.file) {
+            try? FileManager.default.removeItem(at: folder.appending(path: record.file))
+            sizes[record.file] = nil
+        }
+        records = kept
+        Self.writeRecords(kept, in: packageURL)
+        return true
+    }
+
+    /// Keeps `made`, just copied from `original`, in place of the smaller
+    /// copies of what it holds.
+    private func keep(_ made: Record, of original: URL, in packageURL: URL) {
+        let folder = Self.folder(in: packageURL)
+        guard FileStamp(url: original) == made.stamp, let size = Self.size(of: folder.appending(path: made.file)) else {
+            // Replaced while it was copied: copied again.
+            try? FileManager.default.removeItem(at: folder.appending(path: made.file))
+            return startIfNeeded()
+        }
+        let range = made.range
+        records.removeAll { record in
+            guard record.original == made.original, range.containsTimeRange(record.range) else { return false }
+            try? FileManager.default.removeItem(at: folder.appending(path: record.file))
+            sizes[record.file] = nil
+            return true
+        }
+        sizes[made.file] = size
+        records.append(made)
+        Self.writeRecords(records, in: packageURL)
+        // It may have been finished as the last clip using it went.
+        dropCopies(in: packageURL)
+        publish(in: packageURL)
+        startIfNeeded()
+    }
+
+    /// Each record's original as the index knows it, once a file:
+    /// standardizing a path asks the file system.
+    @ObservationIgnored private var originals: [String: URL] = [:]
+
+    private func original(_ path: String) -> URL {
+        if let known = originals[path] { return known }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        originals[path] = url
+        return url
+    }
+
+    /// Makes the copies found in the folder those builds may use, and
+    /// counts what they take.
+    private func publish(in packageURL: URL) {
+        let folder = Self.folder(in: packageURL)
+        let bytes = records.reduce(0) { $0 + (sizes[$1.file] ?? 0) }
+        if bytesOnDisk != bytes { bytesOnDisk = bytes }
         var index = ViewerCopyIndex()
-        for record in records where FileManager.default.fileExists(atPath: folder.appending(path: record.file).path) {
-            let original = URL(fileURLWithPath: record.original).standardizedFileURL
-            index.copies[original, default: []].append(
+        for record in records where sizes[record.file] != nil {
+            index.copies[original(record.original), default: []].append(
                 .init(range: record.range, url: folder.appending(path: record.file), offset: record.offset)
             )
         }
@@ -494,10 +624,13 @@ final class ViewerCopies {
         onIndexChanged?()
     }
 
-    /// The wanted stretches no kept copy holds.
+    /// The wanted stretches no kept copy holds, worked out as either
+    /// changes and kept as `unmade`, which is what to read: the render
+    /// worker asks four times a second.
     private var missing: [Wanted] {
-        wanted.filter { want in
-            !records.contains { $0.original == want.original.path && $0.range.containsTimeRange(want.range) }
+        let held = Dictionary(grouping: records, by: { $0.original }).mapValues { $0.map(\.range) }
+        return wanted.filter { want in
+            !(held[want.original.path] ?? []).contains { $0.containsTimeRange(want.range) }
         }
     }
 
@@ -511,9 +644,8 @@ final class ViewerCopies {
 
     /// The copy to make next: the one shown, else the first.
     private var next: Wanted? {
-        let missing = missing
-        guard let shown else { return missing.first }
-        return missing.first { $0.original == shown.original && $0.range.containsTime(shown.time) } ?? missing.first
+        guard let shown else { return unmade.first }
+        return unmade.first { $0.original == shown.original && $0.range.containsTime(shown.time) } ?? unmade.first
     }
 
     private func startIfNeeded() {
@@ -564,18 +696,8 @@ final class ViewerCopies {
             self.job = nil
             self.making = nil
             self.progressNote = nil
-            if let made, self.packageURL != nil {
-                // The stretches it now holds make smaller copies of the
-                // same file redundant.
-                let range = made.range
-                self.records.removeAll { record in
-                    guard record.original == made.original, range.containsTimeRange(record.range) else { return false }
-                    try? FileManager.default.removeItem(at: folder.appending(path: record.file))
-                    return true
-                }
-                self.records.append(made)
-                Self.writeRecords(self.records, in: self.packageURL!)
-                self.refresh()
+            if let made, self.packageURL == package {
+                self.keep(made, of: next.original, in: package)
             } else if made == nil, !Task.isCancelled {
                 // A file that can't be copied isn't tried again until the
                 // project changes what it uses, and one there was no room

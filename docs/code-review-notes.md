@@ -198,6 +198,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F236 | Copying footage to ProRes read it on Swift's cooperative pool: several projects' copies at once stalled every read for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · fails without (`RenderSchedulerTests` on CI) | nonblocking |
 | F238 | The scrub cache read frames on Swift's cooperative pool: several editors' caches filling at once stalled every read and background task for good on a Mac with few cores, as in tests on CI | 9 | performance | 4 | reproduced on CI | fixed | this entry's commit · the event suites run together on CI (`PatternCanvasInteractionTests.aCellThatFollowsIsMeasured` stalled) | nonblocking |
 | F239 | The filmstrip pictures shown while a fast scrub catches up were lighter than the frames they stood in for, so the footage flickered under the drag | 9 | color | 3 | reproduced on CI | fixed | this entry's commit · `itIsAsLightAsTheFootage`, `aSteadyDragNeverStepsBack` | nonblocking |
+| F240 | Every edit looked at each ProRes copy's file and at the footage it was made from, on the main thread and twice an edit, and compared every scene wanted with every copy | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerCopiesTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5393,6 +5394,18 @@ refused only when the whole result was written, which nobody was told.
 `ProjectState.write` now says why it refused; the run ends as `refused`,
 with the reason in the console and an alert, and its step is named only
 once the changes are in.
+
+**F240 — *(fixed, not measured)* The copies' files were looked at by every
+edit.** `ViewerCopies.refresh` read the size and date of each copy's
+footage, then the copy's own file three times, on the main actor: once as
+the viewer asked for a build and again once it had it. An edit now takes
+what is wanted against the copies as last seen, in memory, and the files
+are looked at in the background (`checkFiles`), once a file; what that
+finds gone or replaced is dropped then, and the viewer built again. The
+look is still made at once as a package opens, as an export asks, and as
+footage replaced at its place is accepted, since the build that edit asks
+for would otherwise draw the file before. Copies are chosen and deleted on
+the main actor as before.
 
 ### Fixed early in the review: detail
 
