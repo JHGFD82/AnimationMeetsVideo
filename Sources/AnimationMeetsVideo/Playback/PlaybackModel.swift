@@ -313,12 +313,10 @@ final class PlaybackModel {
         guard let composed, let full = composed.videoComposition else { return }
         let scale = ScrubCache.scale(for: full.renderSize)
         guard let drawing = composed.videoComposition(scaledBy: scale, withoutRenders: !playedUsesRenders) else { return }
-        // Not beside the pass drawn ahead of the playhead: each slowed the
-        // other, and play is what the first press may ask for (F244).
-        scrubCache.fill(
-            composition: composition, videoComposition: drawing, pixelFormat: composed.viewerPixelFormat,
-            around: player.currentTime(), after: { [prerenderer] in await prerenderer.finish() }
-        )
+        // Beside the pass drawn ahead of the playhead, not after it: that
+        // seeks for each frame, and nothing was kept for scrubbing until it
+        // was done (F244).
+        scrubCache.fill(composition: composition, videoComposition: drawing, pixelFormat: composed.viewerPixelFormat, around: player.currentTime())
     }
 
     /// Gives `item` the composition at the current level, and keeps

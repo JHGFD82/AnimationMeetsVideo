@@ -202,7 +202,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F241 | Play, every edit and the render worker, four times a second, asked the disk whether each masked scene's mattes were made, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `SubjectMaskMakerTests` | nonblocking |
 | F242 | Every plan asked the disk for each piece's render, and listed the cache's folder, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `RenderSchedulerTests` | nonblocking |
 | F243 | A warning that memory is low emptied every picture cache, which filled again at once; nothing was let go before a warning, or while the app was hidden, and each file ever shown in a filmstrip kept its reader for the session | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `MemoryWatchTests`, `ClipPictureCacheTests`, `ScrubCacheTests`, `ViewerPipelineTests` | nonblocking |
-| F244 | Each time the playhead rested, the scrub cache read its whole nine seconds again, frames it held too and those behind the playhead first, beside the pass drawn ahead for playing | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ScrubCacheTests` | nonblocking |
+| F244 | Each time the playhead rested, the scrub cache read its whole nine seconds again, frames it held too and those behind the playhead first | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ScrubCacheTests`, `CancellationStress` | nonblocking |
 | F245 | Each save, and opening a project, read `project.json` back and hashed it on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ProjectFileMonitorTests` | nonblocking |
 | F246 | Each step of a value drag worked out what the picture shows three times, once for the step before, and compiled every sound curve in the project though none had changed | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerPipelineTests`, `AudioLevelTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
@@ -5446,9 +5446,10 @@ hear it too.
 
 **F244 — *(fixed, not measured)* The scrub cache read what it held.** It
 reads the runs of frames it is missing, from the playhead on first, then
-back from it, and waits for `PlayheadPrerenderer`'s pass: each slowed the
-other. Where that pass is long (heavy looks at 4K), scrubbing round the
-playhead is slow until it is done.
+back from it. It first waited for `PlayheadPrerenderer`'s pass as well, so
+the two shouldn't slow each other; but that pass seeks for each frame, and
+`CancellationStress` found nothing kept 0.9 s into a rest. They run side by
+side again, as before.
 
 **F245 — *(fixed, not measured)* A save hashed the project's file on the
 main thread.** What `ProjectFileMonitor` compares later changes with is

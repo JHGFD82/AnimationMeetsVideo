@@ -111,13 +111,9 @@ final class ScrubCache {
 
     /// Starts reading around `time` from `composition` drawn by
     /// `videoComposition` (the player's, at the scale it is read at), in
-    /// `pixelFormat`, after `settleSeconds` and once `others` has returned,
-    /// which is what else draws while the player rests. Only the frames it
-    /// doesn't hold, from the playhead on first (`missing`).
-    func fill(
-        composition: AVComposition, videoComposition: AVVideoComposition, pixelFormat: OSType, around time: CMTime,
-        after others: @MainActor @escaping () async -> Void = {}
-    ) {
+    /// `pixelFormat`, after `settleSeconds`. Only the frames it doesn't
+    /// hold, from the playhead on first (`missing`).
+    func fill(composition: AVComposition, videoComposition: AVVideoComposition, pixelFormat: OSType, around time: CMTime) {
         cancel()
         guard frameRate > 0, time.isNumeric, composition.duration.isNumeric else { return }
         center = index(of: time.seconds)
@@ -133,8 +129,6 @@ final class ScrubCache {
         let handed = HandedOver(value: (composition, videoComposition))
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(settle))
-            guard !Task.isCancelled else { return }
-            await others()
             guard !Task.isCancelled, Self.machineIsFree, let runs = self?.missing(from: first, to: wanted) else { return }
             for run in runs {
                 guard !Task.isCancelled else { return }
