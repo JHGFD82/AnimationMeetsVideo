@@ -210,7 +210,16 @@ something else is apart.
   files land by the same targets (`LayerMediaDropDelegate`,
   `NewLayerDropRow`). The tiles' drag is AppKit's (`ShapeDragSource`), as
   the strips' is.
-- The copy is its own: changing one leaves the other.
+- A copy **in a pattern** follows the shape it came from
+  (`EditingProject.followShapes`, run by every edit in `ProjectState`):
+  what is changed in the shape, in any of its designers or by hand,
+  changes in the pattern too, in the same undo step. The copy keeps what
+  was changed in the pattern itself, and where it was put; text whose words
+  were changed there is a text of its own. The original leads, or once it is
+  deleted a copy of it that isn't in a pattern. Changing the copy leaves the
+  shape, and a shape drawn in a pattern leads no other, so that a duplicated
+  pattern can be varied.
+- A copy on another timeline is its own: changing one leaves the other.
 - **Duplicate** in its menu makes another shape like it, with a tile of its
   own (`EditingProject.duplicateShapes`). A shape is always on a timeline,
   so the duplicate goes there too, on a new layer right over it for as long

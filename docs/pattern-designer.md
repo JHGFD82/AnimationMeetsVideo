@@ -173,7 +173,9 @@ own after the shapes and text, and dragged from there onto any video layer. Insi
 timeline with privileges:
 
 - Its layers hold the **art**: anything a timeline takes, at its own
-  times, frame for frame. Video on them plays in every instance.
+  times, frame for frame. Video on them plays in every instance. A shape
+  copied in from another timeline goes on following the one there as that
+  is edited, but for what was changed here ([browser.md](browser.md)).
 - Its **cell** is drawn over the art with handles.
 - It has settings a timeline doesn't: its [layout](#layouts), the cell's
   size and shape, and its Offset. All but the layout have keyframes, in

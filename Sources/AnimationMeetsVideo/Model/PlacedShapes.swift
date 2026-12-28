@@ -92,17 +92,20 @@ extension EditingProject {
     /// The shapes, text and drawings on the project's timelines, those of
     /// the timeline `timelineID` last. A shape and its copies, however they
     /// were changed since, are listed once, by the original while it is
-    /// there; text that says something else is listed apart. So is one alike
+    /// there, then by a copy outside patterns, which follow it
+    /// (`followShapes`); text that says something else is listed apart. So is one alike
     /// another left out, for copies made before clips knew they were.
     func placedShapes(activeIn timelineID: UUID) -> [PlacedShape] {
         var found: [PlacedShape] = [], named: [String: [Int]] = [:], families: [ShapeFamily: Int] = [:]
+        let patterns = Set(timelines.filter(\.isPattern).map(\.id))
         let ordered = timelines.filter { $0.id != timelineID } + timelines.filter { $0.id == timelineID }
         for timeline in ordered {
             for clip in timeline.layers.flatMap(\.clips) {
                 guard let shape = clip.placedShape(on: timeline) else { continue }
                 let family = shape.family
                 if let known = families[family] {
-                    if clip.id == family.original { found[known] = shape }
+                    let leads = !timeline.isPattern && patterns.contains(found[known].timelineID) && found[known].clipID != family.original
+                    if clip.id == family.original || leads { found[known] = shape }
                     continue
                 }
                 // A duplicate is meant to be there twice, alike or not.
