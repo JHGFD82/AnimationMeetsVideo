@@ -2973,6 +2973,8 @@ struct UISnapshots {
         try render(picked: grouped, "shape-designer-group", size: CGSize(width: 1300, height: 450))
         project = plain
         try render(picked: [first], "shape-designer-narrow", size: CGSize(width: 1000, height: 360))
+        // Nothing picked: the timeline stays to the right of the list.
+        try render(picked: [], "shape-designer-none", size: CGSize(width: 1300, height: 450))
         // Text among them, with its words and font.
         let text = project.addEffect(.text, toClip: placed.clipID, in: id)
         try render(picked: [try #require(text)], "shape-designer-text", size: CGSize(width: 1300, height: 530))

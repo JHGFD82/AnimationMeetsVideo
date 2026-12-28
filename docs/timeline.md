@@ -628,7 +628,8 @@ with the clips either side of it on its layer faded (`DesignerClipLane`).
 
 - **Designers with keyframe lanes**, as Text and Shape: over the lanes, at
   their zoom, so that a keyframe is under its time
-  (`DesignerLaneTimeline`).
+  (`DesignerLaneTimeline`). Shape and Color, which have more beside the
+  settings, keep it there with nothing picked too (`DesignerIdleSettings`).
 - **The other designers of an effect**: a strip under the bar with the
   clip along it, and a little of the timeline either side
   (`DesignerTimeStrip`).

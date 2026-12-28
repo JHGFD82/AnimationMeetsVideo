@@ -46,7 +46,7 @@ struct ColorDesigner<Settings: View>: View {
     var body: some View {
         let clip = clip, color = clip.flatMap { wheeledColor($0) }, shown = clip.flatMap { shownCorrection($0) }
         VStack(spacing: 0) {
-            EffectDesignerBar(hud: hud, tone: .colorDesigner, key: key, showsTime: shown == nil) {
+            EffectDesignerBar(hud: hud, tone: .colorDesigner, key: key, showsTime: false) {
                 if let clip { controls(clip, color, shown) }
             }
             HStack(spacing: 0) {
@@ -64,10 +64,10 @@ struct ColorDesigner<Settings: View>: View {
                             .id(shown.id)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        Text("Add a correction to change this clip\u{2019}s color.")
-                            .font(Design.Typeface.label)
-                            .foregroundStyle(Design.textTertiary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        DesignerIdleSettings(
+                            hud: hud, key: key, controlWidth: EffectsPanelMetrics.labelWidth,
+                            hint: "Add a correction to change this clip\u{2019}s color."
+                        )
                     }
                 }
             }

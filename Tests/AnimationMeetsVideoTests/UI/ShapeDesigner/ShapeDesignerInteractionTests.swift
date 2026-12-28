@@ -142,6 +142,14 @@ struct ShapeDesignerInteractionTests {
         try await harness.click(at: CGPoint(x: 90, y: row(5).y))
         try await harness.settle(200)
         #expect(rig.picks.isEmpty && rig.effects.selectedEffectID == nil)
+        // The rows are where they were: the timeline, which stood over
+        // everything with nothing picked, stays to the right of them.
+        try await harness.click(at: row(1))
+        try await harness.settle(200)
+        #expect(rig.picks == [rig.back])
+        try await harness.click(at: CGPoint(x: 90, y: row(5).y))
+        try await harness.settle(200)
+        #expect(rig.picks.isEmpty)
         rig.hud.onEdit { $0.removeEffect(rig.back, fromClip: rig.key.clipID, in: rig.key.timelineID) }
         try await harness.settle(200)
         #expect(rig.picks.isEmpty && rig.effects.selectedEffectID == nil)

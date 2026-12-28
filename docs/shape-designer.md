@@ -34,6 +34,8 @@ undo step once Done, and Cancel puts it all back.
   them, with their keyframes under the designer's one timeline
   ([timeline.md](timeline.md#in-the-designers)). The control column has
   room for a gradient's stops and colors, larger than in the inspector.
+  With nothing picked, the timeline stays where it is, to the right of the
+  list (`DesignerIdleSettings`).
 
 The commands are the same (`ShapeDesignActions`) from the toolbar, the
 right-click menu, the **Shape** menu, which stands in the Design menu's
