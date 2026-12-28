@@ -792,6 +792,8 @@ hasn't been measured.
   renamed when done; leftovers are deleted when the project opens. The
   folder is capped at 20 GB and evicts least recently used first (playing
   a render counts as using it), never a render the current timeline uses.
+  Each plan has the folder listed in the background, and renders start
+  once it has been (`RenderScheduler.lookAtFolder`).
 - **Pruning.** Renders neither the project nor its last step uses are
   deleted, without asking (`RenderUse`, `RenderCache.prune`). Each
   timeline keeps the plan of the project as its latest step left it and

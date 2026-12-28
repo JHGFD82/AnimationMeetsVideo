@@ -116,6 +116,10 @@ final class RenderScheduler {
             // The viewer's item read the other package's copies.
             shownCopies = nil
             job?.cancel()
+            look?.cancel()
+            look = nil
+            onDisk = []
+            prunesNext = false
             segments = []
             rendered = []
             failed = [:]
@@ -194,9 +198,8 @@ final class RenderScheduler {
         self.segments = segments ?? []
         planVersion += 1
         exportBuild = nil
-        if let cache {
-            rendered = Set(self.segments.filter { $0.needsRender && cache.file(for: $0.key) != nil }.map(\.key))
-        }
+        // As last seen, until the folder has been looked at again.
+        if packageURL != nil { rendered = Self.keys(of: self.segments).intersection(onDisk) }
         if let active, !pending.contains(where: { $0.key == active.key }) {
             job?.cancel()
         }
@@ -205,9 +208,44 @@ final class RenderScheduler {
                 Self.keys(of: segments), timelineID: timelineID,
                 landed: !history.isHoldingChanges, step: history.stepsRegistered
             )
-            prune()
+            prunesNext = true
         }
+        lookAtFolder()
         startWorkerIfNeeded()
+    }
+
+    /// The finished renders in the cache's folder as last seen, with those
+    /// finished since.
+    @ObservationIgnored private var onDisk: Set<String> = []
+    /// The look at the folder under way in the background. No render starts
+    /// until it is done, or one already there could be made again.
+    @ObservationIgnored private var look: Task<Void, Never>?
+    /// Whether the renders nothing uses go once the folder is looked at.
+    @ObservationIgnored private var prunesNext = false
+
+    /// Lists the cache's folder in the background, then takes which of the
+    /// plan's renders are there and prunes the rest. Asking for each piece's
+    /// file, and listing the folder to prune it, held the main thread up at
+    /// every edit (F242 in docs/code-review-notes.md).
+    private func lookAtFolder() {
+        guard look == nil, let cache else { return }
+        let version = planVersion, finished = finishedCount
+        look = Task { [weak self] in
+            let keys = await Task.detached(priority: .utility) { cache.finishedKeys() }.value
+            // Cancelled as the package is let go of.
+            guard let self, !Task.isCancelled else { return }
+            self.look = nil
+            // Planned or rendered since: what was seen may be older.
+            guard version == self.planVersion, finished == self.finishedCount else { return self.lookAtFolder() }
+            self.onDisk = keys
+            let rendered = Self.keys(of: self.segments).intersection(keys)
+            if rendered != self.rendered { self.rendered = rendered }
+            if self.prunesNext {
+                self.prunesNext = false
+                self.prune()
+            }
+            self.startWorkerIfNeeded()
+        }
     }
 
     private static func keys(of segments: [RenderSegment]) -> Set<String> {
@@ -227,9 +265,12 @@ final class RenderScheduler {
         }
         var keeping = use.kept
         if let active { keeping.insert(active.key) }
-        // Here, as `evict` is, not in a task: one that ran late would keep
-        // an older plan's renders and delete a newer one's.
-        cache.prune(keeping: keeping)
+        // Chosen and deleted here, against the plans as they are now, not in
+        // a task: one that ran late would keep an older plan's renders and
+        // delete a newer one's. Only the listing is made in the background.
+        let unused = onDisk.subtracting(keeping)
+        cache.remove(unused)
+        onDisk.subtract(unused)
     }
 
     private func startSurvey(of use: RenderUse) {
@@ -238,7 +279,10 @@ final class RenderScheduler {
             guard let self else { return use.survey = .notStarted }
             await self.plan(everyTimelineInto: use)
             self.survey = nil
-            if use.survey == .done { self.prune() }
+            if use.survey == .done {
+                self.prunesNext = true
+                self.lookAtFolder()
+            }
         }
     }
 
@@ -410,7 +454,7 @@ final class RenderScheduler {
     }
 
     private func startWorkerIfNeeded() {
-        guard worker == nil, packageURL != nil, !pending.isEmpty else { return }
+        guard worker == nil, look == nil, packageURL != nil, !pending.isEmpty else { return }
         worker = Task { [weak self] in
             await self?.work()
             self?.worker = nil
@@ -426,7 +470,7 @@ final class RenderScheduler {
             // A render is drawn from the clips' copies, so it waits for
             // them rather than draw from the originals and be drawn again;
             // so too for subject mattes, without which nothing is cut.
-            guard isIdle, viewerCopies.isSettled, subjectMasks.isSettled else {
+            guard look == nil, isIdle, viewerCopies.isSettled, subjectMasks.isSettled else {
                 try? await Task.sleep(for: .milliseconds(250))
                 continue
             }
@@ -441,7 +485,7 @@ final class RenderScheduler {
                 }
                 continue
             }
-            let version = planVersion
+            let version = planVersion, package = packageURL
             do {
                 let composed = try await exportComposition()
                 // The project may have changed while it was being built.
@@ -462,9 +506,18 @@ final class RenderScheduler {
                 }
                 self.job = job
                 try await job.value
-                rendered.insert(next.key)
+                if packageURL == package {
+                    onDisk.insert(next.key)
+                    rendered.insert(next.key)
+                }
                 finishedCount += 1
-                cache.evict(keeping: Set(segments.map(\.key)))
+                // Sized up in the background, since the folder is rarely
+                // over; chosen and deleted here, as `prune` does.
+                let bytes = await Task.detached(priority: .utility) { cache.finishedBytes() }.value
+                if bytes > RenderCache.defaultLimit, packageURL == package {
+                    cache.evict(keeping: Set(segments.map(\.key)))
+                    lookAtFolder()
+                }
             } catch is CancellationError {
             } catch {
                 NSLog("Couldn't render a segment (%@): %@", next.key, ErrorAdvice.chain(of: error))

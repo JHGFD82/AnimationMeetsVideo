@@ -422,6 +422,33 @@ private func centerGray(of asset: AVAsset, videoComposition: AVVideoComposition?
         #expect(scheduler.cache?.file(for: key) != nil)
     }
 
+    /// The folder is looked at in the background (F242); no render starts
+    /// before it has been, or one already there was made again.
+    @Test func aRenderAlreadyThereIsFoundAndNotMadeAgain() async throws {
+        let sandbox = try await RenderSandbox()
+        defer { sandbox.cleanUp() }
+        let (project, top, _) = try sandbox.stackedProject()
+        let t = project.rootTimelineID
+        let scheduler = RenderScheduler()
+        scheduler.idleSeconds = 0
+        scheduler.packageURL = sandbox.packageURL
+        let started = Counter()
+        scheduler.render = { _, _, _, _ in started.add() }
+        let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t, forPreview: true)
+        let key = try #require(composed.segments.first(where: \.needsRender)?.key)
+        let cache = try #require(scheduler.cache)
+        try Data(count: 10).write(to: try cache.partialURL(for: key))
+        try cache.finish(key)
+        #expect(cache.finishedKeys() == [key])
+        #expect(cache.finishedBytes() == 10)
+
+        scheduler.update(project: project, timelineID: t, segments: composed.segments)
+        try await waitUntil("the render to be found") { scheduler.rendered == [key] }
+        #expect(scheduler.pending.isEmpty)
+        #expect(scheduler.progress(forClip: top.clipID) == nil)
+        #expect(started.value == 0)
+    }
+
     /// A clip's block asks for its cell as it is drawn. It hears nothing of
     /// the plan by that, or the first one after a project opens redraws
     /// every block (F188); the cell itself is told, whenever it is made.

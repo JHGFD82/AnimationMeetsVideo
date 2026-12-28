@@ -200,6 +200,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F239 | The filmstrip pictures shown while a fast scrub catches up were lighter than the frames they stood in for, so the footage flickered under the drag | 9 | color | 3 | reproduced on CI | fixed | this entry's commit · `itIsAsLightAsTheFootage`, `aSteadyDragNeverStepsBack` | nonblocking |
 | F240 | Every edit looked at each ProRes copy's file and at the footage it was made from, on the main thread and twice an edit, and compared every scene wanted with every copy | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerCopiesTests` | nonblocking |
 | F241 | Play, every edit and the render worker, four times a second, asked the disk whether each masked scene's mattes were made, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `SubjectMaskMakerTests` | nonblocking |
+| F242 | Every plan asked the disk for each piece's render, and listed the cache's folder, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `RenderSchedulerTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5416,6 +5417,15 @@ Play, and every 250 ms while renders waited. What isn't made is now kept
 project, and of all of them in the background after each edit, for
 mattes cleared from the Caches folder, and before anything is started,
 for those another window made.
+
+**F242 — *(fixed, not measured)* The render cache's folder was read by
+every plan.** Which of the plan's renders are there is now taken from one
+listing made in the background, and no render starts until it is done.
+Which to delete is still worked out and done on the main actor, against
+the plans as they are then: a deletion that ran late would keep an older
+plan's renders and delete a newer one's. The folder's size after each
+render is added up in the background too; it is evicted from only when
+over its cap.
 
 ### Fixed early in the review: detail
 

@@ -60,6 +60,21 @@ struct RenderCache: Sendable {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// The keys of the finished renders in the folder, from one look at it.
+    func finishedKeys() -> Set<String> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(names.filter { $0.hasSuffix(".mov") && !$0.hasSuffix(".partial.mov") }.map { String($0.dropLast(".mov".count)) })
+    }
+
+    /// How many bytes the finished renders take.
+    func finishedBytes() -> Int64 {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return urls.reduce(0) { total, url in
+            guard url.pathExtension == "mov", !url.lastPathComponent.hasSuffix(".partial.mov") else { return total }
+            return total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+    }
+
     /// Where a render in progress is written; renamed into place when done,
     /// so a file under its key is always complete.
     func partialURL(for key: String) throws -> URL {
@@ -104,11 +119,13 @@ struct RenderCache: Sendable {
     /// neither the project nor its last undo step uses (`RenderUse`).
     /// Partial renders are left to the render writing them.
     func prune(keeping: Set<String>) {
-        guard isInPackage, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
-        for name in names where name.hasSuffix(".mov") && !name.hasSuffix(".partial.mov") {
-            guard !keeping.contains(String(name.dropLast(".mov".count))) else { continue }
-            try? FileManager.default.removeItem(at: folder.appending(path: name))
-        }
+        remove(finishedKeys().subtracting(keeping))
+    }
+
+    /// Deletes the finished renders of `keys`.
+    func remove(_ keys: Set<String>) {
+        guard !keys.isEmpty, isInPackage else { return }
+        for key in keys { try? FileManager.default.removeItem(at: url(for: key)) }
     }
 
     /// Deletes partial renders left by a render that never finished.
