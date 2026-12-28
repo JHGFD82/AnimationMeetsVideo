@@ -81,6 +81,37 @@ import Testing
         #expect(cache.frame(at: seconds(0)) == nil && cache.frame(at: seconds(3.5)) == nil)
     }
 
+    // F244: every rest read the whole stretch again, what it held too.
+    @Test func onlyFramesNotHeldAreReadFromThePlayheadOnFirst() {
+        func missing(_ held: Set<Int>, around center: Int = 40) -> [ClosedRange<Int>] {
+            ScrubCache.missing(from: 10, to: 99, around: center) { held.contains($0) }
+        }
+        #expect(missing([]) == [40...99, 10...39])
+        #expect(missing(Set(10...99)) == [])
+        // Moved on a little: what comes into reach at the far end alone.
+        #expect(missing(Set(10...80)) == [81...99])
+        // Nearest first, both ways.
+        #expect(missing(Set(20...30).union(50...70)) == [40...49, 71...99, 31...39, 10...19])
+        // A few held between are read again with their neighbors.
+        #expect(missing(Set(50...57), around: 10) == [10...99])
+        #expect(missing(Set(50...58), around: 10) == [10...49, 59...99])
+        // The playhead at either end.
+        #expect(missing([], around: 99) == [99...99, 10...98])
+        #expect(missing([], around: 120) == [10...99])
+    }
+
+    @Test func aRestFurtherOnReadsTheRest() async throws {
+        let (playback, fixture) = try await parked(at: 1)
+        defer { fixture.cleanUp() }
+        let cache = playback.scrubCache
+        try await waitUntil("the cache to fill", every: .milliseconds(20)) { cache.count == 96 }
+        cache.trim(toFit: cache.keptBytes / 4)
+        let held = try #require(cache.frame(at: seconds(1.2)))
+        playback.seek(to: seconds(1.25))
+        try await waitUntil("the cache to fill again", every: .milliseconds(20)) { cache.count == 96 }
+        #expect(cache.frame(at: seconds(1.2)) === held)
+    }
+
     @Test func anEditLetsGoOfTheFrames() async throws {
         let (playback, fixture) = try await parked(at: 1)
         defer { fixture.cleanUp() }

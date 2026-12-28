@@ -337,7 +337,9 @@ every step. So, as Final Cut and Premiere scrub:
 Long-GOP footage seeks slowly but reads quickly in order. So once the
 paused player rests (when it is prerolled, after `prerollRest`), the
 frames around the playhead are read in order into memory
-(`ScrubCache`): from 3 s before it to 6 s after, through the item's own
+(`ScrubCache`): from it to 6 s after, then from 3 s before it, only what
+isn't kept already, and once the pass drawn ahead of the playhead is done
+(`PlayheadPrerenderer`), through the item's own
 video composition (`AVAssetReaderVideoCompositionOutput`, drawn by the
 same compositor, renders included), at most 640 pixels across, in the
 viewer's pixel format. It keeps at most 384 MB, about seven seconds of

@@ -10,8 +10,9 @@ import Foundation
 /// composition (`AVAssetReaderVideoCompositionOutput`), drawn by the
 /// same compositor, at most `longestSide` pixels across.
 ///
-/// It starts once the player has rested (`settleSeconds`), reads from
-/// `behindSeconds` before the playhead to `aheadSeconds` after, and keeps
+/// It starts once the player has rested (`settleSeconds`), reads what it
+/// doesn't hold from the playhead to `aheadSeconds` after it, then from
+/// `behindSeconds` before it, and keeps
 /// at most `budget` bytes, letting go of the frames furthest from where it
 /// last rested first. Moving the playhead stops the reading but keeps the
 /// frames; play stops it too; a new item or an edit lets go of them all
@@ -110,29 +111,73 @@ final class ScrubCache {
 
     /// Starts reading around `time` from `composition` drawn by
     /// `videoComposition` (the player's, at the scale it is read at), in
-    /// `pixelFormat`, after `settleSeconds`, skipping frames it holds.
-    func fill(composition: AVComposition, videoComposition: AVVideoComposition, pixelFormat: OSType, around time: CMTime) {
+    /// `pixelFormat`, after `settleSeconds` and once `others` has returned,
+    /// which is what else draws while the player rests. Only the frames it
+    /// doesn't hold, from the playhead on first (`missing`).
+    func fill(
+        composition: AVComposition, videoComposition: AVVideoComposition, pixelFormat: OSType, around time: CMTime,
+        after others: @MainActor @escaping () async -> Void = {}
+    ) {
         cancel()
         guard frameRate > 0, time.isNumeric, composition.duration.isNumeric else { return }
         center = index(of: time.seconds)
-        let start = max(0, time.seconds - behindSeconds)
-        let end = min(composition.duration.seconds, time.seconds + aheadSeconds)
-        guard end > start else { return }
-        let range = CMTimeRange(
-            start: CMTime(seconds: start, preferredTimescale: 600), end: CMTime(seconds: end, preferredTimescale: 600)
-        )
+        let frame = Timeline.frameDuration(for: frameRate)
+        // The last frame to start before the end.
+        let last = index(of: composition.duration.seconds - 0.5 * frame.seconds)
+        let first = max(0, index(of: time.seconds - behindSeconds))
+        let wanted = min(last, index(of: time.seconds + aheadSeconds))
+        guard wanted >= first else { return }
         let generation = generation
         let settle = max(settleSeconds, MemoryWatch.shared.quietLeft)
+        let end = composition.duration
         let handed = HandedOver(value: (composition, videoComposition))
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(settle))
-            guard !Task.isCancelled, Self.machineIsFree else { return }
-            await Self.read(range, of: handed, pixelFormat: pixelFormat) { buffer, at in
-                guard let self, self.generation == generation else { return false }
-                return self.keep(buffer, at: at)
+            guard !Task.isCancelled else { return }
+            await others()
+            guard !Task.isCancelled, Self.machineIsFree, let runs = self?.missing(from: first, to: wanted) else { return }
+            for run in runs {
+                guard !Task.isCancelled else { return }
+                let range = CMTimeRange(
+                    start: CMTimeMultiply(frame, multiplier: Int32(run.lowerBound)),
+                    end: CMTimeMinimum(end, CMTimeMultiply(frame, multiplier: Int32(run.upperBound + 1)))
+                )
+                await Self.read(range, of: handed, pixelFormat: pixelFormat) { buffer, at in
+                    guard let self, self.generation == generation else { return false }
+                    return self.keep(buffer, at: at)
+                }
             }
         }
     }
+
+    /// The runs of frames from `first` to `last` it doesn't hold, in the
+    /// order they are read.
+    private func missing(from first: Int, to last: Int) -> [ClosedRange<Int>] {
+        Self.missing(from: first, to: last, around: center) { frames[$0] != nil }
+    }
+
+    /// Those from `center` on first, nearest first, then those before it,
+    /// nearest first. A few frames held between two missing are read again
+    /// with them: starting another read costs more, since footage is read
+    /// from its last key frame.
+    static func missing(from first: Int, to last: Int, around center: Int, isHeld: (Int) -> Bool) -> [ClosedRange<Int>] {
+        func runs(_ frames: ClosedRange<Int>) -> [ClosedRange<Int>] {
+            var runs: [ClosedRange<Int>] = []
+            for index in frames where !isHeld(index) {
+                if let run = runs.last, index - run.upperBound <= bridgedFrames + 1 {
+                    runs[runs.count - 1] = run.lowerBound...index
+                } else {
+                    runs.append(index...index)
+                }
+            }
+            return runs
+        }
+        let ahead = max(first, center), behind = min(last, center - 1)
+        return (ahead <= last ? runs(ahead...last) : []) + (first <= behind ? runs(first...behind).reversed() : [])
+    }
+
+    /// The most frames held between two missing that are read with them.
+    static let bridgedFrames = 8
 
     /// Reads `range` of the composition in order, handing each frame to
     /// `keep` on the main actor until it says to stop or the task is
@@ -171,7 +216,8 @@ final class ScrubCache {
 
     /// Keeps `buffer` as the frame at `time`, letting go of the furthest
     /// frames past the budget. False once the frame itself would be the
-    /// furthest, so reading on is no use.
+    /// furthest and those after it further still, so reading on is no use;
+    /// before the center, those after it are nearer.
     private func keep(_ buffer: CVPixelBuffer, at time: CMTime) -> Bool {
         let index = index(of: time.seconds)
         if frames[index] != nil { return true }
@@ -181,7 +227,7 @@ final class ScrubCache {
             guard let furthest = frames.keys.max(by: { abs($0 - center) < abs($1 - center) }),
                   abs(furthest - center) > abs(index - center),
                   let dropped = frames.removeValue(forKey: furthest)
-            else { return false }
+            else { return index < center }
             keptBytes -= CVPixelBufferGetDataSize(dropped)
         }
         frames[index] = buffer
