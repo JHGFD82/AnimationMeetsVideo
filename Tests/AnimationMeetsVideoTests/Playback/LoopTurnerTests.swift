@@ -138,6 +138,35 @@ struct LoopTurnerTests {
         }
     }
 
+    @MainActor
+    private final class Count { var value = 0 }
+
+    /// A waiting player that is never ready is replaced by another, and
+    /// the loop turns by itself again, rather than by seeks for good (F251
+    /// in docs/code-review-notes.md).
+    @Test func aPlayerThatIsNeverReadyIsReplaced() async throws {
+        try await looping(24..<72) { playback, _, _ in
+            let turner = playback.turner, preroll = turner.preroll
+            let prerolls = Count()
+            turner.primeLimit = .milliseconds(500)
+            turner.preroll = { player in
+                prerolls.value += 1
+                guard prerolls.value > 1 else {
+                    // Until it is let go.
+                    while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) } // real time: a preroll that never ends
+                    return
+                }
+                await preroll(player)
+            }
+            playback.togglePlayback()
+            try await wait("the first to be waited for", playback) { prerolls.value == 1 }
+            let first = try #require(turner.waiting.first)
+            try await wait("a turn without it", playback) { turner.turns > 0 }
+            #expect(!turner.waiting.contains { $0 === first } && playback.player.currentItem !== first)
+            #expect(prerolls.value > 1 && playback.isPlaying)
+        }
+    }
+
     /// The timeline's playhead goes on with whichever player plays.
     @Test func thePlayheadFollowsEveryTurn() async throws {
         try await looping(24..<42) { playback, _, _ in

@@ -392,7 +392,9 @@ it without a seek, by a second player:
   change of speed or a jump calls the armed turn off and arms it again.
 - The boundary observer stays. At the end it asks `takesTurn()`: armed, it
   does nothing; not armed, it jumps. A player that doesn't start for its
-  turn is given up on, and the loop turns by jumps from then on.
+  turn is given up on, and the loop turns by jumps from then on. One that
+  isn't ready within 3 s is replaced by a new one, given twice that, and
+  so on (F251); the turns meanwhile are jumps.
 - No second item is made where the frames only just fit in memory
   (`memoryScale` below 1) or for more than 128 sound tracks, each of which
   costs an item about two threads (F223). Those loops turn by jumps.

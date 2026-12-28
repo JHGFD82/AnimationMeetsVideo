@@ -27,10 +27,23 @@ final class LoopTurner {
         /// At the start, with what it plays first decoded.
         var isReady = false
         var priming: Task<Void, Never>?
+        /// What readying it waits on, to say where it stopped.
+        var stage = "nothing"
+        /// How long it may take to be ready, and what waits that long.
+        let limit: Duration
+        var watch: Task<Void, Never>?
 
-        init(player: AVPlayer, item: AVPlayerItem) {
+        init(player: AVPlayer, item: AVPlayerItem, limit: Duration) {
             self.player = player
             self.item = item
+            self.limit = limit
+        }
+
+        func stopPriming() {
+            priming?.cancel()
+            watch?.cancel()
+            priming = nil
+            watch = nil
         }
     }
 
@@ -55,6 +68,13 @@ final class LoopTurner {
     private(set) var turns = 0
     /// The items of the players waiting, for tests.
     var waiting: [AVPlayerItem] { spares.map(\.item) }
+    /// Decodes what a player at the start plays first. Tests stand in for
+    /// one that never returns with it.
+    var preroll: @MainActor (AVPlayer) async -> Void = { _ = await $0.preroll(atRate: 1) }
+    /// How long a player may take to be ready before another is made in
+    /// its place, which may take twice that, and so on: one only slow, on
+    /// a heavy timeline, gets its time.
+    var primeLimit = Duration.seconds(3)
 
     /// The player that plays now.
     private(set) var player: AVPlayer
@@ -119,7 +139,7 @@ final class LoopTurner {
         isJumping = false
         disarm()
         for spare in spares {
-            spare.priming?.cancel()
+            spare.stopPriming()
             spare.player.replaceCurrentItem(with: nil)
         }
         spares = []
@@ -162,15 +182,34 @@ final class LoopTurner {
     private func make() {
         guard let range, spares.isEmpty, player.currentItem != nil else { return }
         for _ in 0..<Self.waitingCount(forSeconds: range.duration.seconds / speed) {
-            guard let item = makeItem() else { return }
-            let next = AVPlayer(playerItem: item)
-            // As in `init`.
-            next.automaticallyWaitsToMinimizeStalling = false
-            let spare = Spare(player: next, item: item)
-            spares.append(spare)
-            matchSound()
-            prime(spare)
+            guard makeSpare(limit: primeLimit) else { return }
         }
+    }
+
+    /// Has one more player wait, given `limit` to be ready. False where no
+    /// item is to be had.
+    private func makeSpare(limit: Duration) -> Bool {
+        guard let item = makeItem() else { return false }
+        let next = AVPlayer(playerItem: item)
+        // As in `init`.
+        next.automaticallyWaitsToMinimizeStalling = false
+        let spare = Spare(player: next, item: item, limit: limit)
+        spares.append(spare)
+        matchSound()
+        prime(spare)
+        return true
+    }
+
+    /// `spare` wasn't ready in its time: another waits in its place.
+    /// Without one, every turn from then on was a seek's (F251 in
+    /// docs/code-review-notes.md).
+    private func replace(_ spare: Spare) {
+        guard range != nil, armed?.spare !== spare, spares.contains(where: { $0 === spare }) else { return }
+        NSLog("Loop: the next player wasn't ready after %@, waiting on %@; making another", "\(spare.limit)", spare.stage)
+        spares.removeAll { $0 === spare }
+        spare.stopPriming()
+        spare.player.replaceCurrentItem(with: nil)
+        _ = makeSpare(limit: spare.limit * 2)
     }
 
     /// Has the waiting players play as loud and out of the same device as
@@ -189,21 +228,34 @@ final class LoopTurner {
     private func prime(_ spare: Spare) {
         guard let range else { return }
         spare.isReady = false
-        spare.priming?.cancel()
+        spare.stopPriming()
         spare.item.forwardPlaybackEndTime = .invalid
+        spare.watch = Task { [weak self] in
+            try? await Task.sleep(for: spare.limit)
+            guard !Task.isCancelled, !spare.isReady else { return }
+            self?.replace(spare)
+        }
+        let preroll = preroll
         spare.priming = Task { [weak self] in
             let next = spare.player
+            spare.stage = "its item"
             for _ in 0..<1000 where next.status == .unknown || spare.item.status == .unknown {
                 guard !Task.isCancelled else { return }
                 try? await Task.sleep(for: .milliseconds(10))
             }
             guard !Task.isCancelled else { return }
+            spare.stage = "its seek"
             _ = await next.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .zero)
             // A preroll of a player not ready, or playing, raises.
-            guard !Task.isCancelled, next.rate == 0, next.status == .readyToPlay, spare.item.status == .readyToPlay else { return }
-            _ = await next.preroll(atRate: 1)
             guard !Task.isCancelled else { return }
+            spare.stage = "a state to preroll in (rate \(next.rate), status \(next.status.rawValue), \(spare.item.status.rawValue))"
+            guard next.rate == 0, next.status == .readyToPlay, spare.item.status == .readyToPlay else { return }
+            spare.stage = "its preroll"
+            await preroll(next)
+            guard !Task.isCancelled else { return }
+            spare.stage = "nothing"
             spare.isReady = true
+            spare.watch?.cancel()
             self?.arm()
         }
     }
@@ -303,7 +355,7 @@ final class LoopTurner {
         last.pause()
         last.actionAtItemEnd = .pause
         if let lastItem {
-            let next = Spare(player: last, item: lastItem)
+            let next = Spare(player: last, item: lastItem, limit: primeLimit)
             spares.append(next)
             matchSound()
             prime(next)
@@ -322,7 +374,7 @@ final class LoopTurner {
         }
         return "range \(range.map { "\($0.start.seconds)-\($0.end.seconds)" } ?? "none"), armed \(isArmed), turns \(turns), "
             + "left \(secondsLeft ?? -1), jumping \(isJumping), known item \(current === player.currentItem), playing \(text(player)), "
-            + "waiting \(spares.map { text($0.player) + ($0.isReady ? " ready" : "") })"
+            + "waiting \(spares.map { text($0.player) + ($0.isReady ? " ready" : " waiting on \($0.stage)") })"
     }
 
     // MARK: What they draw
