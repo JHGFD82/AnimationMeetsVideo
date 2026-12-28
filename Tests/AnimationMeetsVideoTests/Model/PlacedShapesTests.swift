@@ -64,6 +64,47 @@ import Testing
         #expect(project.placedShapes(activeIn: main).count == 3)
     }
 
+    /// A duplicate is listed beside what it is like, moves nothing, and is
+    /// what its own copies are listed with.
+    @Test func aDuplicateIsAShapeOfItsOwn() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.star, to: main)
+        let star = try #require(added)
+        let before = try #require(project.clipAndLayer(star.clipID, in: main)?.clip)
+        let made = project.duplicateShapes(star.clipID, in: main)
+        let copy = try #require(made)
+        let layers = try #require(project.timeline(id: main)?.layers)
+        #expect(layers.map(\.id) == [copy.layerID, star.layerID])
+        #expect(project.clipAndLayer(star.clipID, in: main)?.clip == before)
+        let clip = try #require(project.clipAndLayer(copy.clipID, in: main)?.clip)
+        #expect(clip.startOffset == before.startOffset && clip.endOffset == before.endOffset)
+        #expect(Set(project.placedShapes(activeIn: main).map(\.clipID)) == [star.clipID, copy.clipID])
+
+        project.duplicateClip(copy.clipID, in: main)
+        project.duplicateClip(star.clipID, in: main)
+        #expect(Set(project.placedShapes(activeIn: main).map(\.clipID)) == [star.clipID, copy.clipID])
+    }
+
+    @Test func aStillOrSoundIsListedAgainAndAVideoIsNot() throws {
+        var project = EditingProject.empty
+        let still = MediaClip(
+            name: "Sky", kind: .image, url: URL(filePath: "/sky.png"), duration: MediaClip.stillLength, frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+        )
+        var video = still
+        video.id = UUID()
+        video.kind = .video
+        project.addMedia(still)
+        project.addMedia(video)
+        let before = project
+        let made = project.duplicateMedia(still.id), none = project.duplicateMedia(video.id)
+        let copy = try #require(made)
+        #expect(none == nil)
+        #expect(project.clips.map(\.id) == [still.id, copy, video.id])
+        #expect(project.clips[1].name == "Sky Copy" && project.clips[1].url == still.url)
+        #expect(ProjectChange.step(from: before, to: project)?.name == "Duplicate sky.png")
+    }
+
     @Test func aShapeDraggedToATimelineLandsWhereItIsDropped() throws {
         var project = EditingProject.empty
         let main = project.rootTimelineID

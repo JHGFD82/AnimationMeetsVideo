@@ -94,7 +94,9 @@ struct TimelineClip: Identifiable, Equatable {
     var markers: [TimelineMarker] = []
     /// For shapes and text: the clip this one was first copied or split
     /// from, itself perhaps gone since; nil for one made new. The browser
-    /// lists a shape and its copies as one (`placedShapes(activeIn:)`).
+    /// lists a shape and its copies as one (`placedShapes(activeIn:)`). Its
+    /// own ID for one duplicated in the browser: a shape of its own, listed
+    /// beside the one it is like.
     var copyOf: UUID?
 
     /// The length of the part of the source the clip plays. How long it lasts

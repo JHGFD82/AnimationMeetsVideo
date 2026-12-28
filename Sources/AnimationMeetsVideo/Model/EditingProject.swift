@@ -118,6 +118,20 @@ struct EditingProject: Identifiable, Equatable {
         clips.append(clip)
     }
 
+    /// Lists a still or a sound a second time, after the first, with a name,
+    /// info and keywords of its own from then on; both play the same file.
+    /// Not a video, whose scenes and all found in it are one asset's. The
+    /// new asset's ID.
+    @discardableResult
+    mutating func duplicateMedia(_ assetID: UUID) -> UUID? {
+        guard let index = clips.firstIndex(where: { $0.id == assetID }), clips[index].kind != .video else { return nil }
+        var copy = clips[index]
+        copy.id = UUID()
+        copy.name = "\(copy.name) Copy"
+        clips.insert(copy, at: index + 1)
+        return copy.id
+    }
+
     /// Puts a whole asset on a new layer at the top of the stack, After
     /// Effects-style — each placed piece of footage gets its own layer
     /// rather than merging into a shared track.

@@ -46,13 +46,33 @@ extension EditingProject {
                     if clip.id == family.original { found[known] = shape }
                     continue
                 }
-                guard named[shape.name]?.contains(where: { found[$0].looksLike(shape) }) != true else { continue }
+                // A duplicate is meant to be there twice, alike or not.
+                if clip.copyOf != clip.id {
+                    guard named[shape.name]?.contains(where: { found[$0].looksLike(shape) }) != true else { continue }
+                    named[shape.name, default: []].append(found.count)
+                }
                 families[family] = found.count
-                named[shape.name, default: []].append(found.count)
                 found.append(shape)
             }
         }
         return found
+    }
+
+    /// Duplicates a clip of shapes as a shape of its own: on a new layer
+    /// over it for as long as it lasts, so nothing on the timeline moves,
+    /// and listed in the browser beside it. Copies are listed as one with
+    /// what they came from.
+    @discardableResult
+    mutating func duplicateShapes(_ clipID: UUID, in timelineID: UUID) -> (layerID: UUID, clipID: UUID)? {
+        guard let bundle = clipBundle(clipID, in: timelineID), bundle.clip.source == .graphic, let tIndex = timelines.firstIndex(id: timelineID),
+              let made = paste(bundle, in: timelineID, newLayer: bundle.layerKind, at: bundle.clip.startOffset)
+        else { return nil }
+        if let from = timelines[tIndex].layers.firstIndex(id: made.layerID) {
+            let layer = timelines[tIndex].layers.remove(at: from)
+            timelines[tIndex].layers.insert(layer, at: timelines[tIndex].layers.firstIndex(id: bundle.layerID) ?? 0)
+        }
+        editClip(made.clipID, in: timelineID) { $0.copyOf = $0.id }
+        return made
     }
 
     /// Puts a copy of the shapes of the clip `shapesID` at `start` in a timeline, where

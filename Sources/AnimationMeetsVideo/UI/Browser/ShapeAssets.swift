@@ -18,6 +18,7 @@ struct ShapeAssets: View {
     /// Opens one in its designer, for a double-click; nil while a pattern is
     /// designed, when a double-click does nothing.
     let onDesign: ((PlacedShape) -> Void)?
+    var onDuplicate: ((PlacedShape) -> Void)?
 
     /// Read here and not handed in: the browser is drawn again only when
     /// the project's structure changes, and these when they look different.
@@ -31,7 +32,7 @@ struct ShapeAssets: View {
                     .font(Design.Typeface.groupTitle)
                     .foregroundStyle(Design.textSecondary)
                     .accessibilityAddTraits(.isHeader)
-                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPress: onPress, onPick: onPick, onAdd: onAdd, onDesign: onDesign)
+                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPress: onPress, onPick: onPick, onAdd: onAdd, onDesign: onDesign, onDuplicate: onDuplicate)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -51,6 +52,8 @@ struct ShapeAssetGrid: View {
     /// Opens one in its designer, for a double-click. Without it that adds
     /// one, or does nothing where it can be dragged in.
     var onDesign: ((PlacedShape) -> Void)?
+    /// Makes one like it, in its menu; nil where there is no such item.
+    var onDuplicate: ((PlacedShape) -> Void)?
 
     var body: some View {
         let count = max(1, Int((width + Design.Space.step) / (GeneratorsList.minimumTileWidth + Design.Space.step)))
@@ -58,7 +61,7 @@ struct ShapeAssetGrid: View {
             ForEach(shapes) { shape in
                 ShapeAssetTile(
                     shape: shape, action: action, isDraggable: isDraggable, onPress: onPress, onPick: onPick,
-                    onDesign: onDesign.map { design in { design(shape) } }, onAdd: { onAdd(shape) }
+                    onDesign: onDesign.map { design in { design(shape) } }, onDuplicate: onDuplicate.map { duplicate in { duplicate(shape) } }, onAdd: { onAdd(shape) }
                 )
                 .equatable()
             }
@@ -107,6 +110,7 @@ private struct ShapeAssetTile: View, Equatable {
     let onPress: () -> Void
     let onPick: () -> Void
     let onDesign: (() -> Void)?
+    let onDuplicate: (() -> Void)?
     let onAdd: () -> Void
 
     @State private var isHovering = false
@@ -115,7 +119,7 @@ private struct ShapeAssetTile: View, Equatable {
 
     nonisolated static func == (lhs: ShapeAssetTile, rhs: ShapeAssetTile) -> Bool {
         lhs.shape == rhs.shape && lhs.action == rhs.action && lhs.isDraggable == rhs.isDraggable
-            && (lhs.onDesign == nil) == (rhs.onDesign == nil)
+            && (lhs.onDesign == nil) == (rhs.onDesign == nil) && (lhs.onDuplicate == nil) == (rhs.onDuplicate == nil)
     }
 
     var body: some View {
@@ -145,6 +149,7 @@ private struct ShapeAssetTile: View, Equatable {
         .contextMenu {
             if let onDesign { Button("\(designer.name)…", action: onDesign) }
             Button(action, action: onAdd)
+            if let onDuplicate { Button("Duplicate", action: onDuplicate) }
         }
         .help("\(shape.name), from \u{201C}\(shape.timelineName)\u{201D}. \(clicksHelp)")
         .accessibilityElement(children: .ignore)
@@ -152,7 +157,10 @@ private struct ShapeAssetTile: View, Equatable {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("\(action).")
         .accessibilityAction { onAdd() }
-        .accessibilityActions { if let onDesign { Button(designer.openAction, action: onDesign) } }
+        .accessibilityActions {
+            if let onDesign { Button(designer.openAction, action: onDesign) }
+            if let onDuplicate { Button("Duplicate", action: onDuplicate) }
+        }
     }
 
     private var clicksHelp: String {

@@ -325,7 +325,8 @@ struct ClipsTab: View {
                     if let onAddShape, !filter.wrappedValue.isActive {
                         ShapeAssets(
                             timelineID: activeTimelineID, width: contentWidth, onPress: { clipPress.claim() },
-                            onPick: { interaction.picked.clear() }, onAdd: onAddShape, onDesign: onDesignShape
+                            onPick: { interaction.picked.clear() }, onAdd: onAddShape, onDesign: onDesignShape,
+                            onDuplicate: { project.duplicateShapes($0.clipID, in: $0.timelineID) }
                         )
                             .padding(.top, Design.Space.step)
                     }
@@ -1415,6 +1416,7 @@ struct ClipsTab: View {
     @ViewBuilder
     private func assetMenu(_ clip: MediaClip) -> some View {
         Button("Rename") { renamingAsset = clip.id }
+        if clip.kind != .video { Button("Duplicate") { duplicate(clip) } }
         Button("Edit Info…") { editInfo(of: clip.id) }
         Button("Read Episode from Name") { readEpisodes(fromNamesOf: [clip.id]) }
             .disabled(MediaInfo.detected(fromName: clip.name) == nil)
@@ -1715,6 +1717,12 @@ struct ClipsTab: View {
             queries: used.map { findQuery(for: $0.0) }, perform: { remove(ids) }
         )
         return true
+    }
+
+    /// Lists the still or sound again, picked and scrolled to.
+    private func duplicate(_ clip: MediaClip) {
+        guard let made = project.duplicateMedia(clip.id) else { return }
+        reveal(MediaPiece(assetID: made, start: .zero, end: clip.sourceEnd))
     }
 
     private func remove(_ assetIDs: [UUID]) {

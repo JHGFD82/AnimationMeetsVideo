@@ -623,6 +623,9 @@ private struct Describer {
                 let label = before.first { $0.id == from.assetID }.map { " of \(fileLabel($0))" } ?? ""
                 return Found(name: "Add Freeze Frame\(label)", what: "freeze-frame", ids: [added[0].id])
             }
+            if added.count == 1, let url = added[0].url, let original = before.first(where: { $0.url == url && added[0].name == "\($0.name) Copy" }) {
+                return Found(name: "Duplicate \(fileLabel(original))", what: "duplicate-media", ids: [added[0].id])
+            }
             let name = added.count == 1 ? "Import \(fileLabel(added[0]))" : "Import \(added.count) Files"
             return Found(name: name, what: "import", ids: added.map(\.id))
         }

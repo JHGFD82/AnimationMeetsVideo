@@ -209,6 +209,12 @@ something else is apart.
   `NewLayerDropRow`). The tiles' drag is AppKit's (`ShapeDragSource`), as
   the strips' is.
 - The copy is its own: changing one leaves the other.
+- **Duplicate** in its menu makes another shape like it, with a tile of its
+  own (`EditingProject.duplicateShapes`). A shape is always on a timeline,
+  so the duplicate goes there too, on a new layer right over it for as long
+  as it lasts; nothing else moves. Stills and sounds have Duplicate as well:
+  the same file listed twice, each with its own name, info and keywords
+  (`duplicateMedia`).
 - They are hidden while a keyword filter is on, since keywords are
   footage's.
 
