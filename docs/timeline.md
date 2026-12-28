@@ -1744,7 +1744,8 @@ how much the project takes on disk, in gigabytes (`ProjectSizeLabel`,
 measured by `PackageSize` off the main thread every 10 seconds): the
 whole package, with the media copied into it, the ProRes copies of its
 clips, renders and analysis; media left where it was imported from isn't
-counted. It is quiet tertiary text in the timebase's type, and it goes
+counted. An asset's pictures in `Reference/`, over a thousand an episode,
+are gone through again only when their folder changes. It is quiet tertiary text in the timebase's type, and it goes
 before the project's name is cut short when the bar runs out of room.
 
 The header only shows the open timeline's name: timelines are opened

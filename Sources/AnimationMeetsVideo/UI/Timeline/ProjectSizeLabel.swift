@@ -36,8 +36,14 @@ struct ProjectSizeLabel: View {
             .accessibilityHidden(text.isEmpty)
             .task(id: packageURL) {
                 guard let packageURL else { return }
+                var size = PackageSize()
                 while !Task.isCancelled {
-                    let measured = await Task.detached(priority: .utility) { PackageSize.bytes(of: packageURL) }.value
+                    let measured: Int64
+                    (size, measured) = await Task.detached(priority: .utility) { [size] in
+                        var size = size
+                        let bytes = size.bytes(of: packageURL)
+                        return (size, bytes)
+                    }.value
                     if bytes != measured { bytes = measured }
                     try? await Task.sleep(for: Self.interval)
                 }
