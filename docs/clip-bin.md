@@ -33,7 +33,8 @@ The top edge drags it taller or shorter, from 84 to 320 points or what the
 window has room for, and **its height is the thumbnails' size**
 (`ClipBinMetrics`). Whether it is open and its height are kept for every
 project, and go with Reset Panel Layout. It is hidden while the Pattern
-Designer is open.
+Designer is open. While any other designer is open it lies behind it and
+nothing in it plays: what the pointer had started stops as one opens.
 
 ## What is in it
 
