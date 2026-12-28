@@ -84,6 +84,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The timelines nested clips play, as pictures along those clips and
     /// in the trim preview.
     @State private var nestedPreviews = NestedTimelinePreviews()
+    /// The browser's, which follow the project from here.
+    @Environment(TimelinePreviews.self) private var browserPreviews: TimelinePreviews?
     /// Turns what the surface shows into the viewer's player items (see
     /// `ViewerPipeline`); made when the surface appears, with its player
     /// and renderer.
@@ -1173,7 +1175,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The browser's and the nested clips' pictures of timelines.
     private func updatePreviews() {
         let copies = renderer?.viewerCopies.index
-        TimelinePreviews.shared.projectChanged(stored, copies: copies)
+        (browserPreviews ?? .shared).projectChanged(stored, copies: copies)
         nestedPreviews.projectChanged(stored, copies: copies)
     }
 

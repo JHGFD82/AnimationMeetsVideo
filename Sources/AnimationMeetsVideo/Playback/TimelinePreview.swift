@@ -146,8 +146,12 @@ final class TimelinePreview {
 /// keep the old pictures. Edits reach it from the editor
 /// (`projectChanged`), not from the browser, which isn't redrawn while
 /// only values change and so would hold an older project.
+///
+/// Each editor's window has its own, as it lets go of every preview not
+/// among those last asked for.
 @MainActor @Observable
 final class TimelinePreviews {
+    /// For filmstrips outside an editor's window.
     static let shared = TimelinePreviews()
 
     /// Goes up whenever a preview is replaced, so the strips that read it
@@ -269,7 +273,7 @@ final class TimelinePreviews {
 
 /// The editor's previews of the timelines its nested clips play: the
 /// pictures along those clips and the viewer's slip and trim frames.
-/// Apart from the browser's (`TimelinePreviews.shared`), which lets every
+/// Apart from the browser's (`TimelinePreviews`), which lets every
 /// preview go when the Timelines tab closes. Each is made when first asked
 /// for, from the project last given to `projectChanged`, and built again
 /// as the browser's are once edits to what it draws settle.

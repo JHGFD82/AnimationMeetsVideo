@@ -39,6 +39,7 @@ struct TimelineFilmstrips: View {
     let menu: (UUID) -> AnyView
 
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
+    @Environment(TimelinePreviews.self) private var windowPreviews: TimelinePreviews?
     @AppStorage(Preferences.browserSkimming) private var skimming = true
     @AppStorage(Preferences.thumbnailInterval) private var interval = ThumbnailInterval.all
     @AppStorage(Preferences.thumbnailSize) private var thumbnailSize = ThumbnailSize.medium
@@ -116,9 +117,12 @@ struct TimelineFilmstrips: View {
         return (down && fits ? Line.strip(timeline, layout, row: layout.rowCount - 1, used: []) : .title(timeline)).id
     }
 
+    /// The window's previews; the app's, outside an editor's window.
+    private var previewStore: TimelinePreviews { windowPreviews ?? .shared }
+
     @ViewBuilder
     private var list: some View {
-        let previews = TimelinePreviews.shared.previews(of: order, in: project)
+        let previews = previewStore.previews(of: order, in: project)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(lines()) { line in
@@ -184,7 +188,7 @@ struct TimelineFilmstrips: View {
         // Out of sight, no preview is kept or built, and none is skimmed.
         .onDisappear {
             skim?.end()
-            TimelinePreviews.shared.releaseAll()
+            previewStore.releaseAll()
         }
         .sunken(.sunken)
     }
@@ -464,7 +468,7 @@ struct TimelineFilmstrips: View {
 
     private func skimStep(_ timeline: Timeline, seconds: Double) {
         // Asked for with the rest, which a lone request would let go.
-        guard let preview = TimelinePreviews.shared.previews(of: order, in: project)[timeline.id] else { return }
+        guard let preview = previewStore.previews(of: order, in: project)[timeline.id] else { return }
         skim(timeline, preview: preview, at: (skimmed(timeline) ?? 0) + seconds)
     }
 

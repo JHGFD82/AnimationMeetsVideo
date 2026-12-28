@@ -166,7 +166,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F32 | Typed value edit leaves rendered stretches stale | 2 | rendering | 3 | reported | open | | nonblocking |
 | F36 | Render stretch may start between frames | 2 | timing | 3 | suspected | open | | nonblocking |
 | F37 | Open projects can share IDs in app-wide tables | 2 | correctness | 3 | reported | open | | nonblocking |
-| F38 | `TimelinePreviews.shared` serves every project | 2 | performance | 4 | reported | open | | nonblocking |
+| F38 | `TimelinePreviews.shared` serves every project | 2 | performance | 4 | code-verified | fixed | this entry's commit · no test: it is which store the views are given | nonblocking |
 | F39 | Browser skim draws as export does | 2 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `TimelinePreviewTests` | nonblocking |
 | F40 | Tape scrub restarts effects every 2 s | 2 | sound | 5 | suspected | open | | nonblocking |
 | F41 | Beat-marker choices in app-wide defaults | 2 | structure | 5 | reported | open | | nonblocking |
@@ -254,8 +254,8 @@ animated stretch off the grid with and without the cache (phase 7).
 `ExpressionRunner.running` are keyed by them app-wide. *Next:* key by
 session.
 
-**F38–F47.** `TimelinePreviews.shared` drops another project's previews
-(`TimelinePreview.swift:141–229`); browser skim drew as export does
+**F38–F47.** `TimelinePreviews.shared` dropped another project's previews
+(fixed: each editor's window has its own store); browser skim drew as export does
 (fixed, not measured: a timeline skimmed is drawn by `DrawingOptions` of
 its own, at most 1920 pixels across), and effect thumbnails still do
 (`EffectThumbnails.swift:103`); tape scrub restarts the sound effects

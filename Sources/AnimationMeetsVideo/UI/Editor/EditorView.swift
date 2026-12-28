@@ -59,6 +59,10 @@ struct EditorView: View {
     @State private var clipFocus: TimelineClipFocus?
     /// A clip skimmed in the browser, which the viewer shows.
     @State private var skim = BrowserSkim()
+    /// The browser's previews of this project's timelines. One for every
+    /// window's had two projects drop each other's (F38 in
+    /// docs/code-review-notes.md).
+    @State private var timelinePreviews = TimelinePreviews()
     /// Files on their way into the library, which the browser lists.
     @State private var imports = MediaImports()
     /// Through which clip each timeline is open, for its music.
@@ -173,6 +177,7 @@ struct EditorView: View {
             }
             .environment(renderer)
             .environment(skim)
+            .environment(timelinePreviews)
             .environment(imports)
             .environment(sceneSplitter)
             .environment(usesFinder)
