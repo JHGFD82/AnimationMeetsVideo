@@ -29,6 +29,8 @@ struct TimelineFilmstripsInteractionTests {
         @State var picked = BrowserSelection<UUID>()
         @State var renamingID: UUID?
         @State var dropHovered: Set<TimelineDropPart> = []
+        /// The timeline scrolled to as it appears.
+        @State var revealing: UUID?
 
         var body: some View {
             TimelineFilmstrips(
@@ -36,7 +38,7 @@ struct TimelineFilmstripsInteractionTests {
                 picked: $picked, renamingID: $renamingID, dropHovered: $dropHovered,
                 onOpen: onOpen, onRename: { _, _ in }, onEmbedInto: { _, _ in false },
                 onEmbed: { _ in }, onDuplicate: { _ in }, onDelete: { _ in }, onFindAll: { _ in },
-                menu: { _ in AnyView(EmptyView()) }
+                revealing: $revealing, menu: { _ in AnyView(EmptyView()) }
             )
             .environment(skim)
             .onChange(of: picked, initial: true) { _, picked in onPicked(picked) }
@@ -89,6 +91,23 @@ struct TimelineFilmstripsInteractionTests {
         strip.mouseMoved(with: try event(.mouseMoved, at: 20, over: strip, in: harness))
         try await harness.settle()
         #expect(skim.isActive)
+    }
+
+    /// A pattern just finished, last of many, is scrolled to as the tab
+    /// comes up.
+    @Test func aTimelineRevealedIsScrolledTo() async throws {
+        var project = project()
+        for _ in 0..<12 { project.duplicateTimeline(project.rootTimelineID) }
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        let harness = EventHarness(
+            Host(project: project, skim: skim, onOpen: { _ in }, revealing: project.timelines.last?.id), size: Self.size
+        )
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let root = try #require(harness.window.contentView)
+        try await waitUntil("the last timeline to be scrolled to") {
+            all(root).compactMap { $0 as? NSScrollView }.contains { $0.contentView.bounds.minY > 200 }
+        }
     }
 
     /// The strip's frame in the harness's top-left coordinates.

@@ -436,7 +436,10 @@ no timeline that uses it. That makes each of them simple:
   `UndoManager` of the session's own that the Edit menu follows; with no
   step to undo, Undo is dimmed.
 - **Done** keeps the pattern in the project. In the editor's history it
-  is one step, "Edit Pattern" or "New Pattern". If the pattern's length
+  is one step, "Edit Pattern" or "New Pattern". The window goes back to
+  the timeline it showed; when that has no clip of the pattern, the
+  browser switches to its Timelines tab with the pattern picked and
+  scrolled to (`PatternDesignController.toReveal`), ready to drag in. If the pattern's length
   changed, pattern clips keep their trims and After Its End covers the
   rest.
 - **Cancel** puts the pattern back as it was, from a deep copy of the

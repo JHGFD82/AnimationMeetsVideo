@@ -498,7 +498,9 @@ brings the app forward (`InactiveMouse`).
   all of it (to within half a frame), a range of it when only part, and
   every scene from first to last when it plays across several
   (`ClipsTab.reveal` and `ClipsTabInteraction.revealSelection`, through
-  the `revealInBrowser` notification).
+  the `revealInBrowser` notification). A pattern finished in the Pattern
+  Designer that the timeline doesn't use yet is shown likewise, in the
+  Timelines tab.
 
 ## Dragging
 

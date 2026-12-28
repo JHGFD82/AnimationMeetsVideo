@@ -49,6 +49,10 @@ final class PatternDesignController {
     /// The art at the playhead, and what Check found.
     let gauge = PatternGauge()
     let checker = PatternChecker()
+    /// A pattern just finished that the timeline the window went back to
+    /// doesn't have, for the browser to show where it is, which then
+    /// clears this.
+    var toReveal: UUID?
     /// A measure under way for Fit Cell to Art or New Pattern from Clips.
     @ObservationIgnored private(set) var fitting: Task<Void, Never>?
 
@@ -308,6 +312,7 @@ final class PatternDesignController {
         let back = cameFrom.flatMap { elsewhere.timeline(id: $0) == nil ? nil : $0 } ?? elsewhere.rootTimelineID
         end()
         editor.show(back)
+        if keeping, !current.embeddedTimelines(in: back).contains(session.timelineID) { toReveal = session.timelineID }
         if !keeping, elsewhere != current { editor.project.write(elsewhere) }
         do {
             try editor.history.endDesigner(

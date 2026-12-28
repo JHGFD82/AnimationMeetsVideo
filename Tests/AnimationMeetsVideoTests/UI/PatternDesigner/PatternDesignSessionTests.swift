@@ -123,11 +123,26 @@ struct PatternDesignSessionTests {
 
         editor.design.makeNew(like: editor.original.rootTimelineID)
         editor.redraw()
+        #expect(editor.design.toReveal == nil)
+        let made = editor.shown
         editor.design.done()
         editor.redraw()
+        // The window is back at a timeline without it: the browser shows it.
+        #expect(editor.state.value.timeline(id: made) != nil && editor.design.toReveal == made)
         #expect(editor.undo.undoActionName == "New Pattern")
         editor.undo.undo()
         #expect(editor.state.value == editor.original)
+    }
+
+    /// One the timeline has clips of is in sight already.
+    @Test func oneInUseIsntRevealed() {
+        var (project, pattern) = PatternSetupTests.project()
+        _ = project.addPieces([.timeline(pattern, from: .zero, to: CMTime(value: 5, timescale: 1))], intoTimeline: project.rootTimelineID)
+        let editor = Editor(project)
+        editor.design.open(pattern)
+        editor.edit(setWidth(100, of: pattern))
+        editor.design.done()
+        #expect(editor.design.toReveal == nil && width(editor, pattern) == 100)
     }
 
     /// A file imported and an edit in another window are a step before the

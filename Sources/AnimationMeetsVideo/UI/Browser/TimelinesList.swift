@@ -54,6 +54,8 @@ struct TimelinesList: View {
     /// Deletes timelines with their uses; only ones `canDeleteTimeline`
     /// allows are passed.
     var onDelete: ([UUID]) -> Void = { _ in }
+    /// A timeline to pick and scroll to; nil once picked.
+    var revealing: Binding<UUID?> = .constant(nil)
 
     @AppStorage(Preferences.browserSort) private var sort = BrowserSort.added
     @AppStorage(Preferences.timelinesLayout) private var layout = TimelinesLayout.filmstrips
@@ -140,7 +142,8 @@ struct TimelinesList: View {
     /// The timeline the arrow keys move from in the tree: the last clicked
     /// or stepped to, which with Shift isn't the one the run starts at.
     @State private var cursor: UUID?
-    /// The one the arrow keys went to, to scroll to; nil once there.
+    /// The one the arrow keys went to, or revealed, to scroll to; nil once
+    /// there.
     @State private var pendingScroll: UUID?
     /// Where the window keeps the hidden rows and the range last picked of
     /// each timeline, so they outlast the tab; absent where nothing is kept
@@ -161,6 +164,7 @@ struct TimelinesList: View {
                     picked: $picked, renamingID: $renamingID, dropHovered: $dropHovered,
                     onOpen: open, onRename: onRename, onEmbedInto: onEmbedInto,
                     onEmbed: embedOrRefuse, onDuplicate: onDuplicate, onDelete: deleteOrRefuse, onFindAll: findAll,
+                    revealing: $pendingScroll,
                     menu: { id in AnyView(Menu(list: self, id: id, order: all)) }
                 )
                 .onChange(of: all) { _, order in picked.keep(only: order) }
@@ -175,6 +179,15 @@ struct TimelinesList: View {
             collapsed = viewMemory?.browser.collapsedTimelines ?? []
             picked.remember(viewMemory?.browser.timelineRanges ?? [:])
             keepRanges()
+        }
+        // After what is hidden is read, which it may be under.
+        .onChange(of: revealing.wrappedValue, initial: true) { _, id in
+            guard let id else { return }
+            revealing.wrappedValue = nil
+            collapsed.subtract(project.containingTimelines(of: id))
+            picked.click(id)
+            cursor = id
+            pendingScroll = id
         }
         .onChange(of: collapsed) { _, collapsed in
             viewMemory?.updateBrowser { $0.collapsedTimelines = collapsed }

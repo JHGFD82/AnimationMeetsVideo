@@ -33,6 +33,8 @@ struct TimelineFilmstrips: View {
     let onDuplicate: (UUID) -> Void
     let onDelete: (UUID) -> Void
     let onFindAll: (UUID) -> Void
+    /// A timeline to scroll to; nil once there.
+    var revealing: Binding<UUID?> = .constant(nil)
     /// The menu of a timeline, shared with the list.
     let menu: (UUID) -> AnyView
 
@@ -69,10 +71,12 @@ struct TimelineFilmstrips: View {
         var id: String {
             switch self {
             case .title(let timeline): "title-\(timeline.id)"
-            case .strip(let timeline, _, let row, _): "strip-\(timeline.id)-\(row)"
+            case .strip(let timeline, _, let row, _): TimelineFilmstrips.stripLine(timeline.id, row: row)
             }
         }
     }
+
+    private static func stripLine(_ timelineID: UUID, row: Int) -> String { "strip-\(timelineID)-\(row)" }
 
     private func lines() -> [Line] {
         order.compactMap { project.timeline(id: $0) }.flatMap { timeline -> [Line] in
@@ -90,6 +94,14 @@ struct TimelineFilmstrips: View {
                     guard let line else { return }
                     scroller.scrollTo(line)
                     pendingScroll = nil
+                }
+                // Its strip's first row, which it has at any width, so its
+                // title comes with it.
+                .onChange(of: revealing.wrappedValue, initial: true) { _, id in
+                    guard let id else { return }
+                    revealing.wrappedValue = nil
+                    cursor = id
+                    pendingScroll = Self.stripLine(id, row: 0)
                 }
         }
     }

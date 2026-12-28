@@ -75,6 +75,8 @@ struct BrowserPanel: View {
     @State private var awaitingDesign: PlacedShape?
     /// Footage from Show in Assets, for the Assets tab to pick.
     @State private var revealing: MediaPiece?
+    /// A pattern just finished, for the Timelines tab to pick.
+    @State private var revealingTimeline: UUID?
     /// What the Assets tab's filter bar lets through, kept while the window
     /// is open, across switching tabs.
     @State private var keywordFilter = KeywordFilter()
@@ -132,6 +134,15 @@ struct BrowserPanel: View {
             guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
             tab = .clips
             revealing = piece
+        }
+        // Without this a new pattern was nowhere to be seen once finished,
+        // with the Assets tab showing.
+        .onChange(of: patternDesign?.toReveal, initial: true) { _, finished in
+            guard let finished else { return }
+            patternDesign?.toReveal = nil
+            guard project.timeline(id: finished) != nil else { return }
+            tab = .timelines
+            revealingTimeline = finished
         }
         // Files from the Finder. The app's own drags are URLs too, but
         // never file URLs.
@@ -288,7 +299,8 @@ struct BrowserPanel: View {
             onDuplicate: { id in project.duplicateTimeline(id) },
             onRename: { id, name in project.renameTimeline(id, to: name) },
             onOpenInNewWindow: onOpenTimelineInNewWindow,
-            onDelete: { ids in project.deleteTimelines(ids) }
+            onDelete: { ids in project.deleteTimelines(ids) },
+            revealing: $revealingTimeline
         )
     }
 
