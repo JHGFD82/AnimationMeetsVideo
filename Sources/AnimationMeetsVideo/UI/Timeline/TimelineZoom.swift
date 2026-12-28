@@ -6,6 +6,7 @@ extension TimelineView {
     /// Pinch and Option-scroll zoom about the pointer. Past the fit or
     /// the closest zoom the tracks stretch instead (`zoomBand`).
     func zoom(_ laidOut: TimelineViewport, by factor: CGFloat, aboutX x: CGFloat, pinching: Bool = false) {
+        guard !timeline.isOnePicture else { return }
         var band = viewportModel.zoomBand
         band.zoom(by: Double(factor), about: x / max(laidOut.width, 1), pinching: pinching) { factor in
             // Pinch events arrive faster than layout; build on the newest state.
@@ -40,6 +41,7 @@ extension TimelineView {
     /// it is on screen, or comes to the middle if it was out of view. Past
     /// a limit the tracks stretch and spring back.
     func zoomAroundPlayhead(by factor: CGFloat) {
+        guard !timeline.isOnePicture else { return }
         let viewport = currentViewport
         let (seconds, anchorX) = playheadAnchor(viewport)
         var band = viewportModel.zoomBand
@@ -80,6 +82,7 @@ extension TimelineView {
     /// While a drag holds a clip, an edge or the playhead, that goes along
     /// (`TimelineAutoScroll.scrollByHand`), and there is no sliding on.
     func scrollTracks(by deltaX: CGFloat, phase: ScrollInputPhase, width: CGFloat) {
+        guard !timeline.isOnePicture else { return }
         if autoScroll.scrollByHand(deltaX) { return }
         var band = viewportModel.scrollBand
         band.scroll(by: deltaX, phase: phase) { delta in

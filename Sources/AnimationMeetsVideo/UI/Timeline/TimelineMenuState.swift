@@ -141,13 +141,13 @@ struct TimelineMenuState: Equatable {
         if !chosen.isEmpty, !touchesLocked {
             // Clips move no further back than the timeline's start.
             state.canNudgeEarlier = chosen.map(\.startOffset).min().map { $0 > .zero } ?? false
-            state.canNudgeLater = true
+            state.canNudgeLater = !timeline.isOnePicture
             state.enabledToggle = chosen.allSatisfy { !$0.enabled }
                 ? .turnOn(count: chosen.count)
                 : .turnOff(count: chosen.count)
         }
-        state.canZoomIn = hasLength && zoomFraction < 1 - 1e-6
-        state.canZoomOut = !isFitted
+        state.canZoomIn = hasLength && !timeline.isOnePicture && zoomFraction < 1 - 1e-6
+        state.canZoomOut = !timeline.isOnePicture && !isFitted
         state.absentAreas = timeline.absentAreas
         state.isOnePicture = timeline.isOnePicture
         return state

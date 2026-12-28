@@ -359,7 +359,10 @@ It opens from a pattern in the browser or on the timeline, or from:
   ones did.
   While it is one frame (`Timeline.isOnePicture`) there is no time to
   show: its timeline has no ruler, loop or sections row, and the
-  designer's strip no transport or Show Last Frame. What was turned on
+  designer's strip no transport or Show Last Frame. The frame fills the
+  timeline's width (`TimelineViewport`), with no zoom, and its clips have
+  no edges to trim and nothing to retime, loop or nudge (`hasNoTime`):
+  they only move between layers, one clip to each. What was turned on
   comes back with the second frame. With a keyframe anywhere in it, a
   button by Duration makes it a second long (`framesToOffer`).
 

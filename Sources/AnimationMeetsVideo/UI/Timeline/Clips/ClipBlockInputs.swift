@@ -42,6 +42,9 @@ struct ClipBlockModel: Equatable {
     /// Whether it is on a pattern's timeline, where a double-click opens
     /// nothing.
     var isInPattern = false
+    /// Whether that pattern is one frame long (`Timeline.isOnePicture`): the
+    /// clip has no time to move, trim, retime or loop in.
+    var hasNoTime = false
     /// The transition selected on this clip, which shows its curve's points
     /// when there is room.
     var selectedTransition: TransitionEdge?

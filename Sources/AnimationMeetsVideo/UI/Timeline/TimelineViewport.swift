@@ -34,13 +34,24 @@ struct TimelineViewport: Equatable {
     ///   - requestedScrollX: The chosen scroll offset; clamped to the
     ///     content and the lead-in.
     ///   - leadIn: Room before 0:00 the scroll may go into.
+    ///   - isOnePicture: A pattern of one frame, which fills the width and
+    ///     has nothing to zoom or scroll to.
     init(
         durationSeconds: Double, frameRate: Double, width: CGFloat, requestedPixelsPerSecond: CGFloat?, requestedScrollX: CGFloat,
-        leadIn: CGFloat = 0
+        leadIn: CGFloat = 0, isOnePicture: Bool = false
     ) {
+        self.width = max(1, width)
+        guard !isOnePicture else {
+            contentSeconds = 1 / max(frameRate, 1)
+            fitPixelsPerSecond = self.width / CGFloat(contentSeconds)
+            maxPixelsPerSecond = fitPixelsPerSecond
+            pixelsPerSecond = fitPixelsPerSecond
+            self.leadIn = 0
+            scrollX = 0
+            return
+        }
         let duration = max(0, durationSeconds)
         contentSeconds = duration + max(1, duration * 0.05)
-        self.width = max(1, width)
         fitPixelsPerSecond = self.width / CGFloat(contentSeconds)
         maxPixelsPerSecond = max(fitPixelsPerSecond, CGFloat(max(frameRate, 1)) * Self.maximumFrameWidth)
         self.leadIn = max(0, leadIn)
@@ -84,7 +95,11 @@ struct TimelineViewport: Equatable {
 
     var contentWidth: CGFloat { CGFloat(contentSeconds) * pixelsPerSecond }
 
-    var maxScrollX: CGFloat { max(0, contentWidth - width) }
+    /// None for a fitted span, whose width can round to a hair more.
+    var maxScrollX: CGFloat {
+        let past = contentWidth - width
+        return past > 0.01 ? past : 0
+    }
 
     var minScrollX: CGFloat { -leadIn }
 

@@ -173,14 +173,19 @@ extension EditingProject {
               let timeline = timeline(id: timelineID), let layer = timeline.layer(id: layerID)
         else { return nil }
         var clips: [TimelineClip] = []
-        var length = CMTime.zero
         for piece in pieces {
             var clip = clip(of: piece, in: timeline)
             if mutingSound, hasLinkedAudio(clip) { clip.soundMuted = true }
             guard self.layer(layer, accepts: clip) else { return nil }
             clips.append(clip)
-            length = CMTimeAdd(length, clip.placedDuration)
         }
+        if timeline.isPattern {
+            // Beside other art it would give a pattern of one frame a second:
+            // there it goes on a layer of its own.
+            guard !timeline.isOnePicture || layer.clips.isEmpty else { return nil }
+            if layer.clips.isEmpty { clips = fittedToCell(TimelineLayer(customName: nil, kind: layer.kind, clips: clips), in: timeline).clips }
+        }
+        let length = clips.reduce(CMTime.zero) { CMTimeAdd($0, $1.placedDuration) }
         let move = insertion(lasting: length, frameLocked: clips.contains(where: isFrameLocked), among: layer.clips, in: timeline, at: start)
         return (clips, move)
     }

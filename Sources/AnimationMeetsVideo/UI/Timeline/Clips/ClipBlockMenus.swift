@@ -292,6 +292,11 @@ extension ClipBlockView {
     /// blending or echo.
     @ViewBuilder
     var timeMenu: some View {
+        if !model.hasNoTime { timeItems }
+    }
+
+    @ViewBuilder
+    private var timeItems: some View {
         Menu("Speed") {
             ForEach([25.0, 50, 100, 200, 400], id: \.self) { percent in
                 Button {

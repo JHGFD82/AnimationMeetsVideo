@@ -34,14 +34,15 @@ final class TimelineViewportModel {
     var snapIndicator: CMTime?
     var trackAreaWidth: CGFloat = 800
 
-    func viewport(durationSeconds: Double, frameRate: Double, width: CGFloat) -> TimelineViewport {
+    func viewport(durationSeconds: Double, frameRate: Double, width: CGFloat, isOnePicture: Bool = false) -> TimelineViewport {
         TimelineViewport(
             durationSeconds: durationSeconds,
             frameRate: frameRate,
             width: width,
             requestedPixelsPerSecond: zoomedPixelsPerSecond,
             requestedScrollX: scrollX,
-            leadIn: leadIn
+            leadIn: leadIn,
+            isOnePicture: isOnePicture
         )
     }
 

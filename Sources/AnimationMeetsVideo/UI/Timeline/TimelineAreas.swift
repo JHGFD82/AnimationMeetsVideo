@@ -660,6 +660,7 @@ extension TimelineView {
                         onSelectRange: { selectRange(to: $0) },
                         groupSpansLayers: groupSpansLayers,
                         locked: locked.isEmpty ? [] : Set(layer.clips.lazy.map(\.id).filter(locked.contains)),
+                        isOnePicture: timeline.isOnePicture,
                         groupMove: groupSelected[layer.id] == nil ? nil : groupMove?.delta,
                         groupOffsetY: groupMove?.targets[layer.id]?.offsetY ?? 0,
                         resolveGroupMove: { resolveGroupMove($0, from: layer.id, pointer: $1) },

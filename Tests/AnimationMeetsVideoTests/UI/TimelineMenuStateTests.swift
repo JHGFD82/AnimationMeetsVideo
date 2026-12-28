@@ -144,6 +144,17 @@ import Testing
         #expect(!closest.canZoomIn && closest.canZoomOut)
     }
 
+    /// A pattern of one frame has no time to zoom to or nudge along.
+    @Test func onePictureHasNoTimeToZoomOrNudge() throws {
+        var project = EditingProject.empty
+        let made = project.addNewPattern(like: project.rootTimelineID)
+        let id = try #require(made)
+        let added = project.addShapeLayer(.ellipse, to: id)
+        let clip = try #require(added).clipID
+        let shown = state(try #require(project.timeline(id: id)), clips: [clip], zoom: 0.5, fitted: false)
+        #expect(!shown.canZoomIn && !shown.canZoomOut && !shown.canNudgeEarlier && !shown.canNudgeLater)
+    }
+
     /// Add Freeze Frame: a clip of video at the playhead, from its first
     /// frame up to its end; the selected one when clips are selected; not
     /// one open in the motion designer.

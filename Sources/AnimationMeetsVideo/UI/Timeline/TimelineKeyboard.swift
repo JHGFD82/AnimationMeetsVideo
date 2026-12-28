@@ -383,6 +383,7 @@ extension TimelineView {
     /// the Loop tool's by repeating it. One the clip refuses says why.
     /// False with no clip selected.
     func moveSelectedEdge(_ edge: ClipEdge, byFrames frames: Int, retiming: Bool) -> Bool {
+        guard !timeline.isOnePicture else { return true }
         guard let selection, selection.timelineID == timelineID,
               let layer = timeline.layer(id: selection.layerID),
               let clip = layer.clips.first(id: selection.timelineClipID)
@@ -404,6 +405,7 @@ extension TimelineView {
 
     @discardableResult
     func nudgeSelection(byFrames frames: Int) -> Bool {
+        guard !timeline.isOnePicture else { return true }
         if !groupSelection.isEmpty {
             return moveGroup(by: CMTimeMultiply(timeline.frameDuration, multiplier: Int32(clamping: frames)))
         }

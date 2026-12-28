@@ -27,17 +27,19 @@ struct ViewOptionsPopover: View {
 
     var body: some View {
         PopoverFrame {
-            SheetSection("Zoom") {
-                Slider(value: $zoomFraction, in: 0...1)
-                    .accessibilityLabel("Zoom")
-                    .accessibilityValue("\(Int((zoomFraction * 100).rounded())) percent")
-                Button("Fit to Window", action: onFit)
-                    .help("Fit the whole timeline in view (\\)")
-                Toggle("Follow the playhead while playing", isOn: $followsPlayhead)
-                    .help("When zoomed in, the view turns a page each time playback runs off its edge")
-            }
+            if !areaLayout.isOnePicture {
+                SheetSection("Zoom") {
+                    Slider(value: $zoomFraction, in: 0...1)
+                        .accessibilityLabel("Zoom")
+                        .accessibilityValue("\(Int((zoomFraction * 100).rounded())) percent")
+                    Button("Fit to Window", action: onFit)
+                        .help("Fit the whole timeline in view (\\)")
+                    Toggle("Follow the playhead while playing", isOn: $followsPlayhead)
+                        .help("When zoomed in, the view turns a page each time playback runs off its edge")
+                }
 
-            Groove()
+                Groove()
+            }
 
             SheetSection("Skimming") {
                 Toggle("Skimming", isOn: $skimming)

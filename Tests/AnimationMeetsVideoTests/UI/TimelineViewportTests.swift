@@ -16,6 +16,19 @@ import Testing
         #expect(fitted.scrollX == 0)
     }
 
+    /// A pattern of one frame fills the width, whatever zoom was left.
+    @Test func onePictureFillsTheWidth() {
+        for width in [333.3, 600, 1701] as [CGFloat] {
+            let shown = TimelineViewport(
+                durationSeconds: 1 / 23.976, frameRate: 23.976, width: width, requestedPixelsPerSecond: 40, requestedScrollX: 90, leadIn: 50,
+                isOnePicture: true
+            )
+            #expect(shown.x(atSeconds: 0) == 0)
+            #expect(abs(shown.x(atSeconds: 1 / 23.976) - width) < 0.001)
+            #expect(shown.isFitted && shown.maxScrollX == 0 && shown.minScrollX == 0)
+        }
+    }
+
     @Test func clampsZoomAndScroll() {
         #expect(viewport(pixelsPerSecond: 1).isFitted)
         #expect(viewport(pixelsPerSecond: 1_000_000).pixelsPerSecond == 24 * TimelineViewport.maximumFrameWidth)

@@ -452,7 +452,7 @@ struct ClipBlockView: View {
             // topmost hit-testable view at the touch point). The retime
             // tool drags the same edges to change the clip's speed, and the
             // loop tool to repeat it.
-            if model.tool.dragsEdges, !model.isLocked {
+            if model.tool.dragsEdges, !model.isLocked, !model.hasNoTime {
                 // Under the edges' handles, which win where they are close.
                 if model.tool == .loop { loopPointHandles(of: shown, fold: fold(of: shown), liveX: liveX, liveWidth: liveWidth) }
                 trimHandle(edge: .leading, liveX: liveX, liveWidth: liveWidth)

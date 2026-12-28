@@ -349,6 +349,7 @@ extension TimelineView {
     /// coordinates), if it is of the same sort, or past the last of those
     /// onto a new one. Nil keeps their layers.
     func resolveGroupMove(_ delta: CMTime, from layerID: UUID, pointer: CGPoint?) -> GroupMovePreview {
+        guard !timeline.isOnePicture else { return GroupMovePreview(delta: .zero) }
         let live = host.readProject()
         var move = GroupMovePreview(delta: live.groupMoveDelta(groupSelection, in: timelineID, toward: delta))
         guard let pointer, let timeline = live.timeline(id: timelineID) else { return move }
@@ -446,6 +447,9 @@ extension TimelineView {
         guard let timeline = host.readProject().timeline(id: timelineID),
               let top = timeline.layers.first(where: { $0.clips.contains { ids.contains($0.id) } })
         else { return }
+        // Each clip of a pattern of one frame has a layer to itself, which
+        // moves with it.
+        if timeline.isOnePicture { return host.dispatch(.moveLayer(top.id, layers)) }
         let end: LayerEnd = layers < 0 ? .top : .bottom
         guard let shift = timeline.layerShift(of: ids, with: top.id, by: layers) ?? timeline.layerShift(of: ids, with: top.id, past: end) else {
             return RefusalNotice.shared.tell(

@@ -137,12 +137,16 @@ extension EditingProject {
         // An adjustment clip reaching a layer of another timeline reaches
         // every layer below instead.
         if let reach = clip.reach, timeline.layer(id: reach) == nil { clip.reach = nil }
+        // After a clip of a pattern of one frame it would give the pattern a
+        // second: there it has a layer to itself, for all of the pattern.
+        let fillsOneFrame = timeline.isOnePicture && hasEndlessSource(clip)
+        if fillsOneFrame { clip = throughoutPattern(clip, in: timeline) }
 
         let candidates = [layerID, bundle.timelineID == timelineID ? bundle.layerID : nil].compactMap { $0 }
         if let target = candidates.compactMap({ id in timeline.layers.firstIndex(id: id) })
-            .first(where: { layer(timeline.layers[$0], accepts: clip) }) {
+            .first(where: { layer(timeline.layers[$0], accepts: clip) && (!fillsOneFrame || timeline.layers[$0].clips.isEmpty) }) {
             var others = timeline.layers[target].clips
-            let move = insertion(lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: start)
+            let move = insertion(lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: fillsOneFrame ? .zero : start)
             others.makeRoom(for: move)
             clip.startOffset = move.start
             others.append(clip)
@@ -150,7 +154,7 @@ extension EditingProject {
             return (timeline.layers[target].id, clip.id)
         }
 
-        return insertOnNewLayer(clip, kind: bundle.layerKind, in: tIndex, at: start)
+        return insertOnNewLayer(clip, kind: bundle.layerKind, in: tIndex, at: fillsOneFrame ? .zero : start)
     }
 
     /// Pastes a copy of `bundle`'s clip onto a new layer of `kind` (or of
@@ -164,7 +168,9 @@ extension EditingProject {
         guard let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
         var clip = coveringWholeFrames(withoutCyclicInputs(bundle.clip.duplicated(), in: timelineID), in: timelines[tIndex])
         if let reach = clip.reach, timelines[tIndex].layer(id: reach) == nil { clip.reach = nil }
-        return insertOnNewLayer(clip, kind: kind, end: end, in: tIndex, at: start)
+        let fillsOneFrame = timelines[tIndex].isOnePicture && hasEndlessSource(clip)
+        if fillsOneFrame { clip = throughoutPattern(clip, in: timelines[tIndex]) }
+        return insertOnNewLayer(clip, kind: kind, end: end, in: tIndex, at: fillsOneFrame ? .zero : start)
     }
 
     /// The clip with any effect input taken off that would put

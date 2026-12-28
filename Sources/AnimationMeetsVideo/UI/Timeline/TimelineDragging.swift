@@ -84,7 +84,15 @@ extension TimelineView {
             let hover = NewLayerHover(audio: project.isAudioOnly(clip), pointerY: pointer.y, in: column)
             return ClipMovePreview(start: clip.startOffset, layerID: nil, offsetY: 0, newLayer: hover.hovered.map { NewLayerPlace(kind: $0) })
         }
-        let target = otherLayer(at: pointer, than: layerID)
+        // In a pattern of one frame a clip has only its place among the
+        // layers to change, and each its own layer: beside another it would
+        // give the pattern a second frame.
+        let start = timeline.isOnePicture ? clip.startOffset : start
+        let under = otherLayer(at: pointer, than: layerID)
+        if timeline.isOnePicture, let under, !liveLayer(under).clips.isEmpty {
+            return ClipMovePreview(start: start, layerID: nil, offsetY: 0)
+        }
+        let target = under
         if let target, let landed = live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, onto: target.id, to: start),
            let targetRow = rows[target.id] {
             return ClipMovePreview(

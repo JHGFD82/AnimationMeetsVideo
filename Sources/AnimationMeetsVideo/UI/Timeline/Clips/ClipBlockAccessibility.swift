@@ -88,15 +88,19 @@ extension ClipBlockView {
     private var unlockedEditActions: some View {
         let frame = Timeline.frameDuration(for: model.frameRate)
         if model.isInGroup {
-            Button("Move selection one frame earlier") { _ = handlers.onMoveGroup(CMTimeSubtract(.zero, frame), nil) }
-            Button("Move selection one frame later") { _ = handlers.onMoveGroup(frame, nil) }
+            if !model.hasNoTime {
+                Button("Move selection one frame earlier") { _ = handlers.onMoveGroup(CMTimeSubtract(.zero, frame), nil) }
+                Button("Move selection one frame later") { _ = handlers.onMoveGroup(frame, nil) }
+            }
             Button("Move selection up a layer") { handlers.onMoveLayers(-1) }
             Button("Move selection down a layer") { handlers.onMoveLayers(1) }
         } else {
-            Button("Move one frame earlier") {
-                _ = handlers.onMove(CMTimeSubtract(model.clip.startOffset, frame), nil)
+            if !model.hasNoTime {
+                Button("Move one frame earlier") {
+                    _ = handlers.onMove(CMTimeSubtract(model.clip.startOffset, frame), nil)
+                }
+                Button("Move one frame later") { _ = handlers.onMove(CMTimeAdd(model.clip.startOffset, frame), nil) }
             }
-            Button("Move one frame later") { _ = handlers.onMove(CMTimeAdd(model.clip.startOffset, frame), nil) }
             Button("Move up a layer") { handlers.onMoveLayers(-1) }
             Button("Move down a layer") { handlers.onMoveLayers(1) }
         }
@@ -123,9 +127,11 @@ extension ClipBlockView {
             Button("\(from), hiding the original\(model.isInGroup ? "s" : "")") { handlers.onClipboard(.newPattern(hidingOriginals: true)) }
         }
         markerEditActions(frame)
-        trimActions(frame)
-        retimeActions(frame)
-        if model.canLoop { loopActions(frame) }
+        if !model.hasNoTime {
+            trimActions(frame)
+            retimeActions(frame)
+            if model.canLoop { loopActions(frame) }
+        }
         if let transition = model.clip.transitionIn, model.joinedLead == nil {
             Button("Remove \(transition.kind.name) at start") { handlers.onRemoveTransition(.leading) }
         }

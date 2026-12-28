@@ -67,6 +67,9 @@ struct LayerClipRow: View {
     /// This layer's clips open in the motion designer, which draw as
     /// locked and take no edit (`ProjectState.lockedClipIDs`).
     var locked: Set<UUID> = []
+    /// Whether the timeline is a pattern of one frame, whose clips have no
+    /// time to be changed.
+    var isOnePicture = false
     /// How far the clips picked together are being dragged, given only to
     /// rows that hold some of them.
     var groupMove: CMTime? = nil
@@ -529,6 +532,7 @@ struct LayerClipRow: View {
             groupSpansLayers: isInGroup && groupSpansLayers,
             isLocked: locked.contains(clip.id),
             isInPattern: isInPattern,
+            hasNoTime: isOnePicture,
             selectedTransition: isSelected ? selection?.transitionEdge : nil,
             pixelsPerSecond: pixelsPerSecond,
             height: height,
@@ -579,9 +583,10 @@ struct LayerClipRow: View {
         )
     }
 
-    /// Songs and clips that play backwards don't open in the motion designer.
+    /// Songs and clips that play backwards don't open in the motion designer,
+    /// nor do those of a pattern of one frame.
     private func offersMotionDesign(for clip: TimelineClip) -> Bool {
-        layer.kind != .music && !clip.isReversed
+        layer.kind != .music && !clip.isReversed && !isOnePicture
     }
 
     private var isInPattern: Bool { project.timeline(id: timelineID)?.isPattern == true }
@@ -835,7 +840,7 @@ extension LayerClipRow: Equatable {
             lhs.layer == rhs.layer && lhs.name == rhs.name && lhs.frameRate == rhs.frameRate
                 && lhs.timelineID == rhs.timelineID && lhs.selection == rhs.selection
                 && lhs.groupSelected == rhs.groupSelected && lhs.groupSpansLayers == rhs.groupSpansLayers
-                && lhs.locked == rhs.locked
+                && lhs.locked == rhs.locked && lhs.isOnePicture == rhs.isOnePicture
                 && lhs.groupMove == rhs.groupMove && lhs.groupOffsetY == rhs.groupOffsetY
                 && lhs.pixelsPerSecond == rhs.pixelsPerSecond && lhs.width == rhs.width && lhs.height == rhs.height
                 && lhs.showsChannels == rhs.showsChannels && lhs.visibleX == rhs.visibleX

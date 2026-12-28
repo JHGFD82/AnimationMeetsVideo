@@ -273,7 +273,7 @@ struct TimelineView: View {
         )
     }
     func viewport(width: CGFloat) -> TimelineViewport {
-        viewportModel.viewport(durationSeconds: timeline.duration.seconds, frameRate: timeline.frameRate, width: width)
+        viewportModel.viewport(durationSeconds: timeline.duration.seconds, frameRate: timeline.frameRate, width: width, isOnePicture: timeline.isOnePicture)
     }
 
     /// The viewport as last laid out, for actions that start outside the
@@ -398,12 +398,14 @@ struct TimelineView: View {
                 // Grouped by what they act on: the view, editing, then
                 // which panels are open.
                 HStack(spacing: 2) {
-                    Button { zoomAroundPlayhead(by: 1 / zoomStep) } label: { Image(systemName: Design.Symbol.zoomOut) }
-                        .help("Zoom out (-)")
-                        .accessibilityLabel("Zoom out")
-                    Button { zoomAroundPlayhead(by: zoomStep) } label: { Image(systemName: Design.Symbol.zoomIn) }
-                        .help("Zoom in (=)")
-                        .accessibilityLabel("Zoom in")
+                    if !timeline.isOnePicture {
+                        Button { zoomAroundPlayhead(by: 1 / zoomStep) } label: { Image(systemName: Design.Symbol.zoomOut) }
+                            .help("Zoom out (-)")
+                            .accessibilityLabel("Zoom out")
+                        Button { zoomAroundPlayhead(by: zoomStep) } label: { Image(systemName: Design.Symbol.zoomIn) }
+                            .help("Zoom in (=)")
+                            .accessibilityLabel("Zoom in")
+                    }
                     Button {
                         showingViewOptions = true
                     } label: {

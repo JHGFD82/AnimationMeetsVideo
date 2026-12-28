@@ -265,6 +265,28 @@ struct PatternSetupTests {
         }
     }
 
+    /// Nothing copied or dragged in gives a pattern of one frame a second
+    /// one: each clip has a layer to itself.
+    @Test func aPatternOfOneFrameStaysOne() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let made = project.addNewPattern(like: main), other = project.addNewPattern(like: main), text = project.addShapeLayer(.text, to: main)
+        let id = try #require(made), piece = MediaPiece.timeline(try #require(other), from: .zero, to: project.timelines[0].frameDuration)
+        let textID = try #require(text).clipID
+        _ = project.addShapeLayer(.ellipse, to: piece.assetID)
+        let empty = try #require(project.timeline(id: id)?.layers.first { $0.clips.isEmpty }).id
+        #expect(project.addPieces([piece], intoLayer: empty, in: id, at: .zero)?.count == 1)
+        #expect(project.landing(of: [piece], onLayer: empty, in: id, at: .zero) == nil)
+        _ = project.duplicateClip(try #require(project.timeline(id: id)?.layer(id: empty)?.clips.first).id, in: id)
+        let bundle = try #require(project.clipBundle(textID, in: main))
+        _ = project.paste(bundle, in: id, onto: empty, at: CMTime(value: 2, timescale: 1))
+        _ = project.paste(bundle, in: id, newLayer: .video, at: CMTime(value: 2, timescale: 1))
+        let pattern = try #require(project.timeline(id: id))
+        #expect(pattern.isOnePicture)
+        #expect(pattern.layers.flatMap(\.clips).count == 4)
+        #expect(pattern.layers.allSatisfy { $0.clips.count <= 1 })
+    }
+
     @Test func aKeyframeInAStillPatternBuildsItAgain() throws {
         var (project, id) = Self.project()
         project.embedTimeline(id, intoTimeline: project.rootTimelineID)
