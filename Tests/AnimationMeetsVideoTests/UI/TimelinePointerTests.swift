@@ -78,8 +78,16 @@ struct TimelinePointerEventTests {
         let picked = Picked()
         let harness = EventHarness(Block(picked: picked), size: CGSize(width: 400, height: 40))
         try await harness.settle()
+        // Given to the hosting view, as its tracking area would: a move sent
+        // through the app reaches no view without the real pointer there.
         func move(toX x: CGFloat) async throws {
-            harness.mouse(.mouseMoved, at: CGPoint(x: x, y: 20))
+            let content = try #require(harness.window.contentView)
+            let location = content.convert(CGPoint(x: x, y: content.isFlipped ? 20 : content.bounds.height - 20), to: nil)
+            let event = try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+            ))
+            content.mouseMoved(with: event)
             try await harness.settle()
         }
         try await move(toX: 100)
