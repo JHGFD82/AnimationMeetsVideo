@@ -196,7 +196,12 @@ listed once.
   being designed for all of its length: the way to bring a shape into a
   pattern.
 - **Dragged** onto the timeline's video area, a copy goes where it lands,
-  as long as the original; dropped on a clip, on a new layer over it.
+  as long as the original: on the layer under the pointer, or a new one
+  past the layers; dropped on a clip, on a new layer over it. In a pattern
+  it is on a layer of its own for all of the pattern's length. Generators and
+  files land by the same targets (`LayerMediaDropDelegate`,
+  `NewLayerDropRow`). The tiles' drag is AppKit's (`ShapeDragSource`), as
+  the strips' is.
 - The copy is its own: changing one leaves the other.
 - They are hidden while a keyword filter is on, since keywords are
   footage's.

@@ -183,7 +183,7 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
 
     /// A row of two clips of a file meeting at 4 s, with a second to spare
     /// on each side of the cut, joined by a transition or not.
-    private func rowOfTwo(joined: Bool) -> (view: some View, cut: CGFloat) {
+    private func rowOfTwo(joined: Bool, onDropObjects: @escaping ([ClipDropPayload], CMTime) -> Void = { _, _ in }) -> (view: some View, cut: CGFloat) {
         let spare: Int64 = 24, pixelsPerSecond: CGFloat = 50
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
@@ -209,7 +209,7 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
             resolveMove: { _, _, start in ClipMovePreview(start: start, layerID: nil, offsetY: 0) },
             onMoveClip: { _, _, _ in true },
             onMoveClipToNewLayer: { _, _, _ in false }, onDraggingClip: { _ in }, pushed: [:], onMovePreview: { _ in },
-            onDropScenes: { _, _ in false }, onEditJoint: { _ in },
+            onDropScenes: { _, _ in false }, onDropObjects: onDropObjects, onEditJoint: { _ in },
             onTrimClipStart: { _, _ in true }, onTrimClipEnd: { _, _ in true },
             onRetimeClip: { _, _, _ in true }, onLoopClip: { _, _, _ in true }, onSetIteration: { _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
             onSelectTransition: { _, _ in }, onSetTransitionCurve: { _, _, _ in }, onDetachAudio: { _ in }, tool: .arrow, snap: { $0 },
@@ -271,5 +271,60 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
             #expect(session.target == nil)
             session.end()
         }
+    }
+
+    @MainActor private final class Objects {
+        var shapes: [ShapeDragPayload] = []
+        var seconds: Double?
+    }
+
+    /// Drops a shape on `view` at a point, on whatever AppKit would.
+    private func dropShape(_ shape: ShapeDragPayload, on view: some View, size: CGSize, at point: NSPoint) throws {
+        let session = TransitionDragSession.shared
+        let dragURL = session.dragURL
+        session.dragURL = { shape.url.absoluteString }
+        defer { session.dragURL = dragURL }
+        let host = NSHostingView(rootView: view)
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let drag = FakeDrag(shape.url, over: window)
+        drag.draggingLocation = point
+        let target = try #require(Self.dropView(at: point, in: host))
+        _ = target.draggingEntered(drag)
+        let operation = target.draggingUpdated(drag)
+        #expect(operation == .copy)
+        _ = target.prepareForDragOperation(drag)
+        let taken = target.performDragOperation(drag)
+        #expect(taken)
+    }
+
+    /// The row's own target took media alone, and kept shapes from the
+    /// area's behind it.
+    @Test func aShapeLandsOnALayersEmptyPart() async throws {
+        let heard = Objects(), shape = ShapeDragPayload(timelineID: UUID(), clipID: UUID())
+        let (view, _) = rowOfTwo(joined: false) { payloads, time in
+            heard.shapes = payloads.compactMap(\.shape)
+            heard.seconds = time.seconds
+        }
+        try dropShape(shape, on: view, size: CGSize(width: 600, height: 40), at: NSPoint(x: 500, y: 20))
+        try await waitUntil("the shape to land") { !heard.shapes.isEmpty }
+        #expect(heard.shapes == [shape])
+        #expect(heard.seconds == 10)
+    }
+
+    @Test func aShapeLandsUnderTheLayers() async throws {
+        let heard = Objects(), shape = ShapeDragPayload(timelineID: UUID(), clipID: UUID())
+        let view = NewLayerDropRow(height: 80, kind: .video, edge: LayerEdgeModel(), onDrop: { _, _ in false }) { payloads, x in
+            heard.shapes = payloads.compactMap(\.shape)
+            heard.seconds = Double(x)
+            return true
+        }
+        try dropShape(shape, on: view, size: CGSize(width: 600, height: 80), at: NSPoint(x: 120, y: 40))
+        try await waitUntil("the shape to land") { !heard.shapes.isEmpty }
+        #expect(heard.shapes == [shape])
+        #expect(heard.seconds == 120)
     }
 }

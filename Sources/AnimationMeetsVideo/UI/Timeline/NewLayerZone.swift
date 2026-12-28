@@ -104,20 +104,9 @@ struct NewLayerDropDelegate: DropDelegate {
         guard !providers.isEmpty else { return false }
         let onDrop = onDrop
         Task { @MainActor in
-            var payloads: [MediaDragPayload] = []
-            for provider in providers {
-                if let payload = await Self.load(provider) { payloads.append(payload) }
-            }
+            let payloads = await DroppedPayloads.load(MediaDragPayload.self, from: providers)
             if !payloads.isEmpty { onDrop(payloads, kind) }
         }
         return true
-    }
-
-    private static func load(_ provider: NSItemProvider) async -> MediaDragPayload? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadTransferable(type: MediaDragPayload.self) { result in
-                continuation.resume(returning: try? result.get())
-            }
-        }
     }
 }

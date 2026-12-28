@@ -3,14 +3,18 @@ import SwiftUI
 
 /// Takes media dragged from the browser onto a layer, and while the drag is
 /// over the layer, marks it as the drag's target where the media would fit
-/// (`MediaDragSession`), so the layer draws it where it would land.
-/// Anything else dragged over the layer, such as an effect, is left alone.
+/// (`MediaDragSession`), so the layer draws it where it would land. Shapes,
+/// generators and files, which travel as URLs, are taken here too: this is
+/// the frontmost target over the layer's empty parts, so AppKit offers a
+/// drag over them to nothing behind it. Anything else dragged over the
+/// layer, such as an effect, is left alone.
 struct LayerMediaDropDelegate: DropDelegate {
     let layerID: UUID
     let pixelsPerSecond: CGFloat
     /// Whether the media being dragged would fit on the layer from a time.
     let fits: (CMTime) -> Bool
     let onDrop: ([MediaDragPayload], CMTime) -> Bool
+    let onDropObjects: ([ClipDropPayload], CMTime) -> Void
     /// The drag moved over the layer, for the area to scroll at its edge.
     var onHover: () -> Void = {}
 
@@ -21,7 +25,7 @@ struct LayerMediaDropDelegate: DropDelegate {
     }
 
     func validateDrop(info: DropInfo) -> Bool {
-        session.isDragging && info.hasItemsConforming(to: [.text])
+        info.makesClips || session.isDragging && info.hasItemsConforming(to: [.text])
     }
 
     func dropEntered(info: DropInfo) {
@@ -39,6 +43,7 @@ struct LayerMediaDropDelegate: DropDelegate {
     }
 
     private func mark(_ info: DropInfo) {
+        guard !info.hasItemsConforming(to: [.url]) else { return }
         let time = time(info)
         if fits(time) {
             session.target(layerID, at: time)
@@ -52,24 +57,22 @@ struct LayerMediaDropDelegate: DropDelegate {
         // A drag SwiftUI started (a timeline's name) has no end of its own
         // to tell the session.
         session.end()
+        let urls = info.itemProviders(for: [.url])
+        guard urls.isEmpty else {
+            let onDropObjects = onDropObjects
+            Task { @MainActor in
+                let payloads = await DroppedPayloads.load(ClipDropPayload.self, from: urls)
+                if !payloads.isEmpty { onDropObjects(payloads, time) }
+            }
+            return true
+        }
         let providers = info.itemProviders(for: [.text])
         guard !providers.isEmpty else { return false }
         let onDrop = onDrop
         Task { @MainActor in
-            var payloads: [MediaDragPayload] = []
-            for provider in providers {
-                if let payload = await Self.load(provider) { payloads.append(payload) }
-            }
+            let payloads = await DroppedPayloads.load(MediaDragPayload.self, from: providers)
             if !payloads.isEmpty { _ = onDrop(payloads, time) }
         }
         return true
-    }
-
-    private static func load(_ provider: NSItemProvider) async -> MediaDragPayload? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadTransferable(type: MediaDragPayload.self) { result in
-                continuation.resume(returning: try? result.get())
-            }
-        }
     }
 }

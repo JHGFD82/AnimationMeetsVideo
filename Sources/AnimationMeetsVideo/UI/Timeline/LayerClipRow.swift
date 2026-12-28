@@ -114,6 +114,8 @@ struct LayerClipRow: View {
     /// Hears where a drag in progress will land, and nil when it ends.
     let onMovePreview: (ClipMovePreview?) -> Void
     let onDropScenes: ([MediaDragPayload], CMTime) -> Bool
+    /// Shapes, generators and files dropped off the clips.
+    var onDropObjects: ([ClipDropPayload], CMTime) -> Void = { _, _ in }
     let onEditJoint: (UUID) -> Void
     let onTrimClipStart: (UUID, CMTime) -> Bool
     let onTrimClipEnd: (UUID, CMTime) -> Bool
@@ -799,13 +801,14 @@ struct LayerClipRow: View {
                 TransitionDropPreview(layerID: layer.id, frameDuration: timeline.frameDuration, pixelsPerSecond: pixelsPerSecond, height: height)
             }
         }
-        .onDrop(of: [.text], delegate: LayerMediaDropDelegate(
+        .onDrop(of: [.text, .url], delegate: LayerMediaDropDelegate(
             layerID: layer.id,
             pixelsPerSecond: pixelsPerSecond,
             fits: { [project, timelineID, layerID = layer.id] time in
                 project.landing(of: MediaDragSession.shared.pieces, onLayer: layerID, in: timelineID, at: time) != nil
             },
             onDrop: onDropScenes,
+            onDropObjects: onDropObjects,
             onHover: { [autoScroll, kind = layer.kind] in autoScroll?.trackVertically(in: kind) }
         ))
         // VoiceOver goes through the layers, then into each one's clips.

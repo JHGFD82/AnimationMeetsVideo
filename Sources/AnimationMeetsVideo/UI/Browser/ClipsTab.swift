@@ -323,7 +323,10 @@ struct ClipsTab: View {
                     }
                     // Keywords are footage's, so a filter hides these.
                     if let onAddShape, !filter.wrappedValue.isActive {
-                        ShapeAssets(timelineID: activeTimelineID, width: contentWidth, onPick: { interaction.picked.clear() }, onAdd: onAddShape, onDesign: onDesignShape)
+                        ShapeAssets(
+                            timelineID: activeTimelineID, width: contentWidth, onPress: { clipPress.claim() },
+                            onPick: { interaction.picked.clear() }, onAdd: onAddShape, onDesign: onDesignShape
+                        )
                             .padding(.top, Design.Space.step)
                     }
                 }

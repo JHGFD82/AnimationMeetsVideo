@@ -183,20 +183,9 @@ struct ClipDropDelegate: DropDelegate {
         guard !providers.isEmpty else { return false }
         let onDrop = onDrop
         Task { @MainActor in
-            var payloads: [ClipDropPayload] = []
-            for provider in providers {
-                if let payload = await Self.load(provider) { payloads.append(payload) }
-            }
+            let payloads = await DroppedPayloads.load(ClipDropPayload.self, from: providers)
             if !payloads.isEmpty { onDrop(payloads, location) }
         }
         return true
-    }
-
-    private static func load(_ provider: NSItemProvider) async -> ClipDropPayload? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadTransferable(type: ClipDropPayload.self) { result in
-                continuation.resume(returning: try? result.get())
-            }
-        }
     }
 }

@@ -123,7 +123,9 @@ extension TimelineView {
                         onRemoveUnused: { removeUnusedLayers(kind) }
                     )
                     .newLayerDrop(at: NewLayerPlace(kind: kind), edge: layerEdge) { payloads, x in
-                        dropAboveLayers(payloads, kind: kind, x: x, viewport: viewport)
+                        host.dropScenes(payloads, onLayer: nil, at: timeAboveLayers(x, viewport), newLayer: NewLayerPlace(kind: kind))
+                    } onDropObjects: { payloads, x in
+                        dropObjects(payloads, in: kind, onLayer: nil, end: .top, at: timeAboveLayers(x, viewport))
                     }
                     area(kind, height: areaHeights[kind] ?? 0, viewport: viewport, structure: structure, labelColumnWidth: labelColumnWidth)
                 }

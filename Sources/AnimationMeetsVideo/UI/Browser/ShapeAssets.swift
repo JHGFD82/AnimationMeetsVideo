@@ -9,6 +9,9 @@ import SwiftUI
 struct ShapeAssets: View {
     let timelineID: UUID
     let width: CGFloat
+    /// The button went down on one, for the list around them to leave its
+    /// click to them.
+    var onPress: () -> Void = {}
     /// A click on one, which takes the place of what is picked above.
     let onPick: () -> Void
     let onAdd: (PlacedShape) -> Void
@@ -26,7 +29,7 @@ struct ShapeAssets: View {
                     .font(Design.Typeface.groupTitle)
                     .foregroundStyle(Design.textSecondary)
                     .accessibilityAddTraits(.isHeader)
-                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPick: onPick, onAdd: onAdd, onDesign: onDesign)
+                ShapeAssetGrid(shapes: shapes, width: width, action: "Add a Copy at the Playhead", isDraggable: true, onPress: onPress, onPick: onPick, onAdd: onAdd, onDesign: onDesign)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -40,6 +43,7 @@ struct ShapeAssetGrid: View {
     /// What `onAdd` does, as its menu and VoiceOver say it.
     let action: String
     var isDraggable = false
+    var onPress: () -> Void = {}
     var onPick: () -> Void = {}
     let onAdd: (PlacedShape) -> Void
     /// Opens one in its designer, for a double-click; nil has that add it.
@@ -50,7 +54,7 @@ struct ShapeAssetGrid: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Design.Space.step), count: count), spacing: Design.Space.step) {
             ForEach(shapes) { shape in
                 ShapeAssetTile(
-                    shape: shape, action: action, isDraggable: isDraggable, onPick: onPick,
+                    shape: shape, action: action, isDraggable: isDraggable, onPress: onPress, onPick: onPick,
                     onDesign: onDesign.map { design in { design(shape) } }, onAdd: { onAdd(shape) }
                 )
                 .equatable()
@@ -97,6 +101,7 @@ private struct ShapeAssetTile: View, Equatable {
     let shape: PlacedShape
     let action: String
     let isDraggable: Bool
+    let onPress: () -> Void
     let onPick: () -> Void
     let onDesign: (() -> Void)?
     let onAdd: () -> Void
@@ -110,18 +115,19 @@ private struct ShapeAssetTile: View, Equatable {
     }
 
     var body: some View {
-        // The clicks go inside the drag, which else never starts.
-        let clicked = face
-            .onTapGesture(count: 2, perform: onDesign ?? onAdd)
-            .onTapGesture {
-                onPick()
-                isFocused = true
-            }
         Group {
             if isDraggable {
-                clicked.draggable(ShapeDragPayload(timelineID: shape.timelineID, clipID: shape.clipID)) { face.frame(width: 90) }
+                face.overlay {
+                    ShapeDragSource(
+                        url: ShapeDragPayload(timelineID: shape.timelineID, clipID: shape.clipID).url, onPress: onPress,
+                        onClick: { clicks in if clicks == 2 { (onDesign ?? onAdd)() } else { pick() } },
+                        image: { ImageRenderer(content: face.frame(width: 90)).nsImage }
+                    )
+                }
             } else {
-                clicked
+                face
+                    .onTapGesture(count: 2, perform: onDesign ?? onAdd)
+                    .onTapGesture(perform: pick)
             }
         }
         .focusable()
@@ -143,6 +149,11 @@ private struct ShapeAssetTile: View, Equatable {
         .accessibilityHint("\(action).")
         .accessibilityAction { onAdd() }
         .accessibilityActions { if let onDesign { Button(designer.openAction, action: onDesign) } }
+    }
+
+    private func pick() {
+        onPick()
+        isFocused = true
     }
 
     private var designer: EffectDesignerKind { .main(ofDrawing: shape.effects) }

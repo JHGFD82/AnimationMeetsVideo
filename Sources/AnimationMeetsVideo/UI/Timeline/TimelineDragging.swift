@@ -190,14 +190,12 @@ extension TimelineView {
         shownAreaLayout.layerHeight(kind) + separatorHeight
     }
 
-    /// Places media dropped on an area's title bar on a new layer above its
-    /// others: at the time it is over, or on the names at the playhead.
-    func dropAboveLayers(_ payloads: [MediaDragPayload], kind: LayerKind, x: CGFloat, viewport: TimelineViewport) -> Bool {
+    /// When what is dropped `x` along an area's title bar begins, on a new
+    /// layer above its others: at the time it is over, or on the names at
+    /// the playhead.
+    func timeAboveLayers(_ x: CGFloat, _ viewport: TimelineViewport) -> CMTime {
         let overTracks = x - labelColumnWidth
-        let time = overTracks < 0
-            ? playheadTime
-            : CMTime(seconds: max(0, viewport.seconds(atX: overTracks)), preferredTimescale: 600)
-        return host.dropScenes(payloads, onLayer: nil, at: time, newLayer: NewLayerPlace(kind: kind))
+        return overTracks < 0 ? playheadTime : CMTime(seconds: max(0, viewport.seconds(atX: overTracks)), preferredTimescale: 600)
     }
 
     /// Shows what a clip drag from `layerID` will do, or stops with nil.

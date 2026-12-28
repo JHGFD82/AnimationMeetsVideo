@@ -698,6 +698,7 @@ extension TimelineView {
                         pushed: pushed?.layerID == layer.id ? pushed?.clips ?? [:] : [:],
                         onMovePreview: { preview in showMovePreview(preview, from: layer.id) },
                         onDropScenes: { payloads, time in host.dropScenes(payloads, onLayer: layer.id, at: time, newLayer: nil) },
+                        onDropObjects: { payloads, time in dropObjects(payloads, in: kind, onLayer: layer.id, end: .top, at: time) },
                         onEditJoint: { clipID in
                             expandedJoint = clipID
                             if let clip = layer.clips.first(id: clipID) {
@@ -902,31 +903,47 @@ extension TimelineView {
                     payloads, onLayer: nil, at: CMTime(seconds: max(0, Double(x / pixelsPerSecond)), preferredTimescale: 600),
                     newLayer: NewLayerPlace(kind: kind, end: .bottom)
                 )
+            } onDropObjects: { payloads, x in
+                dropObjects(
+                    payloads, in: kind, onLayer: nil, end: .bottom,
+                    at: CMTime(seconds: max(0, Double(x / pixelsPerSecond)), preferredTimescale: 600)
+                )
             }
         }
         .frame(width: contentWidth, alignment: .topLeading)
         .overlay(alignment: .topLeading) { reachBoxes(of: blocks, pixelsPerSecond: pixelsPerSecond, visibleX: visibleX) }
-        // A generator (text or a shape) from the browser dropped on the
-        // video area, but not on a clip (which handles it itself), makes a
-        // clip where it lands: on the layer under it, or on a new layer
-        // below the others. Browser generators travel as URLs,
-        // media as text, so this doesn't catch media.
+        // The layers' rows and the room below them take what is dropped on
+        // them; this is for what lies between, such as an open volume lane.
+        // Shapes, generators and files travel as URLs, media as text, so
+        // this doesn't catch media.
         .dropDestination(for: ClipDropPayload.self) { payloads, location in
             let time = CMTime(seconds: max(0, Double(location.x / pixelsPerSecond)), preferredTimescale: 600)
-            let files = payloads.compactMap(\.file)
-            let end: LayerEnd = location.y >= layersHeight ? .bottom : .top
-            if !files.isEmpty {
-                host.dropFiles(files, onLayer: nil, at: time, newLayer: NewLayerPlace(kind: kind, end: end))
-                return true
-            }
-            let under = blocks.first { location.y >= $0.top && location.y < $0.bottom }
-            if kind == .video, let shape = payloads.first?.shape {
-                addShape(shape, onLayer: under?.id, end: end, at: time)
-                return true
-            }
-            guard kind == .video, let generator = payloads.first?.generator?.kind else { return false }
-            addGenerator(generator, onLayer: under?.id, end: end, at: time)
+            return dropObjects(
+                payloads, in: kind, onLayer: blocks.first { location.y >= $0.top && location.y < $0.bottom }?.id,
+                end: location.y >= layersHeight ? .bottom : .top, at: time
+            )
+        }
+    }
+
+    /// Puts files, or a shape or a generator (text or a shape) from the
+    /// browser, dropped on an area but not on a clip (which handles them
+    /// itself) where they landed: a shape or a generator on the layer under
+    /// it, or for nil on a new one at `end`; files on a new one. False for
+    /// what doesn't go there.
+    @discardableResult
+    func dropObjects(_ payloads: [ClipDropPayload], in kind: LayerKind, onLayer layerID: UUID?, end: LayerEnd, at time: CMTime) -> Bool {
+        let files = payloads.compactMap(\.file)
+        if !files.isEmpty {
+            host.dropFiles(files, onLayer: nil, at: time, newLayer: NewLayerPlace(kind: kind, end: end))
             return true
         }
+        guard kind == .video else { return false }
+        if let shape = payloads.first?.shape {
+            addShape(shape, onLayer: layerID, end: end, at: time)
+            return true
+        }
+        guard let generator = payloads.first?.generator?.kind else { return false }
+        addGenerator(generator, onLayer: layerID, end: end, at: time)
+        return true
     }
 }
