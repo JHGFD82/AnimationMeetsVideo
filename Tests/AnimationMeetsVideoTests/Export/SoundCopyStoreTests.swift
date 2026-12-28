@@ -5,6 +5,18 @@ import Testing
 /// Which copies of sound are deleted to keep them within a size (F184 in
 /// code-review-notes.md).
 struct SoundCopyStoreTests {
+    /// A whole run of the suite makes about fifty copies of sounds nobody
+    /// has again, and may delete some to make room: neither is done to the
+    /// person's own.
+    @Test func aTestRunsCopiesAreItsOwn() {
+        let caches = URL.cachesDirectory.standardizedFileURL.path
+        #expect(!StereoProxies.folder.standardizedFileURL.path.hasPrefix(caches))
+        #expect(SoundCopyStore.shared.folder == StereoProxies.folder)
+        // The app's stay where they were, run from its bundle or by SwiftPM.
+        let app = StereoProxies.folder(for: "AnimationMeetsVideo")
+        #expect(app == URL.cachesDirectory.appending(path: "com.jhgfd.animationmeetsvideo/StereoProxies", directoryHint: .isDirectory))
+    }
+
     private let day: TimeInterval = 24 * 60 * 60
 
     /// Files of 1,000 bytes last used so many days ago, in a folder of

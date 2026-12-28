@@ -112,7 +112,9 @@ path, size and modification date, so a changed file gets a new one.
 These and the decoded copies (`DecodedSoundCopies`) are kept to 10 GB
 together, and fewer when the disk has under 2 GB free: after each new
 copy the least recently used go, but none used since the app opened or
-in the last day (`SoundCopyStore`).
+in the last day (`SoundCopyStore`). A run of the tests keeps its copies in
+a temporary folder of its own (`StereoProxies.folder(for:)`), deleted as
+it exits.
 Whether each pan is centered is part of `CompositionKey`, so moving one
 off center rebuilds the player onto the copy; moving it further doesn't.
 A file whose copy can't be made plays centered in the viewer; an

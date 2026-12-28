@@ -13,10 +13,32 @@ import Foundation
 /// a sound track that starts late, so file times mean the same in both.
 enum StereoProxies {
     /// The folder copies are kept in.
-    static var folder: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appending(path: "com.jhgfd.animationmeetsvideo/StereoProxies", directoryHint: .isDirectory)
+    static let folder = folder(for: ProcessInfo.processInfo.processName)
+
+    /// Where the program named `process` keeps them: the person's Caches
+    /// folder, or for a run of the tests a folder of its own, deleted as it
+    /// exits. Each whole run made some fifty copies of sounds nobody has
+    /// again, which came to 10 GB, and making room for them could have
+    /// deleted the person's own.
+    static func folder(for process: String) -> URL {
+        guard testRunners.contains(process) else {
+            return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appending(path: "com.jhgfd.animationmeetsvideo/StereoProxies", directoryHint: .isDirectory)
+        }
+        return testRunFolder
     }
+
+    /// The programs that run the tests: SwiftPM's for Swift Testing, and
+    /// Xcode's.
+    private static let testRunners: Set<String> = ["swiftpm-testing-helper", "xctest"]
+
+    /// A run that crashes or is killed leaves it behind, in the temporary
+    /// folder, which the system empties.
+    private static let testRunFolder: URL = {
+        atexit { try? FileManager.default.removeItem(at: StereoProxies.testRunFolder) }
+        return FileManager.default.temporaryDirectory
+            .appending(path: "AnimationMeetsVideoTests-sound-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+    }()
 
     /// The copy's track info for `info`'s file, made first if need be. Nil
     /// when the file's sound isn't mono or can't be read.
