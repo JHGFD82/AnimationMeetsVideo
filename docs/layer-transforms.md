@@ -92,7 +92,7 @@ Presets, named as on transitions:
 | Easy Ease | F9 | Both sides: speed 0, 33% influence |
 | Hold | Ctrl-Option-H | Keeps the value until the next keyframe, then jumps (see [hold keyframes](motion-designer.md#hold-keyframes)) |
 
-Under them in the same menus, **Ease Templates** has steeper curves and
+Under them in the same menus, **Ease Templates…** opens steeper curves and
 ones that overshoot, each shown moving
 ([ease-templates.md](ease-templates.md)).
 

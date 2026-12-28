@@ -43,10 +43,11 @@ it is the whole curve (`TransitionCurve.init(_:)`).
 
 ## The browser
 
-**Ease Templates** is a submenu of a keyframe's right-click menu, on the
+**Ease Templates…** is in a keyframe's right-click menu, on the
 timeline's volume and parameter rows, in the effects panel's lanes, on
 graphs and on the Motion Designer's markers. Transitions have **Curve
-Templates**. The submenu opens as a grid of tiles (`EaseTemplateGrid`):
+Templates…**. It opens a grid of tiles (`EaseTemplateGrid`) in a popover by
+the pointer (`EaseTemplatePopover`):
 
 - the curve, with a dot running along it;
 - under it a mark that travels as a value on screen would, over ticks at
@@ -58,26 +59,26 @@ pointer goes on playing. They are Core Animation layers, moved by samples of
 the same math that eases a keyframe, so the preview can't differ from the
 result. With Reduce Motion nothing moves, and the ticks say how each goes.
 
-SwiftUI's menus can't hold a view, so the submenu is made of plain items by
-name, and `EaseTemplateSubmenu`, installed at launch, swaps in a menu whose
-item holds the grid as the menu opens, and puts the list back as it closes.
-A tile performs the list's own item. The list is under the grid as **By
-Name**.
+The popover asks which side of the keyframe the ease goes on, where there
+is a side, and Option-click picks the stretch before it whatever it says. It
+stays open to try several, and closes on a click elsewhere or Escape.
+
+It was a submenu until SwiftUI's menus, which can't hold a view, had one of
+AppKit's swapped in as they opened. SwiftUI makes its menus again whenever
+it likes, so the swap often missed, and is thought to be what crashed the
+app when it didn't. A menu's item has no view to open a popover from once
+the menu has closed, so `EaseTemplatePresenter` opens it over the window.
 
 ## Without a pointer
 
-A view in a menu gets no keys. So:
-
-- **By Name** is reached with the arrow keys, Option as with a click;
-- with VoiceOver on the submenu stays the list of names, and Option, one of
-  VoiceOver's own keys, isn't read;
+- The menu item opens the popover, which has the keyboard from then on: Tab,
+  the arrows and Return go through the tiles, and VoiceOver reads them as
+  buttons.
 - **Templates…**, beside the graphs' Ease and Handles…, or a button with a
   grid on it, in the Motion Designer's sidebar and under the Transition
-  Designer's curve, opens the
-  same grid as a popover (`EaseTemplatePopover`), which asks for the side,
-  takes Tab, the arrows and Return, and stays open to try several;
-- a lane's keyframe has the action "Choose an ease template", which opens
-  that popover.
+  Designer's curve, opens the same popover.
+- A lane's keyframe has the action "Choose an ease template", which opens
+  it too.
 
 ## Not yet
 

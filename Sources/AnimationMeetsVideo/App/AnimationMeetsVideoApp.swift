@@ -16,8 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TextEditEnding.install()
             // A click picks by the keys held at its press.
             ClickKeys.install()
-            // A keyframe menu's ease templates open as moving tiles.
-            EaseTemplateSubmenu.install()
         }
     }
 

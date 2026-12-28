@@ -677,7 +677,7 @@ struct MotionDesignLanes: View {
                 Button(preset.name) { session.setEaseOfPicked(preset) }
                     .help(MotionDesignSidebar.easeDetail(preset))
             }
-            EaseTemplateMenu(templates: EaseTemplate.between) { session.apply($0, $1) }
+            EaseTemplateMenu(templates: EaseTemplate.between, asksSide: false) { session.apply($0, $1) }
             Divider()
             Button("Remove Markers", role: .destructive) { session.deleteSelected() }
                 .disabled(!session.canRemovePicked)

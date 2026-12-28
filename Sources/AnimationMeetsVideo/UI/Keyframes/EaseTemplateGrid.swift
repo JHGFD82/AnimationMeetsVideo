@@ -9,9 +9,8 @@ import SwiftUI
 /// the pointer goes on playing. With Reduce Motion they are still, and
 /// each tile's ticks say how it moves.
 ///
-/// An AppKit view of Core Animation layers, since it is shown in a menu,
-/// where SwiftUI's views aren't, and so that a frame of it is no work of
-/// the app's.
+/// An AppKit view of Core Animation layers, so that a frame of it is no
+/// work of the app's.
 final class EaseTemplateGrid: NSView {
     private enum Metrics {
         static let gap = Design.Space.tight
@@ -20,18 +19,13 @@ final class EaseTemplateGrid: NSView {
         static let footerHeight: CGFloat = 18
     }
 
-    private let margin: CGFloat
     private(set) var tiles: [EaseTemplateTile] = []
     private let title = EaseTemplateGrid.label("", Design.textPrimary)
     private var size = CGSize.zero
-    private let hint: String?
 
     /// - Parameters:
-    ///   - hint: What to say at the foot while no tile is under the pointer.
     ///   - onPick: The template, and whether Option was held.
-    init(templates: [EaseTemplate], hint: String? = nil, margin: CGFloat = 0, onPick: @escaping (EaseTemplate, Bool) -> Void) {
-        self.hint = hint
-        self.margin = margin
+    init(templates: [EaseTemplate], onPick: @escaping (EaseTemplate, Bool) -> Void) {
         super.init(frame: .zero)
         wantsLayer = true
         lay(templates, onPick: onPick)
@@ -58,8 +52,8 @@ final class EaseTemplateGrid: NSView {
     private func lay(_ templates: [EaseTemplate], onPick: @escaping (EaseTemplate, Bool) -> Void) {
         let families = Self.columns(of: templates)
         let step = CGSize(width: EaseTemplateTile.size.width + Metrics.gap, height: EaseTemplateTile.size.height + Metrics.gap)
-        let left = margin + Metrics.labelWidth
-        var y = margin
+        let left = Metrics.labelWidth
+        var y: CGFloat = 0
 
         func add(_ template: EaseTemplate, column: Int, row: Int) {
             let tile = EaseTemplateTile(template: template, column: column, row: row)
@@ -85,7 +79,7 @@ final class EaseTemplateGrid: NSView {
         y += Metrics.headingHeight
         var row = 0
         for shape in EaseTemplate.Shape.allCases where templates.contains(where: { $0.shape == shape }) {
-            write(shape.rawValue, x: margin, y: y + (EaseTemplateTile.size.height - 14) / 2, width: Metrics.labelWidth, centered: false)
+            write(shape.rawValue, x: 0, y: y + (EaseTemplateTile.size.height - 14) / 2, width: Metrics.labelWidth, centered: false)
             for (column, family) in families.enumerated() {
                 if let template = templates.first(where: { $0.family == family && $0.shape == shape }) { add(template, column: column, row: row) }
             }
@@ -99,12 +93,12 @@ final class EaseTemplateGrid: NSView {
                 write(template.name, x: left + CGFloat(column) * step.width, y: y, width: EaseTemplateTile.size.width, centered: true)
             }
             y += Metrics.headingHeight
-            write("Character", x: margin, y: y + (EaseTemplateTile.size.height - 14) / 2, width: Metrics.labelWidth, centered: false)
+            write("Character", x: 0, y: y + (EaseTemplateTile.size.height - 14) / 2, width: Metrics.labelWidth, centered: false)
             for (column, template) in characters.enumerated() { add(template, column: column, row: row) }
             y += step.height
         }
-        size = CGSize(width: Self.width(for: templates) + 2 * margin, height: y + Metrics.footerHeight + margin)
-        title.frame = CGRect(x: margin, y: y + 2, width: size.width - 2 * margin, height: 14)
+        size = CGSize(width: Self.width(for: templates), height: y + Metrics.footerHeight)
+        title.frame = CGRect(x: 0, y: y + 2, width: size.width, height: 14)
         title.lineBreakMode = .byTruncatingTail
         title.setAccessibilityElement(false)
         addSubview(title)
@@ -119,7 +113,7 @@ final class EaseTemplateGrid: NSView {
 
     /// Names the template under the pointer at the foot.
     private func describe(_ template: EaseTemplate?) {
-        title.stringValue = template.map { "\($0.name): \($0.detail)" } ?? hint ?? "Point at one to watch it"
+        title.stringValue = template.map { "\($0.name): \($0.detail)" } ?? "Point at one to watch it"
         title.textColor = NSColor(template == nil ? Design.textTertiary : Design.textPrimary)
     }
 
@@ -136,7 +130,7 @@ final class EaseTemplateGrid: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else { return }
-        // A moment after the menu or popover is there to be looked at.
+        // A moment after the popover is there to be looked at.
         for tile in tiles { tile.play(after: 0.2) }
     }
 }
@@ -292,9 +286,6 @@ final class EaseTemplateTile: NSView {
     override func mouseExited(with event: NSEvent) { light(false) }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) { release(event) }
-    // A menu opened by holding the right button is picked from by letting go.
-    override func rightMouseDown(with event: NSEvent) {}
-    override func rightMouseUp(with event: NSEvent) { release(event) }
 
     private func release(_ event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }

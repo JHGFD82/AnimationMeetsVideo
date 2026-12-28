@@ -1,15 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// The ease templates in a keyframe's menu, in a submenu of their own
-/// (docs/ease-templates.md): a list of them by name, which
-/// `EaseTemplateSubmenu` shows as the animated browser when the menu
-/// opens. The list is what VoiceOver gets, and the keyboard, under the
-/// browser.
+/// The ease templates in a keyframe's menu (docs/ease-templates.md): an
+/// item that opens them moving in a popover by the pointer
+/// (`EaseTemplatePresenter`). A menu can't hold them: SwiftUI's holds no
+/// view of ours, and an AppKit menu put in its place as it opened often
+/// missed, as SwiftUI makes its menus again whenever it likes.
 struct EaseTemplateMenu: View {
     /// What the templates go on: a stretch either side of a keyframe, or
-    /// the whole of a transition. Each names the submenu, by which
-    /// `EaseTemplateSubmenu` knows it.
+    /// the whole of a transition.
     enum Subject: String, CaseIterable {
         case keyframes = "Ease Templates"
         case transition = "Curve Templates"
@@ -17,34 +16,58 @@ struct EaseTemplateMenu: View {
 
     var subject = Subject.keyframes
     var templates = EaseTemplate.all
-    /// The template, and the side of the keyframe Option picks.
+    /// Whether they go on one side of a keyframe, to be asked for; if not,
+    /// between several, or on the whole of a transition.
+    var asksSide = true
+    /// The template, and the side of the keyframe to put it on.
     let onPick: (EaseTemplate, EaseSide) -> Void
 
     var body: some View {
-        Menu(subject.rawValue) {
-            ForEach(EaseTemplate.Family.allCases) { family in
-                let members = templates.filter { $0.family == family }
-                if !members.isEmpty {
-                    Section(family.name) {
-                        ForEach(members) { template in
-                            Button(template.name) { onPick(template, Self.side) }
-                                .help(template.detail)
-                        }
-                    }
-                }
-            }
+        Button("\(subject.rawValue)…") {
+            EaseTemplatePresenter.show(
+                EaseTemplatePopover(subject: subject, templates: templates, asksSide: asksSide && subject == .keyframes, onPick: onPick)
+            )
         }
-    }
-
-    /// The stretch before the keyframe with Option held; but not with
-    /// VoiceOver on, whose own keys hold it.
-    private static var side: EaseSide {
-        NSEvent.modifierFlags.contains(.option) && !NSWorkspace.shared.isVoiceOverEnabled ? .before : .after
     }
 }
 
-/// The same browser in a popover, which the keyboard and VoiceOver reach,
-/// and which stays open to try one template after another.
+/// Shows the templates in a popover from a menu's item, which has no view
+/// of its own left to open one from once the menu has closed.
+@MainActor
+enum EaseTemplatePresenter {
+    /// The one open. It closes on a click elsewhere or Escape, as any does.
+    private(set) static var popover: NSPopover?
+
+    static func show(_ browser: EaseTemplatePopover) {
+        // Once the menu has closed and given the window back its keys.
+        DispatchQueue.main.async {
+            guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let content = window.contentView else { return }
+            popover?.close()
+            let host = NSHostingController(rootView: browser)
+            host.sizingOptions = .preferredContentSize
+            let made = NSPopover()
+            made.behavior = .transient
+            // The tiles are drawn in the editor's dark colors.
+            made.appearance = NSAppearance(named: .darkAqua)
+            made.contentViewController = host
+            popover = made
+            made.show(relativeTo: anchor(in: content, of: window), of: content, preferredEdge: .maxY)
+            // For Tab and the arrows to reach the tiles.
+            host.view.window?.makeKey()
+        }
+    }
+
+    /// Where the pointer is, which is where the menu was picked from; the
+    /// middle of the window when it is elsewhere.
+    private static func anchor(in content: NSView, of window: NSWindow) -> CGRect {
+        let pointer = content.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        let at = content.bounds.contains(pointer) ? pointer : CGPoint(x: content.bounds.midX, y: content.bounds.midY)
+        return CGRect(x: at.x, y: at.y, width: 1, height: 1)
+    }
+}
+
+/// The templates moving, in a popover, which the keyboard and VoiceOver
+/// reach, and which stays open to try one template after another.
 struct EaseTemplatePopover: View {
     var subject = EaseTemplateMenu.Subject.keyframes
     var templates = EaseTemplate.all

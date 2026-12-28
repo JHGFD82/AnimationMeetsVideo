@@ -4,47 +4,15 @@ import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
 
-/// The animated browser standing in for a menu's list of templates. Menus
-/// are asked for and swapped, never opened: closing one posts to the app's
-/// event queue (F2 in docs/code-review-notes.md).
+/// The ease templates as moving tiles, from a menu's item.
 @MainActor
-@Suite struct EaseTemplateSubmenuTests {
-    private final class Target: NSObject {
+@Suite struct EaseTemplateMenuTests {
+    @Test func theTilesAreInOrderAndPickTheirOwn() {
         var picked: [String] = []
-        @objc func pick(_ item: NSMenuItem) { picked.append(item.title) }
-    }
-
-    private func menu(_ target: Target, title: String = "Ease Templates", templates: [EaseTemplate] = EaseTemplate.all) -> NSMenu {
-        let list = NSMenu()
-        for template in templates {
-            let item = NSMenuItem(title: template.name, action: #selector(Target.pick(_:)), keyEquivalent: "")
-            item.target = target
-            list.addItem(item)
-        }
-        let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Linear", action: nil, keyEquivalent: ""))
-        let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        holder.submenu = list
-        menu.addItem(holder)
-        return menu
-    }
-
-    private func grid(in menu: NSMenu) throws -> EaseTemplateGrid {
-        let browser = try #require(menu.items[1].submenu)
-        browser.delegate?.menuNeedsUpdate?(browser)
-        return try #require(browser.items.compactMap { $0.view as? EaseTemplateGrid }.first)
-    }
-
-    @Test func pickingATilePerformsTheListsItem() throws {
-        let target = Target(), menu = menu(target)
-        var closed = 0
-        let submenu = try #require(EaseTemplateSubmenu(in: menu) { closed += 1 })
-        let grid = try grid(in: menu)
+        let grid = EaseTemplateGrid(templates: EaseTemplate.all) { template, _ in picked.append(template.name) }
         #expect(grid.tiles.map(\.template) == EaseTemplate.all.filter { $0.shape != nil }.sorted(by: shapeFirst) + EaseTemplate.all.filter { $0.shape == nil })
         grid.tiles.first { $0.template.name == "Expo, Both" }?.onPick(false)
-        #expect(target.picked == ["Expo, Both"])
-        #expect(closed == 1)
-        withExtendedLifetime(submenu) {}
+        #expect(picked == ["Expo, Both"])
     }
 
     private func shapeFirst(_ a: EaseTemplate, _ b: EaseTemplate) -> Bool {
@@ -53,28 +21,9 @@ import Testing
         return place(a) < place(b)
     }
 
-    @Test func onlyTheTemplatesTheMenuOffersAreShown() throws {
-        let menu = menu(Target(), templates: EaseTemplate.between)
-        let submenu = try #require(EaseTemplateSubmenu(in: menu) {})
-        let shown = try grid(in: menu).tiles.map(\.template.name)
-        #expect(Set(shown) == Set(EaseTemplate.between.map(\.name)))
-        withExtendedLifetime(submenu) {}
-    }
-
-    @Test func theListIsUnderTheBrowserAndIsPutBack() throws {
-        let menu = menu(Target())
-        let list = try #require(menu.items[1].submenu)
-        let submenu = try #require(EaseTemplateSubmenu(in: menu) {})
-        let browser = try #require(menu.items[1].submenu)
-        #expect(browser !== list)
-        browser.delegate?.menuNeedsUpdate?(browser)
-        #expect(browser.item(withTitle: "By Name")?.submenu === list)
-        submenu.restore()
-        #expect(menu.items[1].submenu === list)
-    }
-
-    @Test func aMenuWithoutTemplatesIsLeftAlone() {
-        #expect(EaseTemplateSubmenu(in: menu(Target(), title: "Other")) {} == nil)
+    @Test func onlyTheTemplatesOfferedAreShown() {
+        let grid = EaseTemplateGrid(templates: EaseTemplate.between) { _, _ in }
+        #expect(Set(grid.tiles.map(\.template.name)) == Set(EaseTemplate.between.map(\.name)))
     }
 
     @Test func aTileMovesAsItsTemplateDoes() throws {
@@ -96,8 +45,8 @@ import Testing
 }
 
 extension EventSuites {
-    /// The browser over SwiftUI's own menu of a keyframe on a lane, which
-    /// the swap depends on.
+    /// The templates opened from SwiftUI's own menu of a keyframe on a
+    /// lane, after which the menu is gone.
     @MainActor
     @Suite(.serialized, .eventsOneAtATime, .enabled(if: EventHarness.isEnabled))
     struct EaseTemplateLaneMenuTests {
@@ -116,16 +65,28 @@ extension EventSuites {
             try await harness.settle()
             let menu = try #require(menu(at: CGPoint(x: 50, y: 20), in: harness))
             menu.delegate?.menuNeedsUpdate?(menu)
-            let submenu = try #require(EaseTemplateSubmenu(in: menu) {})
-            let browser = try #require(menu.item(withTitle: "Ease Templates")?.submenu)
-            browser.delegate?.menuNeedsUpdate?(browser)
-            let grid = try #require(browser.items.compactMap { $0.view as? EaseTemplateGrid }.first)
+            let index = menu.indexOfItem(withTitle: "Ease Templates…")
+            try #require(index >= 0, "\(menu.items.map(\.title))")
+            menu.performActionForItem(at: index)
+            try await waitUntil("the templates") { EaseTemplatePresenter.popover?.isShown == true }
+            defer { EaseTemplatePresenter.popover?.close() }
+            let shown = try #require(EaseTemplatePresenter.popover?.contentViewController?.view)
+            try await waitUntil("the tiles") { grid(in: shown) != nil }
+            let grid = try #require(grid(in: shown))
             #expect(grid.tiles.count == EaseTemplate.all.count)
             grid.tiles.first { $0.template.name == "Swift" }?.onPick(false)
             try await waitUntil("the ease") { !record.choices.isEmpty }
             let swift = try #require(EaseTemplate.named("Swift"))
             #expect(record.choices == [.template(swift, .after)])
-            submenu.restore()
+            // It stays open, to try another.
+            grid.tiles.first { $0.template.name == "Expo, Both" }?.onPick(true)
+            try await waitUntil("the next ease") { record.choices.count == 2 }
+            let expo = try #require(EaseTemplate.named("Expo, Both"))
+            #expect(record.choices.last == .template(expo, .before))
+        }
+
+        private func grid(in view: NSView) -> EaseTemplateGrid? {
+            (view as? EaseTemplateGrid) ?? view.subviews.lazy.compactMap { grid(in: $0) }.first
         }
 
         private func menu(at point: CGPoint, in harness: EventHarness) -> NSMenu? {
