@@ -14,7 +14,8 @@ import Foundation
 /// from the playhead and then `behindSeconds` before it, and stops before
 /// its pictures would push its own first ones out of the cache. Any seek,
 /// play, edit or change of size cancels it (`cancel`), and it waits while
-/// the Mac is hot or in Low Power Mode. Stretches with nothing worth
+/// the Mac is hot or in Low Power Mode. Memory running short stops it, and
+/// has the next pass wait (`MemoryWatch`). Stretches with nothing worth
 /// keeping (plain pictures, renders) are skipped.
 @MainActor
 final class PlayheadPrerenderer {
@@ -28,6 +29,12 @@ final class PlayheadPrerenderer {
     private var task: Task<Void, Never>?
     /// The frames the last pass drew, for tests.
     private(set) var drawnTimes: [CMTime] = []
+
+    init() {
+        MemoryWatch.shared.add(self) { [weak self] in
+            MainActor.assumeIsolated { self?.cancel() }
+        }
+    }
 
     /// Starts drawing around `time` from `videoComposition` (the player's, at
     /// the size it draws), after any pass under way is cancelled.
@@ -45,7 +52,7 @@ final class PlayheadPrerenderer {
                 (instruction as? LayeredInstruction).map { $0.drawing($0.clips, keeping: .all) } ?? instruction
             }
         }
-        let settle = settleSeconds
+        let settle = max(settleSeconds, MemoryWatch.shared.quietLeft)
         let handed = HandedOver(value: (composition, copy))
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(settle))
@@ -67,7 +74,8 @@ final class PlayheadPrerenderer {
         generator.videoComposition = videoComposition
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        let limit = Int(Double(pictures.budget) * budgetShare)
+        let limit = Int(Double(pictures.limit) * budgetShare)
+        pictures.beginPass()
         let startBytes = pictures.counts.keptBytes
         var drawn: [CMTime] = []
         for time in times {

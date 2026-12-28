@@ -341,7 +341,7 @@ frames around the playhead are read in order into memory
 video composition (`AVAssetReaderVideoCompositionOutput`, drawn by the
 same compositor, renders included), at most 640 pixels across, in the
 viewer's pixel format. It keeps at most 384 MB, about seven seconds of
-16:9 at 60 fps, letting go of the frames furthest from where it rested
+16:9 at 60 fps (less on a Mac with under 12 GB), letting go of the frames furthest from where it rested
 first, and waits while the Mac is hot or in Low Power Mode.
 
 - **Fast moves show kept frames.** A move fast enough to seek roughly
@@ -723,6 +723,33 @@ GB): mostly within a third for large frames, at worst twice too high. It
 leaves out what is bounded elsewhere or small: decoded footage, and
 looks of a single pass. How Core Image tiles on a Mac with less memory
 hasn't been measured.
+
+## When memory runs short (implemented)
+
+What is kept to be shown again (clips' pictures, the scrub cache, stills,
+filmstrips, the timelines last left) is each bounded, but together they
+can hold some gigabytes. `MemoryWatch` has them give it back in steps:
+
+- **The system warns:** each keeps half of its budget, a quarter at the
+  next warning, and nothing when memory is critical. What stays is what is
+  wanted soonest: the frames nearest the playhead, and those play begins
+  with. Samples being heard and pictures being drawn are never let go.
+- **Afterwards** they are held to that share, and nothing is drawn or read
+  ahead of the playhead for 20 s: filling again at once brought the next
+  warning. The share doubles for each minute without a shortage, counted
+  from when the system says it is over.
+- **Before the system warns** (`MemoryKeeper`, installed at launch), the
+  same budgets are halved while the app as a whole holds more than half
+  the Mac's memory, looked at every 10 s. Drawing ahead goes on.
+- **Not in use,** hidden for 30 s or behind another app for 5 minutes, the
+  caches are cut to a quarter once, and fill again as the playhead rests.
+
+Budgets go by the Mac's memory: a sixteenth for clips' pictures and for
+stills (1 GB at most each), a thirty-second for the scrub cache (384 MB at
+most). Windows don't share a budget: with several projects open, the
+app's total is what limits them. None of these figures has been measured
+against a Mac running short; `LONG_SESSION` for `LongSessionProbe` says
+what is held before and after a critical warning.
 
 ## Render cache (implemented)
 

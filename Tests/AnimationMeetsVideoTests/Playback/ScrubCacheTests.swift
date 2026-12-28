@@ -70,6 +70,17 @@ import Testing
         }
     }
 
+    @Test func shortOfMemoryTheFramesNearestThePlayheadStay() async throws {
+        let (playback, fixture) = try await parked(at: 1)
+        defer { fixture.cleanUp() }
+        let cache = playback.scrubCache
+        try await waitUntil("the cache to fill", every: .milliseconds(20)) { cache.count == 96 }
+        cache.trim(toFit: cache.keptBytes / 4)
+        #expect(cache.count == 24)
+        #expect(cache.frame(at: seconds(1)) != nil && cache.frame(at: seconds(1.4)) != nil)
+        #expect(cache.frame(at: seconds(0)) == nil && cache.frame(at: seconds(3.5)) == nil)
+    }
+
     @Test func anEditLetsGoOfTheFrames() async throws {
         let (playback, fixture) = try await parked(at: 1)
         defer { fixture.cleanUp() }

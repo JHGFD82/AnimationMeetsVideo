@@ -33,6 +33,82 @@ struct MemoryWatchTests {
         #expect(MemoryWatch.shared.watches(StillImages.shared))
     }
 
+    /// The time a watch goes by, moved by the test.
+    private final class Time: Sendable {
+        private let seconds = OSAllocatedUnfairLock(initialState: 1000.0)
+        var now: Double { seconds.withLock { $0 } }
+        func pass(_ more: Double) { seconds.withLock { $0 += more } }
+    }
+
+    // F243: a warning emptied every cache, which filled again at once.
+    @Test func eachWarningHasThemKeepHalfAndACriticalOneNothing() {
+        let time = Time()
+        let watch = MemoryWatch(now: { time.now })
+        let asked = OSAllocatedUnfairLock(initialState: [MemoryWatch.Relief]())
+        let owner = Owner()
+        watch.add(owner, relieve: { relief in asked.withLock { $0.append(relief) } })
+        #expect(watch.share == 1 && watch.quietLeft == 0)
+        for _ in 0..<3 { watch.memoryIsShort() }
+        watch.memoryIsLow()
+        withExtendedLifetime(owner) {}
+        #expect(asked.withLock { $0 } == [.trim(to: 0.5), .trim(to: 0.25), .trim(to: 0.25), .empty])
+        #expect(watch.share == 0.25)
+    }
+
+    @Test func afterAWarningNothingIsMadeAheadForAWhileAndTheShareGrowsBack() {
+        let time = Time()
+        let watch = MemoryWatch(now: { time.now })
+        watch.memoryIsLow()
+        #expect(watch.quietLeft == MemoryWatch.quietSeconds)
+        time.pass(MemoryWatch.quietSeconds)
+        #expect(watch.quietLeft == 0 && watch.share == 0.25)
+        time.pass(MemoryWatch.recoverySeconds)
+        #expect(watch.share == 0.5)
+        time.pass(MemoryWatch.recoverySeconds)
+        #expect(watch.share == 1)
+    }
+
+    @Test func theShareStaysDownUntilTheSystemSaysItIsOver() {
+        let time = Time()
+        let watch = MemoryWatch(now: { time.now })
+        watch.pressureChanged(to: .warning)
+        time.pass(MemoryWatch.recoverySeconds * 10)
+        #expect(watch.share == 0.5)
+        watch.pressureChanged(to: .normal)
+        #expect(watch.share == 0.5)
+        time.pass(MemoryWatch.recoverySeconds)
+        #expect(watch.share == 1)
+    }
+
+    @MainActor @Test func theAppHoldingTooMuchTrimsOnceForAsLongAsItDoes() {
+        let time = Time()
+        let watch = MemoryWatch(now: { time.now })
+        let asked = OSAllocatedUnfairLock(initialState: [MemoryWatch.Relief]())
+        let owner = Owner()
+        watch.add(owner, relieve: { relief in asked.withLock { $0.append(relief) } })
+        var held: UInt64 = 50
+        let keeper = MemoryKeeper(watch: watch, limit: 100, footprint: { held })
+        keeper.look()
+        #expect(watch.share == 1)
+        held = 101
+        for _ in 0..<20 {
+            keeper.look()
+            time.pass(10)
+        }
+        #expect(asked.withLock { $0 } == [.trim(to: 0.5)])
+        // Drawing ahead goes on, within half.
+        #expect(watch.share == 0.5 && watch.quietLeft == 0)
+        held = 50
+        keeper.look()
+        time.pass(MemoryWatch.recoverySeconds)
+        #expect(watch.share == 1)
+        withExtendedLifetime(owner) {}
+    }
+
+    @Test func theAppCanTellWhatItHolds() {
+        #expect(MemoryKeeper.footprint > 1 << 20)
+    }
+
     /// The watch holds no cache: an export's goes with the export.
     @Test func aCacheWatchedIsLetGo() {
         weak var cache: ClipPictureCache?

@@ -118,10 +118,14 @@ final class ClipPictureCache: @unchecked Sendable {
         var hits = 0
         var kept = 0
         var keptBytes = 0
+        /// The clock as the last pass of drawing ahead began (`beginPass`).
+        var passStart: UInt64?
     }
 
     /// How many bytes of pictures are kept before the least recently used go.
     let budget: Int
+    /// How many now: the budget, but for a share of it while memory is short.
+    var limit: Int { Int(Double(budget) * MemoryWatch.shared.share) }
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     /// The viewer's budget: a sixteenth of the Mac's memory, at most 1 GB.
@@ -130,7 +134,13 @@ final class ClipPictureCache: @unchecked Sendable {
 
     init(budget: Int = ClipPictureCache.viewerBudget) {
         self.budget = max(0, budget)
-        MemoryWatch.shared.add(self) { [weak self] in self?.removeAll() }
+        MemoryWatch.shared.add(self, relieve: { [weak self] relief in
+            guard let self else { return }
+            switch relief {
+            case .empty: self.removeAll()
+            case .trim(let share): self.trim(toFit: Int(Double(self.budget) * share))
+            }
+        })
     }
 
     /// The picture kept for `recipe`, if there is one.
@@ -157,10 +167,11 @@ final class ClipPictureCache: @unchecked Sendable {
 
     /// `picture` drawn into memory over `canvas` (output pixels) and kept for
     /// `recipe`, returned as the kept picture; nil when it couldn't be
-    /// drawn or is larger than the whole budget, and the caller draws it
+    /// drawn or is larger than all that may be kept, and the caller draws it
     /// as it is.
     func keep(_ picture: CIImage, for recipe: Recipe, within canvas: CGRect) -> CIImage? {
-        guard let bytes = DrawnPicture.bytes(of: picture, within: canvas), bytes <= budget,
+        let limit = limit
+        guard let bytes = DrawnPicture.bytes(of: picture, within: canvas), bytes <= limit,
               let kept = DrawnPicture.drawn(picture, within: canvas)
         else { return nil }
         state.withLock { state in
@@ -176,7 +187,7 @@ final class ClipPictureCache: @unchecked Sendable {
             state.bytes += bytes
             state.kept += 1
             state.keptBytes += bytes
-            Self.evict(&state, toFit: budget)
+            Self.evict(&state, toFit: limit)
         }
         return kept
     }
@@ -191,10 +202,43 @@ final class ClipPictureCache: @unchecked Sendable {
                 }
             }
             guard let oldest else { return }
-            state.bytes -= state.entries[oldest.slot]?[oldest.index].bytes ?? 0
-            state.entries[oldest.slot]?.remove(at: oldest.index)
-            if state.entries[oldest.slot]?.isEmpty == true { state.entries[oldest.slot] = nil }
+            remove(oldest.index, of: oldest.slot, from: &state)
         }
+    }
+
+    /// Says a pass of drawing ahead of the playhead begins, whose pictures
+    /// are the last to go when memory is short (`trim`).
+    func beginPass() {
+        state.withLock { $0.passStart = $0.clock }
+    }
+
+    /// Lets go of pictures until the rest take `bytes` at most, for when
+    /// memory is short: first those from before the last pass of drawing
+    /// ahead, the least recently used first, then the pass's own from its
+    /// end. By use alone the pass's first would go first, which are the
+    /// frames at the playhead that play begins with.
+    func trim(toFit bytes: Int) {
+        state.withLock { state in
+            guard state.bytes > bytes else { return }
+            let start = state.passStart ?? .max
+            let order = state.entries.flatMap { slot, entries in entries.map { (slot: slot, used: $0.used) } }
+                .sorted { a, b in
+                    let isBefore = (a.used <= start, b.used <= start)
+                    if isBefore.0 != isBefore.1 { return isBefore.0 }
+                    return isBefore.0 ? a.used < b.used : a.used > b.used
+                }
+            for entry in order where state.bytes > bytes {
+                // No two are used at the same count of the clock.
+                guard let index = state.entries[entry.slot]?.firstIndex(where: { $0.used == entry.used }) else { continue }
+                Self.remove(index, of: entry.slot, from: &state)
+            }
+        }
+    }
+
+    private static func remove(_ index: Int, of slot: Slot, from state: inout State) {
+        guard let gone = state.entries[slot]?.remove(at: index) else { return }
+        state.bytes -= gone.bytes
+        if state.entries[slot]?.isEmpty == true { state.entries[slot] = nil }
     }
 
     /// Lets go of every picture.
@@ -203,6 +247,7 @@ final class ClipPictureCache: @unchecked Sendable {
             state.entries = [:]
             state.bytes = 0
             state.lastDrawn = [:]
+            state.passStart = nil
         }
     }
 

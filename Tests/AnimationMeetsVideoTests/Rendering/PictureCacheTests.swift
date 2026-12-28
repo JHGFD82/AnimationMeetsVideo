@@ -53,6 +53,18 @@ import Testing
         #expect(one.count == 0 && two.count == 0 && one.pixels == 0)
     }
 
+    @Test func shortOfMemoryTheLastUsedStay() {
+        let cache = PictureCache(pixelLimit: 400)
+        for key in ["a", "b", "c", "d"] { cache.setObject(picture(10), forKey: key as NSString) }
+        _ = cache.object(forKey: "a")
+        cache.trim(to: 0.5)
+        #expect(cache.pixels == 200)
+        #expect(cache.object(forKey: "a") != nil && cache.object(forKey: "d") != nil)
+        // Its limit is as it was.
+        for key in ["e", "f"] { cache.setObject(picture(10), forKey: key as NSString) }
+        #expect(cache.count == 4)
+    }
+
     /// Many uses of a few pictures, and many pictures through a small
     /// cache, keep the order and the count right as old uses are dropped.
     @Test func longRunsKeepTheOrder() {

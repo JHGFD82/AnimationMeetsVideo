@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TextEditEnding.install()
             // A click picks by the keys held at its press.
             ClickKeys.install()
+            // The caches give memory back before the system has to ask.
+            MemoryKeeper.shared.install()
         }
     }
 

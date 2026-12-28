@@ -84,6 +84,33 @@ private let frame = CMTime(value: 1, timescale: 24)
         #expect(same(frame, try harness.draw([dragged, below])))
     }
 
+    // F243: trimmed by use alone, the frames at the playhead went first.
+    @Test func shortOfMemoryTheFramesDrawnAheadNearestThePlayheadStay() throws {
+        var harness = CompositorHarness()
+        try harness.addSolid(track: 1, SIMD4(0.2, 0.3, 0.4, 1))
+        let kept = ClipPictureCache()
+        func clip(_ stops: Double) -> DrawClip { CompositorHarness.clip(track: 1, effects: [exposure(stops)]) }
+        func draw(_ clip: DrawClip) throws { _ = try harness.draw([clip], kept: kept, keeping: .all) }
+        let before = clip(0.1), ahead = [clip(0.2), clip(0.3), clip(0.4)]
+        try draw(before)
+        kept.beginPass()
+        for clip in ahead { try draw(clip) }
+        #expect(kept.counts.kept == 4)
+        let each = kept.counts.bytes / 4
+        /// Whether `clip`'s picture is still kept, drawing it if not.
+        func isKept(_ clip: DrawClip) throws -> Bool {
+            let hits = kept.counts.hits
+            try draw(clip)
+            return kept.counts.hits > hits
+        }
+        kept.trim(toFit: each * 2)
+        #expect(kept.counts.bytes == each * 2)
+        #expect(try isKept(ahead[0]))
+        #expect(try isKept(ahead[1]))
+        #expect(try !isKept(ahead[2]))
+        #expect(try !isKept(before))
+    }
+
     @Test func aKeptPictureIsTheRightWayUp() throws {
         var harness = CompositorHarness()
         // Light at the top, dark at the bottom.

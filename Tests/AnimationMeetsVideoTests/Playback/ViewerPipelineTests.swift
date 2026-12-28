@@ -531,6 +531,26 @@ import Testing
         #expect(h.player.keptShown.isEmpty)
     }
 
+    /// Critically short of memory, no timeline left is kept: going back
+    /// builds it again (F243).
+    @Test func shortOfMemoryATimelineLeftIsBuiltAgain() async throws {
+        for relief in [MemoryWatch.Relief.trim(to: 0.5), .empty] {
+            var h = Harness()
+            let nested = embedTimeline(in: &h)
+            h.builder.gate.open()
+            h.pipeline.send(.appeared(h.source(), at: .zero))
+            try await eventually { h.player.swapped.count == 1 }
+            try await settle(h)
+            h.pipeline.send(.timelineChanged(nested.source, at: .zero))
+            try await eventually { h.player.swapped.count == 2 }
+            // The last one left stays through a warning.
+            h.pipeline.letGoOfParked(relief)
+            h.pipeline.send(.timelineChanged(h.source(), at: .zero))
+            try await eventually { h.player.swapped.count == 3 }
+            #expect(h.pipeline.parkedBuildsUsed == (relief == .empty ? 0 : 1))
+        }
+    }
+
     /// Renders finished while away aren't in the kept build: it is shown
     /// at once, then built again with them once swapped in.
     @Test func rendersFinishedWhileAwayAreBuiltInAfterGoingBack() async throws {

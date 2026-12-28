@@ -35,8 +35,8 @@ actor StillImages {
     /// be scaled up that far before it softens.
     static let headroom = 2.0
     /// Roughly how many bytes of pictures are kept; the least recently used
-    /// go first beyond it.
-    static let budget = 1 << 30
+    /// go first beyond it. A sixteenth of the Mac's memory, at most 1 GB.
+    static let budget = Int(min(UInt64(1 << 30), ProcessInfo.processInfo.physicalMemory / 16))
 
     private struct Key: Hashable {
         var path: String
@@ -68,9 +68,14 @@ actor StillImages {
     }()
 
     init() {
-        MemoryWatch.shared.add(self) { [weak self] in
-            Task { await self?.forgetAll() }
-        }
+        MemoryWatch.shared.add(self, relieve: { [weak self] relief in
+            Task {
+                switch relief {
+                case .empty: await self?.forgetAll()
+                case .trim(let share): await self?.trim(toFit: Int(Double(Self.budget) * share))
+                }
+            }
+        })
     }
 
     /// How many pictures are kept.
@@ -109,7 +114,7 @@ actor StillImages {
     private func keep(_ picture: StillPicture, as key: Key) -> StillPicture {
         entries[key] = picture
         order.append(key)
-        trim()
+        trim(toFit: Int(Double(Self.budget) * MemoryWatch.shared.share))
         return picture
     }
 
@@ -176,9 +181,9 @@ actor StillImages {
         return StillPicture(buffer: buffer, page: page)
     }
 
-    private func trim() {
+    private func trim(toFit limit: Int) {
         var bytes = entries.values.reduce(0) { $0 + CVPixelBufferGetDataSize($1.buffer) }
-        while bytes > Self.budget, order.count > 1 {
+        while bytes > limit, order.count > 1 {
             let oldest = order.removeFirst()
             if let gone = entries.removeValue(forKey: oldest) { bytes -= CVPixelBufferGetDataSize(gone.buffer) }
         }

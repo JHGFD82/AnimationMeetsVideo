@@ -201,6 +201,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F240 | Every edit looked at each ProRes copy's file and at the footage it was made from, on the main thread and twice an edit, and compared every scene wanted with every copy | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerCopiesTests` | nonblocking |
 | F241 | Play, every edit and the render worker, four times a second, asked the disk whether each masked scene's mattes were made, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `SubjectMaskMakerTests` | nonblocking |
 | F242 | Every plan asked the disk for each piece's render, and listed the cache's folder, on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `RenderSchedulerTests` | nonblocking |
+| F243 | A warning that memory is low emptied every picture cache, which filled again at once; nothing was let go before a warning, or while the app was hidden, and each file ever shown in a filmstrip kept its reader for the session | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `MemoryWatchTests`, `ClipPictureCacheTests`, `ScrubCacheTests`, `ViewerPipelineTests` | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5426,6 +5427,18 @@ the plans as they are then: a deletion that ran late would keep an older
 plan's renders and delete a newer one's. The folder's size after each
 render is added up in the background too; it is evicted from only when
 over its cap.
+
+**F243 — *(fixed, not measured)* Memory was given back all at once, and
+only when asked for.** `MemoryWatch` now has the caches keep a share, half
+and then a quarter, and nothing only when memory is critical; holds them to
+it and draws nothing ahead for a while; and gives it back over minutes.
+`MemoryKeeper` cuts them down before the system warns, when the app holds
+over half the Mac's memory, and while it is hidden or long behind another
+(`docs/rendering.md`, "When memory runs short"). A trim of `ClipPictureCache`
+by use alone would have dropped the frames at the playhead first, since
+they are drawn first: it takes the pass drawn ahead from its end. The
+viewer's kept timelines and the filmstrips' generators, now 32 at most,
+hear it too.
 
 ### Fixed early in the review: detail
 

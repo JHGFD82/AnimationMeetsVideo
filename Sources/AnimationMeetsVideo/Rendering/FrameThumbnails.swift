@@ -19,6 +19,12 @@ enum FrameThumbnails {
     /// megabytes' worth, some two thousand filmstrip pictures across files.
     private static let cache = PictureCache(pixelLimit: 32_000_000)
     private static var generators: [String: AVAssetImageGenerator] = [:]
+    /// Which generators were used, the least recently first.
+    private static var generatorUses: [String] = []
+    /// How many generators are kept. Each holds its file open, with what
+    /// reads it, and every file ever shown had one for the session (F243
+    /// in docs/code-review-notes.md).
+    static let generatorLimit = 32
     /// The times pictures were made at, by the file's path and the size,
     /// in half points tall, to find the one nearest a time when that time
     /// has none. Asked on every move of a fast scrub.
@@ -40,8 +46,15 @@ enum FrameThumbnails {
     static func invalidate() {
         swaps.count += 1
         cache.removeAllObjects()
-        generators = [:]
+        letGoOfGenerators()
         madeTimes = [:]
+    }
+
+    /// Lets every generator go, to be made again when its file's next
+    /// picture is; one making a picture finishes it.
+    private static func letGoOfGenerators() {
+        generators = [:]
+        generatorUses = []
     }
 
     /// The picture `image(url:time:height:)` made, if it is still kept:
@@ -133,10 +146,17 @@ enum FrameThumbnails {
         return image
     }
 
-    /// Set up once and never changed, so requests can share it.
+    /// Set up once and never changed, so requests can share it. Kept until
+    /// `generatorLimit` others were used since, or memory runs short.
     private static func generator(for url: URL, pixels: Int) -> AVAssetImageGenerator {
         let key = "\(url.path)|\(pixels)"
+        generatorUses.removeAll { $0 == key }
+        generatorUses.append(key)
         if let existing = generators[key] { return existing }
+        if !MemoryWatch.shared.watches(swaps) {
+            MemoryWatch.shared.add(swaps) { MainActor.assumeIsolated { letGoOfGenerators() } }
+        }
+        while generatorUses.count > generatorLimit { generators[generatorUses.removeFirst()] = nil }
         let generator = AVAssetImageGenerator(asset: MediaFile.asset(at: url))
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero

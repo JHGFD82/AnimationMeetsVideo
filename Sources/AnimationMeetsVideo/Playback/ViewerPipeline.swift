@@ -253,6 +253,9 @@ final class ViewerPipeline {
                 self.handle(event)
             }
         }
+        MemoryWatch.shared.add(self, relieve: { [weak self] relief in
+            MainActor.assumeIsolated { self?.letGoOfParked(relief) }
+        })
     }
 
     /// The editor's pipeline: `playback`'s items, built for the viewer. It
@@ -437,6 +440,13 @@ final class ViewerPipeline {
     }
 
     // MARK: Parked timelines
+
+    /// Memory is short: keeps only the timeline left last, or none, each
+    /// with a build and a full-size picture. Those let go are built again
+    /// when they are shown.
+    func letGoOfParked(_ relief: MemoryWatch.Relief) {
+        parked.removeFirst(relief == .empty ? parked.count : max(0, parked.count - 1))
+    }
 
     /// Keeps the build of the timeline being left, and the picture on
     /// screen if its item is that timeline's as it is now.

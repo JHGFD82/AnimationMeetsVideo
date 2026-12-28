@@ -1,8 +1,9 @@
 import AppKit
 
 /// Pictures kept to be shown again at once, up to `pixelLimit` pixels in
-/// all, the least recently used going first past it; and all of them when
-/// the system warns that memory is low.
+/// all, the least recently used going first past it; and past a share of
+/// that when memory is short, or all of them when it is critically so
+/// (`MemoryWatch`).
 ///
 /// In place of `NSCache`, which may throw any entry away at any moment of
 /// its own choosing: on a busy Mac it dropped a timeline preview's
@@ -52,7 +53,14 @@ final class PictureCache {
         pictures[key] = Entry(picture: picture, pixels: size, stamp: 0)
         pixels += size
         touch(key)
-        while pixels > pixelLimit, pictures.count > 1, head < uses.count {
+        letGo(past: pixelLimit)
+        compact()
+    }
+
+    /// Lets the least recently used go while they are past `limit`, but for
+    /// the last.
+    private func letGo(past limit: Int) {
+        while pixels > limit, pictures.count > 1, head < uses.count {
             let use = uses[head]
             head += 1
             // The oldest use that is still its picture's last. The picture
@@ -62,6 +70,11 @@ final class PictureCache {
             pictures[use.key] = nil
             pixels -= entry.pixels
         }
+    }
+
+    /// Keeps the most recently used, up to `share` of the limit.
+    func trim(to share: Double) {
+        letGo(past: Int(Double(pixelLimit) * share))
         compact()
     }
 
@@ -96,14 +109,19 @@ final class PictureCache {
 
     // MARK: Memory
 
-    /// Every cache alive, which a warning that memory is low empties.
+    /// Every cache alive, which a shortage of memory reaches.
     private static let live = NSHashTable<PictureCache>.weakObjects()
 
     private static func watchMemory() {
         guard !MemoryWatch.shared.watches(live) else { return }
-        MemoryWatch.shared.add(live) {
-            MainActor.assumeIsolated { emptyAll() }
-        }
+        MemoryWatch.shared.add(live, relieve: { relief in
+            MainActor.assumeIsolated {
+                switch relief {
+                case .empty: emptyAll()
+                case .trim(let share): for cache in live.allObjects { cache.trim(to: share) }
+                }
+            }
+        })
     }
 
     /// What a warning that memory is low does: every cache (or those

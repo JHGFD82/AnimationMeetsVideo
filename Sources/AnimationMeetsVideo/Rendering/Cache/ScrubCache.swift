@@ -15,13 +15,15 @@ import Foundation
 /// at most `budget` bytes, letting go of the frames furthest from where it
 /// last rested first. Moving the playhead stops the reading but keeps the
 /// frames; play stops it too; a new item or an edit lets go of them all
-/// (`reset`). It waits while the Mac is hot or in Low Power Mode.
+/// (`reset`). It waits while the Mac is hot or in Low Power Mode, and for a
+/// while after a warning that memory is short (`MemoryWatch`).
 @MainActor
 final class ScrubCache {
     /// The widest a kept frame is, in pixels.
     static let longestSide = 640.0
-    /// The most the frames take: about seven seconds of 16:9 at 60 fps.
-    static let budget = 384 << 20
+    /// The most the frames take: a thirty-second of the Mac's memory, at
+    /// most 384 MB, about seven seconds of 16:9 at 60 fps.
+    static let budget = Int(min(UInt64(384 << 20), ProcessInfo.processInfo.physicalMemory / 32))
 
     var settleSeconds = 0.4
     var behindSeconds = 3.0
@@ -43,12 +45,15 @@ final class ScrubCache {
 
     init() {
         // Read again the next time the player rests.
-        MemoryWatch.shared.add(self) { [weak self] in
+        MemoryWatch.shared.add(self, relieve: { [weak self] relief in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.reset(frameRate: self.frameRate)
+                switch relief {
+                case .empty: self.reset(frameRate: self.frameRate)
+                case .trim(let share): self.trim(toFit: Int(Double(Self.budget) * share))
+                }
             }
-        }
+        })
     }
 
     /// Lets go of every frame: the timeline it read is gone or changed.
@@ -58,6 +63,17 @@ final class ScrubCache {
         frames.removeAll()
         keptBytes = 0
         self.frameRate = frameRate
+    }
+
+    /// Stops reading, and lets go of the frames furthest from where the
+    /// playhead last rested until the rest take `bytes` at most, for when
+    /// memory is short.
+    func trim(toFit bytes: Int) {
+        cancel()
+        guard keptBytes > bytes else { return }
+        for index in frames.keys.sorted(by: { abs($0 - center) > abs($1 - center) }) where keptBytes > bytes {
+            if let dropped = frames.removeValue(forKey: index) { keptBytes -= CVPixelBufferGetDataSize(dropped) }
+        }
     }
 
     /// Stops reading; what was read stays.
@@ -106,7 +122,7 @@ final class ScrubCache {
             start: CMTime(seconds: start, preferredTimescale: 600), end: CMTime(seconds: end, preferredTimescale: 600)
         )
         let generation = generation
-        let settle = settleSeconds
+        let settle = max(settleSeconds, MemoryWatch.shared.quietLeft)
         let handed = HandedOver(value: (composition, videoComposition))
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(settle))
@@ -160,7 +176,8 @@ final class ScrubCache {
         let index = index(of: time.seconds)
         if frames[index] != nil { return true }
         let size = CVPixelBufferGetDataSize(buffer)
-        while keptBytes + size > Self.budget {
+        let limit = Int(Double(Self.budget) * MemoryWatch.shared.share)
+        while keptBytes + size > limit {
             guard let furthest = frames.keys.max(by: { abs($0 - center) < abs($1 - center) }),
                   abs(furthest - center) > abs(index - center),
                   let dropped = frames.removeValue(forKey: furthest)
