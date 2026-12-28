@@ -57,7 +57,7 @@ struct LayerMediaDropDelegate: DropDelegate {
         // A drag SwiftUI started (a timeline's name) has no end of its own
         // to tell the session.
         session.end()
-        let urls = info.itemProviders(for: [.url])
+        let urls = info.urlProviders
         guard urls.isEmpty else {
             let onDropObjects = onDropObjects
             Task { @MainActor in

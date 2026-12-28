@@ -60,7 +60,7 @@ private struct NewLayerPlaceDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let x = info.location.x
         MediaDragSession.shared.end()
-        let urls = info.itemProviders(for: [.url]), texts = info.itemProviders(for: [.text])
+        let urls = info.urlProviders, texts = info.itemProviders(for: [.text])
         guard !urls.isEmpty || !texts.isEmpty else { return false }
         Task { @MainActor in
             let taken: Bool

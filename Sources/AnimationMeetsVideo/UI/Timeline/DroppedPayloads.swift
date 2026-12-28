@@ -38,4 +38,12 @@ extension DropInfo {
     @MainActor var makesClips: Bool {
         hasItemsConforming(to: [.url]) && ClipDropPayload.dragged?.makesClips != false
     }
+
+    /// What was dropped as URLs; empty for media, which is text. Asked for
+    /// a type a dropped item doesn't have, `itemProviders(for:)` still gives
+    /// a provider for the item, with nothing in it, so its being empty says
+    /// nothing of what was dropped.
+    var urlProviders: [NSItemProvider] {
+        itemProviders(for: [.url]).filter { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }
+    }
 }

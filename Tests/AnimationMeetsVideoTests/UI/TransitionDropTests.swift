@@ -18,6 +18,16 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
         draggingPasteboard.writeObjects([url as NSURL])
     }
 
+    /// Media from the browser or the clip bin, as their strips write it.
+    init(_ media: MediaDragPayload, over window: NSWindow) {
+        self.window = window
+        super.init()
+        let item = NSPasteboardItem()
+        item.setString(media.text, forType: .string)
+        draggingPasteboard.clearContents()
+        draggingPasteboard.writeObjects([item])
+    }
+
     var draggingDestinationWindow: NSWindow? { window }
     var draggingSourceOperationMask: NSDragOperation { .every }
     var draggedImageLocation: NSPoint { draggingLocation }
@@ -183,7 +193,10 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
 
     /// A row of two clips of a file meeting at 4 s, with a second to spare
     /// on each side of the cut, joined by a transition or not.
-    private func rowOfTwo(joined: Bool, onDropObjects: @escaping ([ClipDropPayload], CMTime) -> Void = { _, _ in }) -> (view: some View, cut: CGFloat) {
+    private func rowOfTwo(
+        joined: Bool, onDropScenes: @escaping ([MediaDragPayload], CMTime) -> Bool = { _, _ in false },
+        onDropObjects: @escaping ([ClipDropPayload], CMTime) -> Void = { _, _ in }
+    ) -> (view: some View, cut: CGFloat) {
         let spare: Int64 = 24, pixelsPerSecond: CGFloat = 50
         var project = EditingProject.empty
         let timelineID = project.rootTimelineID
@@ -209,7 +222,7 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
             resolveMove: { _, _, start in ClipMovePreview(start: start, layerID: nil, offsetY: 0) },
             onMoveClip: { _, _, _ in true },
             onMoveClipToNewLayer: { _, _, _ in false }, onDraggingClip: { _ in }, pushed: [:], onMovePreview: { _ in },
-            onDropScenes: { _, _ in false }, onDropObjects: onDropObjects, onEditJoint: { _ in },
+            onDropScenes: onDropScenes, onDropObjects: onDropObjects, onEditJoint: { _ in },
             onTrimClipStart: { _, _ in true }, onTrimClipEnd: { _, _ in true },
             onRetimeClip: { _, _, _ in true }, onLoopClip: { _, _, _ in true }, onSetIteration: { _, _ in true }, sceneTracks: { [:] }, onSetTransition: { _, _, _ in }, onRemoveTransition: { _, _ in },
             onSelectTransition: { _, _ in }, onSetTransitionCurve: { _, _, _ in }, onDetachAudio: { _ in }, tool: .arrow, snap: { $0 },
@@ -305,10 +318,10 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
     /// area's behind it.
     @Test func aShapeLandsOnALayersEmptyPart() async throws {
         let heard = Objects(), shape = ShapeDragPayload(timelineID: UUID(), clipID: UUID())
-        let (view, _) = rowOfTwo(joined: false) { payloads, time in
+        let (view, _) = rowOfTwo(joined: false, onDropObjects: { payloads, time in
             heard.shapes = payloads.compactMap(\.shape)
             heard.seconds = time.seconds
-        }
+        })
         try dropShape(shape, on: view, size: CGSize(width: 600, height: 40), at: NSPoint(x: 500, y: 20))
         try await waitUntil("the shape to land") { !heard.shapes.isEmpty }
         #expect(heard.shapes == [shape])
@@ -325,6 +338,75 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
         try dropShape(shape, on: view, size: CGSize(width: 600, height: 80), at: NSPoint(x: 120, y: 40))
         try await waitUntil("the shape to land") { !heard.shapes.isEmpty }
         #expect(heard.shapes == [shape])
+        #expect(heard.seconds == 120)
+    }
+
+    @MainActor private final class Media {
+        var pieces: [MediaPiece] = []
+        var binClipIDs: [UUID] = []
+        var seconds: Double?
+    }
+
+    /// Drops media on `view` at a point, on whatever AppKit would.
+    private func dropMedia(_ media: MediaDragPayload, on view: some View, size: CGSize, at point: NSPoint) throws {
+        let session = MediaDragSession.shared
+        let dragText = session.dragText
+        session.dragText = { media.text }
+        session.begin(media.pieces, isFromBin: !media.binClipIDs.isEmpty)
+        defer {
+            session.end()
+            session.dragText = dragText
+        }
+        let host = NSHostingView(rootView: view)
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let drag = FakeDrag(media, over: window)
+        drag.draggingLocation = point
+        let target = try #require(Self.dropView(at: point, in: host))
+        _ = target.draggingEntered(drag)
+        let operation = target.draggingUpdated(drag)
+        #expect(operation == .copy)
+        _ = target.prepareForDragOperation(drag)
+        let taken = target.performDragOperation(drag)
+        #expect(taken)
+    }
+
+    private static func media(fromBin: Bool) -> MediaDragPayload {
+        let piece = MediaPiece(assetID: UUID(), start: .zero, end: CMTime(value: 2, timescale: 1))
+        return MediaDragPayload(pieces: [piece], binClipIDs: fromBin ? [UUID()] : [])
+    }
+
+    /// The targets that take shapes, as URLs, still take media, as text.
+    @Test(arguments: [false, true]) func mediaLandsOnALayersEmptyPart(fromBin: Bool) async throws {
+        let heard = Media(), media = Self.media(fromBin: fromBin)
+        let (view, _) = rowOfTwo(joined: false, onDropScenes: { payloads, time in
+            heard.pieces = payloads.flatMap(\.pieces)
+            heard.binClipIDs = payloads.flatMap(\.binClipIDs)
+            heard.seconds = time.seconds
+            return true
+        })
+        try dropMedia(media, on: view, size: CGSize(width: 600, height: 40), at: NSPoint(x: 500, y: 20))
+        try await waitUntil("the media to land") { !heard.pieces.isEmpty }
+        #expect(heard.pieces == media.pieces)
+        #expect(heard.binClipIDs == media.binClipIDs)
+        #expect(heard.seconds == 10)
+    }
+
+    @Test(arguments: [false, true]) func mediaLandsUnderTheLayers(fromBin: Bool) async throws {
+        let heard = Media(), media = Self.media(fromBin: fromBin)
+        let view = NewLayerDropRow(height: 80, kind: .video, edge: LayerEdgeModel(), onDrop: { payloads, x in
+            heard.pieces = payloads.flatMap(\.pieces)
+            heard.binClipIDs = payloads.flatMap(\.binClipIDs)
+            heard.seconds = Double(x)
+            return true
+        }, onDropObjects: { _, _ in false })
+        try dropMedia(media, on: view, size: CGSize(width: 600, height: 80), at: NSPoint(x: 120, y: 40))
+        try await waitUntil("the media to land") { !heard.pieces.isEmpty }
+        #expect(heard.pieces == media.pieces)
+        #expect(heard.binClipIDs == media.binClipIDs)
         #expect(heard.seconds == 120)
     }
 }
