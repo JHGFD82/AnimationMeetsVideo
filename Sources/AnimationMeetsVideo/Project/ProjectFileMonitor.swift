@@ -16,16 +16,37 @@ final class ProjectFileMonitor {
         fileprivate var digest: Data
     }
 
+    /// A package's file as it was at one moment, to watch it from.
+    struct Baseline: Sendable {
+        fileprivate var stamp: FileStamp?
+        fileprivate var digest: Data?
+
+        /// The file of the package at `url` as it is now. Reads and hashes
+        /// all of it.
+        init(package url: URL) {
+            let file = url.appending(path: ProjectStore.projectFileName)
+            stamp = FileStamp(url: file)
+            digest = (try? Data(contentsOf: file)).map(ProjectFileMonitor.digest)
+        }
+
+        /// The same, read away from the main thread, which a big project's
+        /// file held up at each save (F245 in docs/code-review-notes.md).
+        static func read(package url: URL) async -> Baseline {
+            await Task.detached(priority: .userInitiated) { Baseline(package: url) }.value
+        }
+    }
+
     private var fileURL: URL?
     private var knownStamp: FileStamp?
     private var knownDigest: Data?
 
-    /// Starts watching a package, taking its file as it is now as the baseline.
-    func track(package url: URL) {
-        let file = url.appending(path: ProjectStore.projectFileName)
-        fileURL = file
-        knownStamp = FileStamp(url: file)
-        knownDigest = (try? Data(contentsOf: file)).map(Self.digest)
+    /// Starts watching a package, taking its file as it is now as the
+    /// baseline, or as it was at `baseline`.
+    func track(package url: URL, from baseline: Baseline? = nil) {
+        let baseline = baseline ?? Baseline(package: url)
+        fileURL = url.appending(path: ProjectStore.projectFileName)
+        knownStamp = baseline.stamp
+        knownDigest = baseline.digest
     }
 
     /// Goes on watching the same file where its package was moved, keeping
@@ -61,7 +82,7 @@ final class ProjectFileMonitor {
         knownDigest = change.digest
     }
 
-    private static func digest(_ data: Data) -> Data {
+    nonisolated private static func digest(_ data: Data) -> Data {
         Data(SHA256.hash(data: data))
     }
 }

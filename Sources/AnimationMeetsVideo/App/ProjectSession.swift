@@ -433,6 +433,7 @@ final class ProjectSession {
                     await ProjectStore.markBackupsSeenQueued(in: url)
                 }
             }
+            let baseline = await ProjectFileMonitor.Baseline.read(package: url)
             // Closed while the autosave loaded: as above.
             guard !isClosed else {
                 lock.release()
@@ -453,7 +454,7 @@ final class ProjectSession {
             lastBackupAt = .now
             autosaveStatus.succeeded()
             projectLock = lock
-            fileMonitor.track(package: url)
+            fileMonitor.track(package: url, from: baseline)
             setProjectURL(url)
             ProjectWindows.shared.remember(url)
             analysis.reset(
@@ -627,6 +628,7 @@ final class ProjectSession {
                 originalScores: unsavedResults.originalScoreTracks, sources: unsavedResults.sources, discardingBeats: unsavedResults.discardedBeats,
                 invalidatingScores: unsavedResults.invalidatedScores, previousPackageURL: projectURL
             )
+            let baseline = await ProjectFileMonitor.Baseline.read(package: url)
             analysis.markSaved(unsavedResults)
             analysis.dropForgottenReferences(in: saved)
             await copyReferenceData(of: pasted, into: url)
@@ -643,7 +645,7 @@ final class ProjectSession {
                 return true
             }
             projectLock = lock
-            fileMonitor.track(package: url)
+            fileMonitor.track(package: url, from: baseline)
             unreadableOnce = nil
             unreadableChange = nil
             changeWaitingForLocks = nil

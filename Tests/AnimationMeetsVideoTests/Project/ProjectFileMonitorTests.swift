@@ -62,6 +62,21 @@ import Testing
         #expect(monitor.pendingChange() == nil)
     }
 
+    // F245: the baseline is read in the background after a save. What is
+    // written over the file once it has been read is a change.
+    @Test func whatIsWrittenAfterTheBaselineIsAChange() async throws {
+        let package = try makePackage("saved by the app")
+        defer { try? FileManager.default.removeItem(at: package) }
+        let baseline = await ProjectFileMonitor.Baseline.read(package: package)
+        let monitor = ProjectFileMonitor()
+        monitor.track(package: package, from: baseline)
+        #expect(monitor.pendingChange() == nil)
+
+        try write("written by another program", to: package)
+        monitor.track(package: package, from: baseline)
+        #expect(monitor.pendingChange() != nil)
+    }
+
     @Test func aMissingFileOrNoPackageIsIgnored() throws {
         let package = try makePackage("one")
         let monitor = ProjectFileMonitor()
