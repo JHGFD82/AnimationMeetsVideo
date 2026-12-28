@@ -36,7 +36,7 @@ import Testing
         let kept = try #require(still.url)
         #expect(kept.deletingLastPathComponent().lastPathComponent == ProjectStore.mediaFolderName)
         #expect(kept.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == package.standardizedFileURL)
-        let inserted = fixture.project.insertFreezeFrame(still, for: target, in: tl)
+        let inserted = fixture.project.placeFreezeFrame(still, for: target, in: tl)
         #expect(inserted != nil)
 
         let composed = try await fixture.build()

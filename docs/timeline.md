@@ -1386,10 +1386,10 @@ stalled (code-review-notes.md, F138).
 
 ## Freeze frames
 
-**Built** (`EditingProject.freezeFrameTarget` and `insertFreezeFrame` in
+**Built** (`EditingProject.freezeFrameTarget` and `addFreezeFrame` in
 `Model/FreezeFrames.swift`, `FreezeFrameCapture` in `Project/`). Clip >
-Add Freeze Frame (⌥F, as in Final Cut) holds the frame at the playhead
-for 2 seconds:
+Add Freeze Frame (⌥F, as in Final Cut) keeps the frame at the playhead as
+a still in Assets:
 
 - **Which clip.** A clip playing video footage at the playhead's frame,
   from its first frame up to its end: among the selected clips when any
@@ -1414,20 +1414,16 @@ for 2 seconds:
   compositor draws encoded values. Converting them drew a frame at 45 as
   64. HDR frames are read with the generator matching the source; that
   path has no test with HDR footage yet.
-- **Where it goes.** At the playhead on the clip's layer. The clip is
-  split there (unless that is its first frame) and everything from there
-  on the layer moves 2 s later, to whole frames, so the clip carries on
-  after the freeze. Other layers don't move.
-- **What it keeps.** The clip's effects, anchor point, shutter, color and
-  whether it is on, each keyframed value held at its value at that frame,
-  so nothing animated moves while the frame is held. No sound, speed,
-  transitions or music attachment: a still has none.
+- **Where it goes.** Into the project's assets, where the browser picks it
+  and scrolls to it, ready to be dragged in. The timeline stays as it is.
+  It used to go in at the playhead for 2 seconds, which moved everything
+  after it on the layer later. It has none of the clip's effects.
 - **Its subject.** The still remembers which frame of which video it is
   (`MediaClip.frozenFrom`, saved with the project), so a Subject Mask on
   it cuts as it does on the clip
   ([subject-mask.md](subject-mask.md#freeze-frames)).
-- **Undo** names it "Add Freeze Frame to …". The frame is read before the
-  edit is made; if the clip has moved or gone by then, nothing is added,
+- **Undo** names it "Add Freeze Frame of …". The frame is read before the
+  edit is made; if the video has left the project by then, nothing is added,
   the picture is deleted and an alert says so.
 
 ## Following the music

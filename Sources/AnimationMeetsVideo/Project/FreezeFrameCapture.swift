@@ -19,8 +19,8 @@ enum FreezeFrameError: LocalizedError, Equatable {
 
 /// Makes the still a freeze frame plays (docs/timeline.md, "Freeze
 /// frames"): the frame of a video asset written to a PNG, kept with the
-/// project, and imported. `EditingProject.insertFreezeFrame` puts it on
-/// the timeline.
+/// project, and imported. `EditingProject.addFreezeFrame` puts it
+/// among the assets.
 enum FreezeFrameCapture {
     /// Where a freeze frame is kept for a project not saved yet, as
     /// recordings are (`AudioRecorder.recordingsFolder`).

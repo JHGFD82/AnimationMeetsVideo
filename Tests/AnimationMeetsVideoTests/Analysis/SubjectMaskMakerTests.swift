@@ -63,7 +63,7 @@ import Testing
             name: "f", kind: .image, url: fixture.directory.appending(path: "f.png"), duration: MediaClip.stillLength,
             frameRate: 0, colorSpace: .rec709, codecName: "PNG"
         )
-        let made = fixture.project.insertFreezeFrame(still, for: target, in: fixture.timelineID)
+        let made = fixture.project.placeFreezeFrame(still, for: target, in: fixture.timelineID)
         let freezeID = try #require(made)
         #expect(SubjectMaskMaker.stretches(in: fixture.project) == playing)
         let timeline = try #require(fixture.project.timeline(id: fixture.timelineID))

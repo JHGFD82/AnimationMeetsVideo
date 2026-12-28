@@ -251,8 +251,8 @@ movie.
 
 A [freeze frame](timeline.md#freeze-frames) is a still, but it knows the
 frame of video it was read from (`FrozenFrame`), and is cut with that
-frame's matte: the same one the clip on either side is cut with, so the
-edge doesn't jump where the freeze begins, and fixes made on either show
+frame's matte: the same one the clip it is of is cut with, so the edge
+doesn't jump where the two meet, and fixes made on either show
 on both. Its video's scene is made for it even where nothing else plays
 it. An adjustment clip's Subject Mask follows one as it does footage.
 

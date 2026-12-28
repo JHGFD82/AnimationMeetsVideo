@@ -192,17 +192,10 @@ import Testing
         }
     }
 
-    @Test func aFreezeFrameCutsTheLoop() throws {
-        var l = Looped()
+    @Test func aFreezeFrameIsOfTheFrameTheLoopShows() throws {
+        let l = Looped()
         let target = try #require(l.project.freezeFrameTarget(in: l.timelineID, at: time(125), selected: []))
         #expect(target.shownTime == time(45))
-        let still = MediaClip(
-            name: "Freeze", kind: .image, url: nil, duration: time(48), frameRate: 24, colorSpace: .rec709, codecName: "PNG"
-        )
-        l.project.insertFreezeFrame(still, for: target, in: l.timelineID, lasting: time(48))
-        #expect(l.clips.map(\.startOffset) == [time(100), time(125), time(173)])
-        #expect(l.clips[1].loop == nil && l.clips[0].loop != nil && l.clips[2].loop != nil)
-        #expect(l.shown[173]?[0] == 45)
     }
 
     // MARK: Taking it apart

@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import AnimationMeetsVideo
 
-/// Where Add Freeze Frame puts the still it makes, and what it keeps of
-/// the clip (`EditingProject.insertFreezeFrame`).
+/// Which frame Add Freeze Frame takes, and the still it adds to the
+/// assets (`EditingProject.addFreezeFrame`).
 @Suite struct FreezeFrameTests {
     private static func seconds(_ value: Int64) -> CMTime { CMTime(value: value, timescale: 1) }
 
@@ -41,59 +41,17 @@ import Testing
         project.timeline(id: project.rootTimelineID)?.layer(id: layer)?.clips ?? []
     }
 
-    @Test func splitsTheClipAndPushesTheRestLater() throws {
-        var (project, layer, first, second) = try Self.twoClips()
-        let tl = project.rootTimelineID
+    @Test func theStillIsAddedToTheAssetsAlone() throws {
+        var (project, _, first, _) = try Self.twoClips()
+        let tl = project.rootTimelineID, timelines = project.timelines
         let target = try #require(project.freezeFrameTarget(in: tl, at: Self.seconds(1), selected: []))
         #expect(target.clipID == first)
         #expect(target.sourceTime == Self.seconds(1))
         let still = Self.still()
-        let made2 = project.insertFreezeFrame(still, for: target, in: tl)
-        let freezeID = try #require(made2)
-
-        #expect(project.mediaClip(id: still.id) != nil)
-        let clips = Self.clips(project, layer)
-        #expect(clips.count == 4)
-        // Before: 0–1 s of the footage; the freeze 1–3 s; the rest of the
-        // footage 3–6 s; the clip after moved from 5 s to 7 s.
-        #expect(clips[0].startOffset == .zero)
-        #expect(clips[0].endOffset == Self.seconds(1))
-        #expect(clips[1].id == freezeID)
-        #expect(clips[1].source == .media(still.id))
-        #expect(clips[1].startOffset == Self.seconds(1))
-        #expect(clips[1].endOffset == Self.seconds(3))
-        #expect(clips[2].startOffset == Self.seconds(3))
-        #expect(clips[2].trimStart == Self.seconds(1))
-        #expect(clips[2].endOffset == Self.seconds(6))
-        #expect(clips[3].id == second)
-        #expect(clips[3].startOffset == Self.seconds(7))
-    }
-
-    @Test func onTheClipsFirstFrameItGoesBeforeTheWholeClip() throws {
-        var (project, layer, first, _) = try Self.twoClips()
-        let tl = project.rootTimelineID
-        let target = try #require(project.freezeFrameTarget(in: tl, at: .zero, selected: []))
-        project.insertFreezeFrame(Self.still(), for: target, in: tl)
-        let clips = Self.clips(project, layer)
-        #expect(clips.count == 3)
-        #expect(clips[0].startOffset == .zero)
-        #expect(clips[0].endOffset == Self.seconds(2))
-        #expect(clips[1].id == first)
-        #expect(clips[1].startOffset == Self.seconds(2))
-        #expect(clips[1].trimStart == .zero)
-    }
-
-    @Test func lastsWholeFramesOnAnNTSCTimeline() throws {
-        var (project, layer, _, _) = try Self.twoClips()
-        let tl = project.rootTimelineID
-        project.timelines[0].frameRate = 29.97
-        let frame = CMTime(value: 1001 * 30, timescale: 30000)
-        let target = try #require(project.freezeFrameTarget(in: tl, at: frame, selected: []))
-        let made3 = project.insertFreezeFrame(Self.still(), for: target, in: tl)
-        let id = try #require(made3)
-        let freeze = try #require(Self.clips(project, layer).first(id: id))
-        // 2 s is 59.94 frames: it lasts 60.
-        #expect(freeze.placedDuration == CMTime(value: 1001 * 60, timescale: 30000))
+        let added = project.addFreezeFrame(still, of: target)
+        #expect(added)
+        #expect(project.mediaClip(id: still.id)?.frozenFrom?.assetID == target.assetID)
+        #expect(project.timelines == timelines)
     }
 
     /// The still knows which frame of the video it is, until it is another
@@ -109,7 +67,7 @@ import Testing
         let target = try #require(project.freezeFrameTarget(in: tl, at: Self.seconds(1), selected: []))
         var still = Self.still()
         still.url = URL(filePath: "/freeze.png")
-        project.insertFreezeFrame(still, for: target, in: tl)
+        project.addFreezeFrame(still, of: target)
         let kept = try #require(project.mediaClip(id: still.id))
         #expect(kept.frozenFrom == FrozenFrame(assetID: assetID, time: Self.seconds(1)))
         // Frame 24, two later in the realigned file.
@@ -163,58 +121,24 @@ import Testing
         #expect(target.sourceTime == CMTimeSubtract(Self.seconds(3), frame))
     }
 
-    @Test func keepsTheLookHeldAtThatMoment() throws {
-        var (project, layer, first, _) = try Self.twoClips()
-        let tl = project.rootTimelineID
-        var effect = Effect(kind: .transform, controls: [])
-        var rotation = EffectControl(kind: .rotation)
-        rotation.number = AnimatedValue(ComponentValue(values: [0]))
-        rotation.number.setAnimated(true, at: .zero)
-        rotation.number.set(ComponentValue(values: [0]), at: .zero)
-        rotation.number.set(ComponentValue(values: [100]), at: Self.seconds(2))
-        effect.controls.append(rotation)
-        project.editClip(first, in: tl) {
-            $0.effects = [effect]
-            $0.color = BarColor(0xD03D3D)
-            $0.volume = AnimatedValue(-6)
-        }
-        let target = try #require(project.freezeFrameTarget(in: tl, at: Self.seconds(1), selected: []))
-        let made9 = project.insertFreezeFrame(Self.still(), for: target, in: tl)
-        let id = try #require(made9)
-        let freeze = try #require(Self.clips(project, layer).first(id: id))
-        let held = try #require(freeze.effects.first?.controls.first?.number)
-        #expect(held.keyframes.isEmpty)
-        #expect(held.value.values == [50])
-        #expect(freeze.color == BarColor(0xD03D3D))
-        // A still has no sound, so none of the clip's comes with it.
-        #expect(freeze.volume == AnimatedValue(0))
-        #expect(freeze.transitionIn == nil && freeze.transitionOut == nil)
-    }
-
-    @Test func aClipGoneSinceTheFrameWasReadChangesNothing() throws {
-        var (project, layer, first, _) = try Self.twoClips()
+    @Test func aVideoGoneSinceTheFrameWasReadChangesNothing() throws {
+        var (project, _, _, _) = try Self.twoClips()
         let tl = project.rootTimelineID
         let target = try #require(project.freezeFrameTarget(in: tl, at: Self.seconds(1), selected: []))
-        project.deleteClip(first, in: tl, layer: layer)
+        project.timelines[0].layers = []
+        project.clips.removeAll { $0.id == target.assetID }
         let before = project
-        let still = Self.still()
-        let inserted = project.insertFreezeFrame(still, for: target, in: tl)
-        #expect(inserted == nil)
+        let added = project.addFreezeFrame(Self.still(), of: target)
+        #expect(!added)
         #expect(project == before)
     }
 
     @Test func undoNamesIt() throws {
         var (project, _, _, _) = try Self.twoClips()
-        let tl = project.rootTimelineID
         let before = project
-        let target = try #require(project.freezeFrameTarget(in: tl, at: Self.seconds(1), selected: []))
-        project.insertFreezeFrame(Self.still(), for: target, in: tl)
+        let target = try #require(project.freezeFrameTarget(in: project.rootTimelineID, at: Self.seconds(1), selected: []))
+        project.addFreezeFrame(Self.still(), of: target)
         let name = ProjectChange.step(from: before, to: project)?.name ?? ""
-        #expect(name.hasPrefix("Add Freeze Frame to"))
-
-        var atStart = before
-        let first = try #require(atStart.freezeFrameTarget(in: tl, at: .zero, selected: []))
-        atStart.insertFreezeFrame(Self.still(), for: first, in: tl)
-        #expect(ProjectChange.step(from: before, to: atStart)?.name == "Add Freeze Frame")
+        #expect(name.hasPrefix("Add Freeze Frame of"), "\(name)")
     }
 }

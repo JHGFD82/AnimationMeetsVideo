@@ -73,7 +73,7 @@ import Testing
         let target = try #require(fixture.project.freezeFrameTarget(in: timelineID, at: CMTime(value: 12, timescale: 24), selected: []))
         let video = try #require(fixture.project.mediaClip(id: target.assetID))
         let still = try await FreezeFrameCapture.capture(video, at: target.shownTime, packageURL: nil, unsaved: fixture.directory)
-        let made = fixture.project.insertFreezeFrame(still, for: target, in: timelineID)
+        let made = fixture.project.placeFreezeFrame(still, for: target, in: timelineID)
         let freezeID = try #require(made)
         var maskedID = freezeID
         if byAdjustment {
@@ -119,7 +119,7 @@ import Testing
         fixture.project.editClip(clipID, in: fixture.timelineID) { $0.effects = [Effect(kind: .subjectMask)] }
         let target = try #require(fixture.project.freezeFrameTarget(in: fixture.timelineID, at: CMTime(value: 12, timescale: 24), selected: []))
         let still = try await FreezeFrameCapture.capture(video, at: target.shownTime, packageURL: nil, unsaved: fixture.directory)
-        fixture.project.insertFreezeFrame(still, for: target, in: fixture.timelineID)
+        fixture.project.placeFreezeFrame(still, for: target, in: fixture.timelineID)
         // The first quarter of the file's width: the top quarter, upright.
         for frame in [6, 12] { try SubjectMaskStore.shared.write(matte { x, _ in x < 32 }, of: url, frame: frame) }
         let composed = try await fixture.build()

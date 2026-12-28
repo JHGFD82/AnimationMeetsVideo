@@ -34,7 +34,7 @@ struct KeyboardShortcutsView: View {
         Group(title: "Editing clips", shortcuts: [
             Shortcut(keys: "⌘B", does: "Split the selected clips at the playhead"),
             Shortcut(keys: "⇧⌘B", does: "Split every clip at the playhead"),
-            Shortcut(keys: "⌥F", does: "Hold the frame at the playhead for 2 seconds (Add Freeze Frame)"),
+            Shortcut(keys: "⌥F", does: "Keep the frame at the playhead as a still in Assets (Add Freeze Frame)"),
             Shortcut(keys: ", .", does: "Nudge the selection a frame; ten with ⇧"),
             Shortcut(keys: "M", does: "Mark the selected clips or section at the playhead, or the timeline with nothing selected; again to take the marker away"),
             Shortcut(keys: "⇧M ⇧⌘M", does: "Go to the next marker, or the one before"),

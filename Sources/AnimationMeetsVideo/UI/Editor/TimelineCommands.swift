@@ -20,9 +20,8 @@ struct TimelineActions {
     /// none is selected), and every clip there.
     var splitAtPlayhead: () -> Void
     var splitAllAtPlayhead: () -> Void
-    /// Holds the frame at the playhead of the clip of video there for a
-    /// while, pushing the rest of the clip later (see
-    /// `EditingProject.insertFreezeFrame`).
+    /// Keeps the frame at the playhead of the clip of video there as a
+    /// still in Assets (see `EditingProject.addFreezeFrame`).
     var addFreezeFrame: () -> Void
     /// Moves the selected clip a number of frames, earlier when negative.
     var nudge: (Int) -> Void

@@ -313,20 +313,6 @@ private struct Describer {
     private func clipsAddedOrRemoved(
         added: [PlacedClip], removed: [PlacedClip], in timeline: Timeline, before: EditingProject, after: EditingProject
     ) -> Found {
-        // A freeze frame: one clip of a still that is new in this step,
-        // with the halves of the clip it was split from, if it was.
-        let newStills = added.filter { placed in
-            guard case .media(let id) = placed.clip.source else { return false }
-            return before.mediaClip(id: id) == nil && after.mediaClip(id: id)?.kind == .image
-        }
-        if newStills.count == 1, removed.count <= 1 {
-            let halves = added.filter { $0.clip.id != newStills[0].clip.id }
-            let split = removed.first.map { gone in halves.count == 2 && halves.allSatisfy { $0.clip.source == gone.clip.source } }
-            if split ?? halves.isEmpty {
-                let label = removed.first.map { " to \(clipLabel($0.clip, in: before))" } ?? ""
-                return Found(name: "Add Freeze Frame\(label)", what: "freeze-frame", ids: added.map(\.clip.id))
-            }
-        }
         if removed.isEmpty {
             let ids = added.map(\.clip.id)
             if let taken = loopTakenApart(added: added, in: timeline, before: before) { return taken }
@@ -633,6 +619,10 @@ private struct Describer {
         let afterIDs = after.map(\.id)
         let added = after.filter { !beforeIDs.contains($0.id) }
         if !added.isEmpty {
+            if added.count == 1, let from = added[0].frozenFrom {
+                let label = before.first { $0.id == from.assetID }.map { " of \(fileLabel($0))" } ?? ""
+                return Found(name: "Add Freeze Frame\(label)", what: "freeze-frame", ids: [added[0].id])
+            }
             let name = added.count == 1 ? "Import \(fileLabel(added[0]))" : "Import \(added.count) Files"
             return Found(name: name, what: "import", ids: added.map(\.id))
         }

@@ -2,10 +2,10 @@ import CoreMedia
 import Foundation
 
 // Freeze frames (docs/timeline.md, "Freeze frames"): the frame of a video
-// clip at the playhead, held. The frame is written to a picture file and
-// imported as a still (`FreezeFrameCapture`), so it is drawn, exported,
-// replaced and trimmed as any still is; this is where it goes on the
-// timeline.
+// clip at the playhead, as a still among the project's assets. The frame is
+// written to a picture file and imported (`FreezeFrameCapture`), so it is
+// placed, drawn, exported, replaced and trimmed as any still is; this is
+// which frame, and what is known of it.
 
 /// The frame of video a freeze frame's still is: what is known of that
 /// frame, its subject's matte, is so of the still.
@@ -21,7 +21,7 @@ struct FreezeFrameTarget: Equatable {
     var layerID: UUID
     var clipID: UUID
     var assetID: UUID
-    /// The timeline frame the freeze goes in at, on the frame grid.
+    /// The timeline frame that shows it, on the frame grid.
     var time: CMTime
     /// The moment of the source that frame shows
     /// (`TimelineClip.shownSourceTime`), in the asset's original time.
@@ -32,10 +32,6 @@ struct FreezeFrameTarget: Equatable {
 }
 
 extension EditingProject {
-    /// How long a freeze frame lasts when it is added; it can then be
-    /// trimmed to any length, as any still can.
-    static let freezeFrameLength = CMTime(value: 2, timescale: 1)
-
     /// The clip Add Freeze Frame acts on with the playhead at `time`: of
     /// the clips that play footage from a video file at that frame, a
     /// selected one when `selected` names any (as a split at the playhead
@@ -62,47 +58,20 @@ extension EditingProject {
         return nil
     }
 
-    /// Adds `still`, the frame `target` names, to the project and puts it
-    /// on the target's layer at the target's time for `length` (to whole
-    /// frames): the clip is split there, unless that is its first frame,
-    /// and every clip from there on the layer moves later by the length,
-    /// so the freeze plays and the clip carries on after it. The freeze
-    /// keeps the clip's look, held as it was at that frame
-    /// (`TimelineClip.frozen(at:)`).
+    /// Adds `still`, the frame `target` names, to the project's assets,
+    /// knowing which frame of which video it is. No timeline changes: a
+    /// held frame put in pushed all that came after it later, and where it
+    /// goes and for how long is for the person to say.
     ///
-    /// Returns the new clip's ID; nil, with nothing changed, when the clip
-    /// has gone from there since the frame was read.
+    /// False, with nothing changed, when the video has gone from the
+    /// project since the frame was read.
     @discardableResult
-    mutating func insertFreezeFrame(
-        _ still: MediaClip, for target: FreezeFrameTarget, in timelineID: UUID, lasting length: CMTime = freezeFrameLength
-    ) -> UUID? {
-        guard let timeline = timeline(id: timelineID),
-              let clip = timeline.layer(id: target.layerID)?.clips.first(id: target.clipID),
-              clip.source == .media(target.assetID),
-              clip.startOffset <= target.time, target.time < clip.endOffset,
-              still.kind == .image
-        else { return nil }
-        let length = CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(length, .nearest))
+    mutating func addFreezeFrame(_ still: MediaClip, of target: FreezeFrameTarget) -> Bool {
+        guard still.kind == .image, mediaClip(id: target.assetID) != nil, mediaClip(id: still.id) == nil else { return false }
         var still = still
         still.frozenFrom = FrozenFrame(assetID: target.assetID, time: target.shownTime)
-        if mediaClip(id: still.id) == nil { addMedia(still) }
-
-        var freeze = clip.frozen(at: target.sourceTime)
-        freeze.source = .media(still.id)
-        freeze.becomeCopy(of: clip)
-        freeze.startOffset = target.time
-        freeze.trimStart = .zero
-        freeze.trimEnd = length
-        let time = target.time
-        updateLayer(target.layerID, in: timelineID) { layer in
-            if time > clip.startOffset {
-                layer.clips.splitClip(clip.id, at: clip.sourceTime(atTimelineTime: time), startingSecondAt: time)
-            }
-            layer.clips.makeRoom(for: ClipMove(start: time, pushFrom: time, push: length))
-            layer.clips.append(freeze)
-            layer.clips.sort { $0.startOffset < $1.startOffset }
-        }
-        return freeze.id
+        addMedia(still)
+        return true
     }
 
     /// The video `still`, a freeze frame's, was read from, and which frame
@@ -116,51 +85,5 @@ extension EditingProject {
         let frameSeconds = Timeline.frameDuration(for: video.frameRate > 0 ? video.frameRate : rate).seconds
         let frame = SubjectMaskStore.frame(at: video.fileTime(forSourceTime: from.time).seconds, frameDuration: frameSeconds)
         return (video, url, frameSeconds, frame)
-    }
-}
-
-extension TimelineClip {
-    /// A new clip with this one's look held as it is at `sourceTime`: its
-    /// effects, anchor point, shutter, color and whether it is on, with
-    /// every keyframed value fixed at its value then, so nothing that was
-    /// animated moves while the frame is held. What else is kept in source
-    /// time (text, Keyframing spans) is moved so that moment is the new
-    /// clip's time zero. Its source and trim are left for the caller to
-    /// set; it has no sound, speed, transitions or music of its own.
-    func frozen(at sourceTime: CMTime) -> TimelineClip {
-        var moved = self
-        moved.shiftSourceTimes(by: CMTimeMultiply(sourceTime, multiplier: -1))
-        var clip = TimelineClip(source: source, startOffset: startOffset, trimStart: .zero, trimEnd: .zero)
-        clip.anchorPoint = moved.anchorPoint.held(at: .zero)
-        clip.effects = moved.effects.map { $0.held(at: .zero) }
-        clip.shutter = shutter
-        clip.color = color
-        clip.enabled = enabled
-        clip.followsMusic = followsMusic
-        return clip
-    }
-}
-
-extension Effect {
-    /// The effect with each of its controls, and its text's variations,
-    /// fixed at its value at `time`.
-    func held(at time: CMTime) -> Effect {
-        var effect = self
-        for c in effect.controls.indices {
-            effect.controls[c].number = effect.controls[c].number.held(at: time)
-        }
-        if effect.text != nil {
-            for v in effect.text!.variations.indices {
-                effect.text!.variations[v].value = effect.text!.variations[v].value.held(at: time)
-            }
-        }
-        return effect
-    }
-}
-
-extension AnimatedValue {
-    /// The value at `time`, with no keyframes.
-    func held(at time: CMTime) -> AnimatedValue {
-        AnimatedValue(value(at: time))
     }
 }
