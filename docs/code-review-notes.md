@@ -205,6 +205,8 @@ From the plan's checkpoint, with the findings each part covers.
 | F244 | Each time the playhead rested, the scrub cache read its whole nine seconds again, frames it held too and those behind the playhead first | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ScrubCacheTests`, `CancellationStress` | nonblocking |
 | F245 | Each save, and opening a project, read `project.json` back and hashed it on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ProjectFileMonitorTests` | nonblocking |
 | F246 | Each step of a value drag worked out what the picture shows three times, once for the step before, and compiled every sound curve in the project though none had changed | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerPipelineTests`, `AudioLevelTests` | nonblocking |
+| F247 | `itStandsStillForLessThanASeek` failed now and then in whole-suite runs, and so blocked commits: a turn the busy Mac left to a seek, as designed, was counted against the turner and timed as its own | 9 | tests | 4 | seen in 4 whole-suite runs, one of `main`; never alone | fixed, to be confirmed by runs | this entry's commit | nonblocking |
+| F248 | With sound, four turns of a 2 s loop came to about 0.18 s less than was played, no seek among them: a turn may cut the loop's end short | 9 | timing | 3 | seen twice (whole-suite runs of 2026-12-28), not looked into | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -5463,6 +5465,23 @@ several times over.** The key of the step before is kept, the pipeline is
 handed this one's, and `MixCurves.replace` does nothing for the curves it
 has. What is left of a step is one key, its comparison with the last, and
 drawing.
+
+**F247 — *(fixed, to be confirmed by runs)* A loop's turn left to a seek
+failed the test of the turner's.** In all four failures the turner had
+taken four of the five turns, and a seek the other, which `LoopTurner`
+does by design where it isn't ready in time. Before the turns timed, it
+failed the count of seeks alone (0.005 s stood still); probably among
+them in the others (0.18 to 0.32 s). Which one it was wasn't printed. The
+test now times four turns in a row that are all the turner's, trying up
+to four times, and is as strict about those as before (0.04 s). *Left:*
+why the turner wasn't ready; it has only been seen beside the whole suite.
+
+**F248 — *(open)* Turns with sound may come early.** Two passing runs
+measured -0.176 and -0.181 s over four turns with sound, where others
+measure under a millisecond: the loop took less time than what it is
+counted as playing. The test only has an upper limit, so it passed. *Next:*
+print each turn's time, and see whether the end of the loop is cut off or
+the player's clock is what is off.
 
 ### Fixed early in the review: detail
 
