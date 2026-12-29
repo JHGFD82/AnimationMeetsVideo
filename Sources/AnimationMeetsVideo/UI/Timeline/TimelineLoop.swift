@@ -83,7 +83,7 @@ extension TimelineView {
     /// Delete, and nothing else stays selected, as for a section.
     func selectLoop() {
         isLoopSelected = true
-        selectedSectionID = nil
+        pickedSections.clear()
         selectedLayerID = nil
         groupSelection = []
         host.dispatch(.selectLayer)

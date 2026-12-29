@@ -4,8 +4,8 @@ import SwiftUI
 
 // Keys, the menus' actions and deleting what is selected in a timeline.
 extension TimelineView {
-    /// Delete removes the selected loop region, else the clips picked
-    /// together, the selected section, layer, transition or clip.
+    /// Delete removes the selected loop region, else the clips and sections
+    /// picked, the selected layer, transition or clip.
     func deleteSelection() -> Bool {
         // Not under a drag, which may be of what would go (see `handleKey`).
         guard !DragEscape.isActive else { return false }
@@ -18,13 +18,8 @@ extension TimelineView {
             deleteLoop()
             return true
         }
-        if !groupSelection.isEmpty {
-            deleteGroup()
-            return true
-        }
-        if let selectedSectionID, timeline.sections.contains(where: { $0.id == selectedSectionID }) {
-            host.dispatch(.editProject { $0.deleteSection(selectedSectionID, in: timelineID) })
-            self.selectedSectionID = nil
+        if !groupSelection.isEmpty || !pickedSectionIDs.isEmpty {
+            deletePicked()
             return true
         }
         if let selectedLayerID, timeline.layer(id: selectedLayerID) != nil {
@@ -47,15 +42,19 @@ extension TimelineView {
     /// nothing is selected.
     func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        // Escape during a drag is the drag's (`DragEscape`), whose monitor
+        // may hear it after this one: held back with the rest, it left the
+        // drag going, now and then.
+        if event.keyCode == 53, DragEscape.isActive { return false }
         // The rest are the active panel's, but for a drag, which holds them
         // back (below).
         guard Self.takes(event, in: activePanel?.current) else {
-            return DragEscape.isActive && !(activePanel?.current == .browser && [53, 51, 117].contains(event.keyCode))
+            return DragEscape.isActive && !(activePanel?.current == .browser && [51, 117].contains(event.keyCode))
         }
         if let handled = handleNavigationKey(event, flags: flags) { return handled }
         // Escape lets go of whatever is selected, unless it is cancelling
         // a drag.
-        if event.keyCode == 53, flags.isEmpty, !ValueDragSession.isActive, !DragEscape.isActive, hasAnythingSelected {
+        if event.keyCode == 53, flags.isEmpty, !ValueDragSession.isActive, hasAnythingSelected {
             clearSelection()
             return true
         }
@@ -238,7 +237,8 @@ extension TimelineView {
         var clips = groupSelection
         if clips.isEmpty, let selection, selection.timelineID == timelineID { clips = [selection.timelineClipID] }
         let effectsTakeDelete = activePanel?.current == .sidePanel && showsEffects && effectsState.hasSelection
-        let hasSection = selectedSectionID.map { id in timeline.sections.contains { $0.id == id } } == true
+        let sections = pickedSectionIDs
+        let hasSection = !sections.isEmpty
         let layer = selectedLayerID.flatMap { timeline.layer(id: $0) }
         let hasSelected = isLoopSelected || !groupSelection.isEmpty || hasSection || layer != nil || selection?.timelineID == timelineID
         // A layer goes with its clips, which may be open in the motion
@@ -246,7 +246,9 @@ extension TimelineView {
         let locked = projectState?.lockedClipIDs ?? []
         let deletesLocked = !isLoopSelected && groupSelection.isEmpty && !hasSection
             && layer?.clips.contains { locked.contains($0.id) } == true
-        return TimelineMenuState.Selection(clips: clips, canDelete: hasSelected && !effectsTakeDelete && !deletesLocked, markerOwners: markerOwners)
+        return TimelineMenuState.Selection(
+            clips: clips, sections: sections, canDelete: hasSelected && !effectsTakeDelete && !deletesLocked, markerOwners: markerOwners
+        )
     }
 
     /// What the Playback, Timeline and View menus do in this timeline. See
@@ -409,7 +411,7 @@ extension TimelineView {
     @discardableResult
     func nudgeSelection(byFrames frames: Int) -> Bool {
         guard !timeline.isOnePicture else { return true }
-        if !groupSelection.isEmpty {
+        if !groupSelection.isEmpty || !pickedSectionIDs.isEmpty {
             return moveGroup(by: CMTimeMultiply(timeline.frameDuration, multiplier: Int32(clamping: frames)))
         }
         guard let selection, selection.timelineID == timelineID,

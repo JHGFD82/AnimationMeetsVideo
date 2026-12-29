@@ -75,7 +75,7 @@ extension TimelineView {
         let pastesEffects = pastesEffects && mayTakeEffects
         let canPasteEffects = EditorClipboard.shared.canPasteEffects && mayTakeEffects && takesEffects(clipsTakingEffects)
         let effectTargets = clipsTakingEffects
-        let hasSelection = selection?.timelineID == timelineID || selectedLayerID != nil || selectedSectionID != nil || picked
+        let hasSelection = selection?.timelineID == timelineID || selectedLayerID != nil || !pickedSections.isEmpty || picked
         let onClip = { (command: ClipboardCommand) -> (() -> Void)? in
             if picked { return { groupClipboard(command) } }
             return clip.map { clip in { clipboard(command, layerID: clip.layerID, clipID: clip.clipID) } }
@@ -115,7 +115,7 @@ extension TimelineView {
             duplicate: duplicateLeavesLocked ? onClip(.duplicate) : nil,
             delete: canDelete ? { _ = deleteSelection() } : nil,
             selectAll: timeline.hasClips ? { _ = selectAllClips() } : nil,
-            state: [timelineID, clip?.clipID, selectedLayerID, selectedSectionID, hasSelection, canPaste, groupSelection,
+            state: [timelineID, clip?.clipID, selectedLayerID, pickedSections.items, hasSelection, canPaste, groupSelection,
                     changesLocked, pasteLeavesLocked, newPatternLeavesLocked, duplicateLeavesLocked, canDelete, pastesEffects] as [AnyHashable?]
         )
     }

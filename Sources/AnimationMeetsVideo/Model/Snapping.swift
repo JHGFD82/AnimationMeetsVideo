@@ -39,7 +39,8 @@ struct SnapTargets: Equatable {
     /// The target nearest `time` no more than `tolerance` away, leaving out
     /// the edges and markers of `excluding`; with `ownMarkers`, only its
     /// edges, for what leaves its markers where they are: a trim or the
-    /// blade, which can so be put on one.
+    /// blade, which can so be put on one. `together` are others moving
+    /// with it, left out as well.
     ///
     /// `framed` is for what lands on the timeline's frames (a clip with
     /// pictures, the blade through one, the playhead, the loop, sections):
@@ -48,11 +49,13 @@ struct SnapTargets: Equatable {
     /// the frame grid, which rounds to the nearest. Audio isn't framed, and
     /// lands on the beat itself.
     func nearest(
-        to time: CMTime, within tolerance: CMTime, excluding ownerID: UUID? = nil, ownMarkers: Bool = false, framed: Bool = false
+        to time: CMTime, within tolerance: CMTime, excluding ownerID: UUID? = nil, together: Set<UUID> = [], ownMarkers: Bool = false,
+        framed: Bool = false
     ) -> CMTime? {
         var best: (target: Target, distance: Double)?
         let live = playhead?.time.map { [Target(time: $0, ownerID: nil)] } ?? []
         for target in targets + live where ownerID == nil || target.ownerID != ownerID || (ownMarkers && target.isMarker) {
+            if let owner = target.ownerID, together.contains(owner) { continue }
             let distance = abs(CMTimeSubtract(target.time, time).seconds)
             guard distance <= tolerance.seconds, distance < (best?.distance ?? .infinity) else { continue }
             best = (target, distance)

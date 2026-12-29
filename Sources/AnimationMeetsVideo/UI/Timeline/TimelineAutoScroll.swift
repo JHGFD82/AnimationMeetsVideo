@@ -21,11 +21,6 @@ import SwiftUI
 @MainActor
 @Observable
 final class TimelineAutoScroll {
-    /// How close to an edge, in points, the pointer starts scrolling.
-    static let edgeWidth: CGFloat = 36
-    /// The most it scrolls in one step, at the very edge or past it.
-    static let maximumStep: CGFloat = 24
-
     /// Points scrolled since the drag began; positive toward later times.
     @ObservationIgnored private(set) var scrolled: CGFloat = 0
 
@@ -54,7 +49,7 @@ final class TimelineAutoScroll {
 
     @ObservationIgnored private var pointerX: CGFloat?
     @ObservationIgnored private var onScroll: (() -> Void)?
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let stepper = EdgeStepper()
 
     /// The button went down in the timeline.
     func pressed() { scrolledSincePress = 0 }
@@ -68,25 +63,18 @@ final class TimelineAutoScroll {
 
     /// The pointer is at `x` in window coordinates. Near an edge this keeps
     /// scrolling, calling `onScroll` after each step, until the pointer
-    /// moves away or the drag ends.
-    func track(pointerX x: CGFloat, onScroll: @escaping () -> Void) {
+    /// moves away or the drag ends. A lasso gives where it began, `start`
+    /// (see `EdgeStepper`).
+    func track(pointerX x: CGFloat, from start: (() -> CGFloat)? = nil, onScroll: @escaping () -> Void) {
         if pointerX == nil { areaOffsets = currentAreaOffsets }
         pointerX = x
         self.onScroll = onScroll
-        guard task == nil, step(at: x) != 0 else { return }
-        task = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self, let x = self.pointerX else { return }
-                let wanted = self.step(at: x)
-                guard wanted != 0 else { break }
-                let moved = self.scrollBy(wanted)
-                guard moved != 0 else { break }
-                self.scrolled += moved
-                self.onScroll?()
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-            self?.task = nil
-        }
+        stepper.track(x, from: start, in: { [weak self] in self?.trackSpan() ?? 0...0 }, by: { [weak self] distance in
+            guard let self else { return 0 }
+            let moved = self.scrollBy(distance)
+            self.scrolled += moved
+            return moved
+        }, onScroll: { [weak self] in self?.onScroll?() })
     }
 
     /// A drag moved with the pointer at `pointer` (window coordinates):
@@ -103,6 +91,20 @@ final class TimelineAutoScroll {
         scroller.onScroll = onScroll
         scroller.dragMoved()
     }
+
+    /// A lasso reached `kind`'s area, drawn toward `edge` from where it
+    /// began: that area scrolls while the pointer is near that edge of it,
+    /// or past it, and the others stop.
+    func trackLasso(in kind: LayerKind?, toward edge: VerticalEdge, onScroll: @escaping () -> Void) {
+        for (other, scroller) in areaScrollers where other != kind { scroller.end() }
+        guard let kind, let scroller = areaScrollers[kind] else { return }
+        scroller.onScroll = onScroll
+        scroller.dragMoved(toward: edge)
+    }
+
+    /// How far down each area is scrolled, for a lasso to hold on to where
+    /// it began.
+    func offset(of kind: LayerKind) -> CGFloat { areaScrollers[kind]?.offset ?? 0 }
 
     /// The person scrolled the tracks sideways by `distance`. During a drag
     /// they scroll with what it holds, which this does and says so;
@@ -141,8 +143,7 @@ final class TimelineAutoScroll {
 
     /// Ends the drag and stops scrolling.
     func end() {
-        task?.cancel()
-        task = nil
+        stepper.end()
         pointerX = nil
         onScroll = nil
     }
@@ -156,17 +157,5 @@ final class TimelineAutoScroll {
         trackSpan = { 0...0 }
         areaScrollers = [:]
         areaAt = { _ in nil }
-    }
-
-    /// How far to scroll this step with the pointer at `x`: zero away from
-    /// the edges, negative near the left.
-    private func step(at x: CGFloat) -> CGFloat {
-        let span = trackSpan()
-        guard span.upperBound - span.lowerBound > Self.edgeWidth * 3 else { return 0 }
-        let intoLeft = span.lowerBound + Self.edgeWidth - x
-        let intoRight = x - (span.upperBound - Self.edgeWidth)
-        if intoLeft > 0 { return -Self.maximumStep * min(1, intoLeft / Self.edgeWidth) }
-        if intoRight > 0 { return Self.maximumStep * min(1, intoRight / Self.edgeWidth) }
-        return 0
     }
 }

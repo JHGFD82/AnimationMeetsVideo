@@ -206,23 +206,41 @@ extension EditingProject {
         return CMTimeMaximum(whole, furthestBack)
     }
 
-    /// The same with `shift` taking them across layers, and clear of the
-    /// clips tied to the music that aren't among them: those stay where
-    /// they are, so the clips stop at the nearest place, as near as one of
-    /// them is long, where none lands on one. Nil without such a place,
-    /// which there always is on their own layers, where they are. Clips
-    /// tied to a song that moves with them go with it, and aren't in the
-    /// way. `copying`, copies land and the clips themselves stay.
+    /// The same for clips and `sections` picked together, with `shift`
+    /// taking the clips across layers. They keep clear of what stays:
+    ///
+    /// - Clips tied to the music that aren't among them hold their places,
+    ///   so the clips stop at the nearest place, as near as one of them is
+    ///   long, where none lands on one.
+    /// - Sections stop at the ones before and after that aren't among them,
+    ///   as one moved alone does.
+    ///
+    /// What is tied to a song that moves with them goes with it, and isn't
+    /// in the way. Nil without such a place, which there always is on their
+    /// own layers, where they are. `copying`, copies land and the clips
+    /// themselves stay.
     func groupMoveDelta(
-        _ ids: Set<UUID>, in timelineID: UUID, toward delta: CMTime, across shift: LayerShift?, copying: Bool = false
+        _ ids: Set<UUID>, sections: Set<UUID> = [], in timelineID: UUID, toward delta: CMTime, across shift: LayerShift?,
+        copying: Bool = false
     ) -> CMTime? {
-        let asked = groupMoveDelta(ids, in: timelineID, toward: delta)
-        guard let timeline = timeline(id: timelineID) else { return asked }
+        guard let timeline = timeline(id: timelineID) else { return groupMoveDelta(ids, in: timelineID, toward: delta) }
+        let bounds = timeline.moveBounds(ofSections: sections, with: ids)
+        let frame = timeline.frameDuration
+        /// `delta`, in whole frames, as near as the timeline's start and the
+        /// sections in the way let it be.
+        func clamped(_ delta: CMTime) -> CMTime {
+            var result = ids.isEmpty ? timeline.frameAligned(delta, .nearest) : groupMoveDelta(ids, in: timelineID, toward: delta)
+            // Sound can stop between frames at the start; sections can't.
+            if !sections.isEmpty { result = timeline.frameAligned(result, .up) }
+            return CMTimeMinimum(CMTimeMaximum(result, bounds.earliest), bounds.latest)
+        }
+        func frames(_ time: CMTime) -> Double { time.seconds / frame.seconds }
+
+        let asked = clamped(delta)
         let grown = timeline.withNewLayer(for: shift)
         let targets = shift.map { grown.layerTargets(of: ids, shiftedBy: $0) } ?? [:]
         // The deltas, in frames, that would land one on one that stays:
         // those between `low` and `high`.
-        let frame = timeline.frameDuration.seconds
         var taken: [(low: Double, high: Double)] = []
         var longest = 0.0
         for layer in timeline.layers {
@@ -230,40 +248,44 @@ extension EditingProject {
             guard !moving.isEmpty, let onto = targets[layer.id] == nil ? layer : timeline.layer(id: targets[layer.id]!) else { continue }
             let held = onto.clips.filter { $0.isHeldByMusic && (copying || !timeline.goes($0, with: ids)) }
             for clip in moving {
-                longest = max(longest, clip.placedDuration.seconds / frame)
+                longest = max(longest, frames(clip.placedDuration))
                 for other in held {
                     // A hair of overlap is rounding (F140), not a clip there.
                     taken.append((
-                        (CMTimeSubtract(other.startOffset, clip.endOffset).seconds / frame + 1e-3).rounded(.down),
-                        (CMTimeSubtract(other.endOffset, clip.startOffset).seconds / frame - 1e-3).rounded(.up)
+                        (frames(CMTimeSubtract(other.startOffset, clip.endOffset)) + 1e-3).rounded(.down),
+                        (frames(CMTimeSubtract(other.endOffset, clip.startOffset)) - 1e-3).rounded(.up)
                     ))
                 }
             }
         }
         guard !taken.isEmpty else { return asked }
-        let wanted = (asked.seconds / frame).rounded()
+        let wanted = frames(asked).rounded()
         var later = wanted, earlier = wanted
         for span in taken.sorted(by: { $0.low < $1.low }) where span.low < later && later < span.high { later = span.high }
         for span in taken.sorted(by: { $0.high > $1.high }) where span.low < earlier && earlier < span.high { earlier = span.low }
         if later == wanted { return asked }
-        // As far back as they go together (none before zero).
-        let furthestBack = groupMoveDelta(ids, in: timelineID, toward: CMTimeMultiplyByFloat64(timeline.frameDuration, multiplier: earlier))
-        let canGoEarlier = (furthestBack.seconds / frame).rounded() == earlier
-        let nearest = canGoEarlier && wanted - earlier <= later - wanted ? earlier : later
-        guard abs(nearest - wanted) < longest || (targets.isEmpty && !copying) else { return nil }
-        return CMTimeMultiplyByFloat64(timeline.frameDuration, multiplier: nearest)
+        // Of those they can go to together.
+        let free = [earlier, later].filter { place in
+            frames(clamped(CMTimeMultiplyByFloat64(frame, multiplier: place))).rounded() == place
+        }
+        guard let nearest = free.min(by: { abs($0 - wanted) < abs($1 - wanted) }),
+              abs(nearest - wanted) < longest || (targets.isEmpty && !copying)
+        else { return nil }
+        return CMTimeMultiplyByFloat64(frame, multiplier: nearest)
     }
 
-    /// Moves the clips with these IDs by `delta` together (see
-    /// `groupMoveDelta`), each on its own layer, or with `shift` across
-    /// layers too (see `LayerShift`). Clips not among them that would be
+    /// Moves the clips with these IDs, and `sections`, by `delta` together
+    /// (see `groupMoveDelta`), each clip on its own layer, or with `shift`
+    /// across layers too (see `LayerShift`). Clips not among them that would be
     /// covered are pushed later on their layer, but for those tied to the
     /// music, which stay. Songs among them carry the
     /// footage attached to them, picked or not, as `followMusic(from:)`
     /// runs after the edit. False when nothing moved.
     @discardableResult
-    mutating func moveClips(_ ids: Set<UUID>, in timelineID: UUID, by delta: CMTime, across shift: LayerShift? = nil) -> Bool {
-        guard let delta = groupMoveDelta(ids, in: timelineID, toward: delta, across: shift),
+    mutating func moveClips(
+        _ ids: Set<UUID>, sections: Set<UUID> = [], in timelineID: UUID, by delta: CMTime, across shift: LayerShift? = nil
+    ) -> Bool {
+        guard let delta = groupMoveDelta(ids, sections: sections, in: timelineID, toward: delta, across: shift),
               let tIndex = timelines.firstIndex(id: timelineID)
         else { return false }
         let grown = timelines[tIndex].withNewLayer(for: shift)
@@ -282,7 +304,14 @@ extension EditingProject {
                 landing[target.id, default: []].append(clip)
             }
         }
-        guard !landing.isEmpty else { return false }
+        let moved = timeline.sections.contains { sections.contains($0.id) }
+        guard !landing.isEmpty || moved else { return false }
+        if moved, delta != .zero {
+            for s in timeline.sections.indices where sections.contains(timeline.sections[s].id) {
+                timelines[tIndex].sections[s].start = CMTimeAdd(timeline.sections[s].start, delta)
+                timelines[tIndex].sections[s].end = CMTimeAdd(timeline.sections[s].end, delta)
+            }
+        }
         for l in timeline.layers.indices {
             let staying = timeline.layers[l].clips.filter { !ids.contains($0.id) }
             let arriving = landing[timeline.layers[l].id] ?? []
@@ -322,6 +351,27 @@ extension Timeline {
         if ids.contains(clip.id) { return true }
         guard let tie = clip.music, let song = song(following: tie, near: clip.startOffset) else { return false }
         return ids.contains(song.id)
+    }
+
+    /// How far the sections with these IDs can move together: up to the
+    /// ones that aren't among them, or the timeline's start. Those following
+    /// a song among `clips`, moving with them, go too and aren't in the way.
+    func moveBounds(ofSections ids: Set<UUID>, with clips: Set<UUID>) -> (earliest: CMTime, latest: CMTime) {
+        var bounds = (earliest: CMTime.negativeInfinity, latest: CMTime.positiveInfinity)
+        guard !ids.isEmpty else { return bounds }
+        let staying = sections.filter { section in
+            guard !ids.contains(section.id) else { return false }
+            guard section.followsMusic, let tie = section.music, let song = song(following: tie, near: section.start) else { return true }
+            return !clips.contains(song.id)
+        }
+        for section in sections where ids.contains(section.id) {
+            let before = staying.filter { $0.end <= section.start }.map(\.end).max() ?? .zero
+            bounds.earliest = CMTimeMaximum(bounds.earliest, CMTimeSubtract(before, section.start))
+            if let after = staying.filter({ $0.start >= section.end }).map(\.start).min() {
+                bounds.latest = CMTimeMinimum(bounds.latest, CMTimeSubtract(after, section.end))
+            }
+        }
+        return bounds
     }
 
     /// The shift that takes the clips with these IDs `by` layers down (up

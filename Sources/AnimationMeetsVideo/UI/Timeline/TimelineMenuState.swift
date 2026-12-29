@@ -64,6 +64,8 @@ struct TimelineMenuState: Equatable {
         /// The clips a split, nudge or Turn Off acts on: those picked
         /// together, else the selected clip.
         var clips: Set<UUID>
+        /// The sections picked, which a nudge moves with them.
+        var sections: Set<UUID> = []
         /// Whether the Edit menu's Delete would remove anything.
         var canDelete: Bool
         /// What M marks (`TimelineView.markerOwners`).
@@ -138,10 +140,14 @@ struct TimelineMenuState: Equatable {
         state.hasLoop = loop != nil
         state.isLooping = loop?.isOn ?? false
         state.canToggleLoop = loop != nil || timeline.defaultLoop(over: selection.clips) != nil
+        if !touchesLocked, !chosen.isEmpty || !selection.sections.isEmpty {
+            // Clips move no further back than the timeline's start, and
+            // sections no further than those around them.
+            let room = timeline.moveBounds(ofSections: selection.sections, with: selection.clips)
+            state.canNudgeEarlier = room.earliest < .zero && chosen.allSatisfy { $0.startOffset > .zero }
+            state.canNudgeLater = room.latest > .zero && !timeline.isOnePicture
+        }
         if !chosen.isEmpty, !touchesLocked {
-            // Clips move no further back than the timeline's start.
-            state.canNudgeEarlier = chosen.map(\.startOffset).min().map { $0 > .zero } ?? false
-            state.canNudgeLater = !timeline.isOnePicture
             state.enabledToggle = chosen.allSatisfy { !$0.enabled }
                 ? .turnOn(count: chosen.count)
                 : .turnOff(count: chosen.count)

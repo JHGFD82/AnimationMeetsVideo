@@ -113,7 +113,7 @@ the glyphs badly or not at all; a new glyph needs a name there.
 | [ / ] | Move the loop region's start or end to the playhead; with no region, make one from the playhead to the end, or from the start to the playhead (also Playback > Set Loop Start and End to Playhead). The Motion Designer and the graph panels take C, [ and ] too. With the Subject Mask brush picked and the viewer the active panel, they make the brush smaller or larger instead (`SubjectBrushOverlay.takesSizeKeys`); with any other panel active they stay the loop's. Trace takes them the same way for its reach (`TraceOverlay`) |
 | ⌘B | Split the selected clip (or the clips picked together) at the playhead; with nothing selected, every clip the playhead is in |
 | ⇧⌘B | Split every clip the playhead is in, on every layer |
-| , / . | Nudge the selected clip a frame earlier or later; ten with Shift |
+| , / . | Nudge the selected clip or section, or all that are picked together, a frame earlier or later; ten with Shift |
 | M | Put a marker at the playhead on the selected clips or section, or on the timeline with nothing selected; again to take it away |
 | ⇧M / ⇧⌘M | Go to the next marker, or the one before |
 | ⌥, / ⌥. | Move the marker at the playhead a frame, the playhead with it; ten with Shift (with the Trim, Retime and Loop tools these are the tool's) |
@@ -215,7 +215,8 @@ playhead to the middle of the view when it lands out of view.
 - **Sections** read their name and span; pressing selects, and actions
   rename, choose a color (the Mac's color picker, which has its own
   swatches), use the default color, have it or all of them follow the
-  music, and delete. The value says when one follows the music. Clips and the loop
+  music, add it to what is selected or take it out, and delete. The
+  nudge keys move those selected. The value says when one follows the music. Clips and the loop
   region have Choose color… and Use default color too, rather than an
   action per swatch.
 - **Layer headers** also have Choose color for its clips…, Use default
@@ -551,9 +552,9 @@ the snap line's arrival.
   reordered by their actions, but a clip can't change layers.
 - **Applying transitions** from the panel without a pointer: tiles are
   dragged onto clips, with no action to apply one to the selected clip.
-- **Sections and volume-row keyframes** in the timeline can't be moved
-  or resized from the keyboard: sections can only be selected, renamed
-  and deleted, and volume-row keyframes only eased and deleted.
+- **Sections' edges and volume-row keyframes** in the timeline can't be
+  moved from the keyboard: a section can be nudged but not resized, and
+  volume-row keyframes only eased and deleted.
   Keyframes in the effects panel's lanes and the graph editor can be
   moved a frame at a time.
 - **Times read as timecode**, which can be wordy ("00:00:05:12"); a choice

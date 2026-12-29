@@ -209,6 +209,12 @@ private struct Describer {
         case (0, 0, _) where changed.allSatisfy({ $0.0.followsMusic != $0.1.followsMusic }):
             let follow = changed.contains { $0.1.followsMusic }
             return Found(name: follow ? "Make Sections Follow Music" : "Stop Sections Following Music", what: "sections-music", ids: [timeline.id])
+        case (0, let count, 0) where count > 1:
+            return Found(name: "Delete \(count) Sections", what: "delete-sections", ids: removed.map(\.id))
+        case (0, 0, let count) where count > 1 && changed.allSatisfy({ $0.0.placed(like: $0.1) == $0.1 }):
+            return Found(name: "Move \(count) Sections", what: "move-sections", ids: changed.map(\.1.id))
+        case (0, 0, let count) where count > 1 && changed.allSatisfy({ $0.0.colored(like: $0.1) == $0.1 }):
+            return Found(name: "Change Color of \(count) Sections", what: "sections-color", ids: changed.map(\.1.id))
         default:
             return Found(name: "Edit Sections of \(quoted(timeline.name))", what: "sections", ids: [timeline.id])
         }
@@ -747,5 +753,24 @@ private extension TimelineClip {
         var copy = self
         copy[keyPath: field] = other[keyPath: field]
         return copy == other
+    }
+}
+
+private extension TimelineSection {
+    /// This section where `other` is, for telling a move from other edits:
+    /// with its tie to the music, which goes with its place.
+    func placed(like other: TimelineSection) -> TimelineSection {
+        guard duration == other.duration else { return self }
+        var section = self
+        section.start = other.start
+        section.end = other.end
+        section.music = other.music
+        return section
+    }
+
+    func colored(like other: TimelineSection) -> TimelineSection {
+        var section = self
+        section.color = other.color
+        return section
     }
 }

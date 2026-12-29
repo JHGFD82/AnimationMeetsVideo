@@ -65,7 +65,11 @@ extension EditingProject {
 
     /// Gives a section a color, or with nil its tone back.
     mutating func setColor(_ color: BarColor?, ofSection id: UUID, in timelineID: UUID) {
-        updateSection(id, in: timelineID) { $0.color = color }
+        setColor(color, ofSections: [id], in: timelineID)
+    }
+
+    mutating func setColor(_ color: BarColor?, ofSections ids: Set<UUID>, in timelineID: UUID) {
+        for id in ids { updateSection(id, in: timelineID) { $0.color = color } }
     }
 
     /// Has sections follow the music, or stay where they are: those with
@@ -79,8 +83,13 @@ extension EditingProject {
     }
 
     mutating func deleteSection(_ id: UUID, in timelineID: UUID) {
-        guard let tIndex = timelines.firstIndex(id: timelineID) else { return }
-        timelines[tIndex].sections.removeAll { $0.id == id }
+        deleteSections([id], in: timelineID)
+    }
+
+    mutating func deleteSections(_ ids: Set<UUID>, in timelineID: UUID) {
+        guard let tIndex = timelines.firstIndex(id: timelineID), timelines[tIndex].sections.contains(where: { ids.contains($0.id) })
+        else { return }
+        timelines[tIndex].sections.removeAll { ids.contains($0.id) }
     }
 
     /// The section moved to start at `proposedStart`, keeping its length:

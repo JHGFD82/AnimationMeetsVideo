@@ -228,13 +228,13 @@ extension TimelineView {
     }
 
     /// What M marks, by the same order as `deleteSelection`: the clips
-    /// picked together, the selected section, the selected layer's clips
+    /// and sections picked, the selected layer's clips
     /// (the one at the playhead is marked), the selected clip, or with
     /// none of them, or the loop region selected, the timeline.
     var markerOwners: [MarkerOwner] {
         if isLoopSelected { return [.timeline] }
-        if !groupSelection.isEmpty { return groupSelection.map { .clip($0) } }
-        if let selectedSectionID, timeline.sections.contains(where: { $0.id == selectedSectionID }) { return [.section(selectedSectionID)] }
+        let sections = pickedSectionIDs
+        if !groupSelection.isEmpty || !sections.isEmpty { return groupSelection.map { .clip($0) } + sections.map { .section($0) } }
         if let selectedLayerID, let layer = timeline.layer(id: selectedLayerID) { return layer.clips.map { .clip($0.id) } }
         if let selection, selection.timelineID == timelineID { return [.clip(selection.timelineClipID)] }
         return [.timeline]

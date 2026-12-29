@@ -9,11 +9,13 @@ extension TimelineGeometryStore {
         /// click moves the playhead.
         case tracks
         /// Beside them: in a lane under a layer's row (its sound, volume,
-        /// parameters or an open joint) where the layer has no clip, on an
-        /// area's title bar, or in the sections' lane between sections. A
-        /// drag from here is the lane's own; a click only lets go of what
-        /// is selected.
+        /// parameters or an open joint) where the layer has no clip, or in
+        /// the sections' lane between sections. A drag from here lassos
+        /// too, but a click only lets go of what is selected.
         case besideTracks
+        /// An area's title bar, which a drag resizes the areas by. A click
+        /// lets go of what is selected.
+        case titleBar
     }
 
     /// How near a clip's edge a press in a lane still counts as on it: a
@@ -35,7 +37,7 @@ extension TimelineGeometryStore {
         }
         guard let (kind, area) = areas.first(where: { $0.value.contains(point) }) else {
             // Between the areas are their title bars.
-            return areasFrame.contains(point) ? .besideTracks : nil
+            return areasFrame.contains(point) ? .titleBar : nil
         }
         // The layer whose row the point is on, or under.
         var owner: (layer: TimelineLayer, row: CGRect)?
@@ -50,6 +52,9 @@ extension TimelineGeometryStore {
             return owner.layer.clips.contains { isOn($0.startOffset, $0.endOffset, from: owner.row.minX, reach: reach) } ? nil : .tracks
         }
         if point.y >= layers[kind]?.maxY ?? area.maxY { return .tracks }
-        return owner.layer.clips.contains { isOn($0.startOffset, $0.endOffset, from: owner.row.minX, reach: Self.laneReach) } ? nil : .besideTracks
+        // A layer's volume may have keyframes where it has no clip.
+        let isOnSomething = owner.layer.clips.contains { isOn($0.startOffset, $0.endOffset, from: owner.row.minX, reach: Self.laneReach) }
+            || owner.layer.volume.keyframes.contains { isOn($0.time, $0.time, from: owner.row.minX, reach: Self.laneReach) }
+        return isOnSomething ? nil : .besideTracks
     }
 }

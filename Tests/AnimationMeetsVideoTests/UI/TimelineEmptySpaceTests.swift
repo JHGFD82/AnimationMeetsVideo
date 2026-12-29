@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func titleBarsAndBetweenSectionsAreBesideTheTracks() {
-        #expect(space(500, 70) == .besideTracks)
+        #expect(space(500, 70) == .titleBar)
         // The section is from 250 to 450.
         #expect(space(300, 50) == nil)
         #expect(space(600, 50) == .besideTracks)

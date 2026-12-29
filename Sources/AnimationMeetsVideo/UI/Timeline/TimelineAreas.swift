@@ -317,7 +317,7 @@ extension TimelineView {
                         isSelected: selectedLayerID == layer.id,
                         onSelect: {
                             selectedLayerID = layer.id
-                            selectedSectionID = nil
+                            pickedSections.clear()
                             groupSelection = []
                             host.dispatch(TimelineAction.selectLayer)
                         },

@@ -201,8 +201,9 @@ struct TimelineView: View {
     /// The marker being named, and the name typed for it so far.
     @State var renamingMarker: PlacedMarker?
     @State var markerName = ""
-    /// The section selected in the lane under the ruler, for Delete.
-    @State var selectedSectionID: UUID?
+    /// The sections selected in the lane under the ruler, by themselves or
+    /// with `groupSelection`, which may then be of a single clip.
+    @State var pickedSections = SelectionSet<UUID>()
     /// Whether the loop region is selected in its bar, for Delete.
     /// Selecting anything else lets go of it.
     @State var isLoopSelected = false
@@ -623,13 +624,14 @@ struct TimelineView: View {
             if let newValue {
                 if newValue.timelineID == timelineID { selectionAnchor = newValue.timelineClipID }
                 selectedLayerID = nil
-                selectedSectionID = nil
+                pickedSections.clear()
                 groupSelection = []
             }
         }
-        // Clips gone from the timeline (deleted, moved to another timeline)
-        // are no longer picked.
+        // Clips and sections gone from the timeline (deleted, moved to
+        // another timeline) are no longer picked.
         .onChange(of: timeline.version) { _, _ in
+            if !pickedSections.isEmpty { pickedSections.keep(only: Set(timeline.sections.map(\.id))) }
             guard !groupSelection.isEmpty else { return }
             let present = Set(timeline.layers.flatMap(\.clips).map(\.id))
             if !groupSelection.isSubset(of: present) { groupSelection.formIntersection(present) }
@@ -668,6 +670,7 @@ struct TimelineView: View {
             showParkedViewport(of: newID)
             expandedJoint = nil
             groupSelection = []
+            pickedSections.clear()
             isLoopSelected = false
             highlightedFocus = nil
             editPoint = nil
@@ -681,21 +684,19 @@ struct TimelineView: View {
 
     // MARK: - Sections and layers
 
-    func sectionLane(viewport: TimelineViewport, selectedID: UUID?) -> some View {
+    func sectionLane(viewport: TimelineViewport, picks: SectionPicks) -> some View {
         let tolerance = snapTolerance(viewport)
         return SectionLane(
             sections: timeline.sections,
             viewport: viewport,
-            selectedID: selectedID,
-            snap: { [liveSnap] time, owner in liveSnap.targets?.nearest(to: time, within: tolerance, excluding: owner, framed: true) },
+            picks: picks,
+            snap: { [liveSnap] time, owner in
+                let together = owner.map { sectionPicks.isInGroup($0) } == true ? pickedSections.items.union(groupSelection) : []
+                return liveSnap.targets?.nearest(to: time, within: tolerance, excluding: owner, together: together, framed: true)
+            },
             resolveMove: { id, start in project.resolvedSectionMove(id, in: timelineID, to: start) },
             resolveEdge: { id, edge, time in project.resolvedSectionEdge(id, edge: edge, in: timelineID, to: time) },
-            onSelect: { id in
-                selectedSectionID = id
-                selectedLayerID = nil
-                groupSelection = []
-                host.dispatch(.selectLayer)
-            },
+            onSelect: { id in pick([], sections: SelectionSet([id])) },
             onCreate: { start, end in
                 var created: UUID?
                 host.dispatch(.editProject { created = $0.addSection(in: timelineID, from: start, to: end) })
@@ -706,29 +707,47 @@ struct TimelineView: View {
             onCopy: { id, start in
                 var copied: UUID?
                 host.dispatch(.editProject { copied = $0.copySection(id, in: timelineID, to: start) })
-                if let copied {
-                    selectedSectionID = copied
-                    selectedLayerID = nil
-                }
+                if let copied { pick([], sections: SelectionSet([copied])) }
             },
             onSetEdge: { id, edge, time in host.dispatch(.editProject { $0.setSectionEdge(id, edge: edge, in: timelineID, to: time) }) },
             onRename: { id, name in host.dispatch(.editProject { $0.renameSection(id, in: timelineID, to: name) }) },
             onDelete: { id in
+                if sectionPicks.isInGroup(id) { return deletePicked() }
                 host.dispatch(.editProject { $0.deleteSection(id, in: timelineID) })
-                if selectedSectionID == id { selectedSectionID = nil }
+                if pickedSections.contains(id) { pickedSections.clear() }
             },
             onSnapIndicator: { viewportModel.snapIndicator = $0 },
-            onSetColor: { id, color in host.dispatch(.editProject { $0.setColor(color, ofSection: id, in: timelineID) }) },
+            onSetColor: { id, color in
+                let ids = sectionsActedOn(id)
+                host.dispatch(.editProject { $0.setColor(color, ofSections: ids, in: timelineID) })
+            },
             onPickColor: { id in pickColor(ofSection: id) },
             onSetFollowsMusic: !timeline.tiesFootageToMusic ? nil : { id, follows in
-                host.dispatch(.editProject { $0.setSectionsFollowMusic(follows, id.map { [$0] }, in: timelineID) })
+                let ids = id.map { sectionsActedOn($0) }
+                host.dispatch(.editProject { $0.setSectionsFollowMusic(follows, ids, in: timelineID) })
             },
             snapEdge: { [liveSnap] time, id in
                 liveSnap.targets?.nearest(to: time, within: tolerance, excluding: id, ownMarkers: true, framed: true)
             },
+            group: SectionGroupActions(
+                picks: { sectionPicks },
+                onClick: { id, click in clickSection(id, click) },
+                resolveMove: { delta in
+                    host.readProject().groupMoveDelta(
+                        groupSelection, sections: pickedSectionIDs, in: timelineID, toward: delta, across: nil
+                    ) ?? .zero
+                },
+                onPreview: { delta in groupMove = delta.map { GroupMovePreview(delta: $0) } },
+                onMove: { delta in _ = moveGroup(by: delta) }
+            ),
             frameRate: timeline.frameRate,
             markers: markerActions(tolerance: tolerance)
         )
+    }
+
+    /// The sections picked, for their lane to draw and drag.
+    var sectionPicks: SectionPicks {
+        SectionPicks(ids: pickedSections.items, isGroup: pickedSections.count + groupSelection.count > 1, movedBy: groupMove?.delta)
     }
 
     func drawnBeats(_ viewport: TimelineViewport) -> [CMTime] {

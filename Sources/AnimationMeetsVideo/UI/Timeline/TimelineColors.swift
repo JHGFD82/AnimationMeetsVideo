@@ -23,13 +23,14 @@ extension TimelineView {
         pickColor(ofClips: Set(layer.clips.map(\.id)), like: first.id)
     }
 
-    /// The color picker on a section.
+    /// The color picker on a section, and those picked with it.
     func pickColor(ofSection id: UUID) {
         guard let section = timeline.sections.first(where: { $0.id == id }) else { return }
+        let ids = sectionsActedOn(id)
         let timelineID = timelineID
         let host = host
         BarColorPanel.shared.show(current: section.color ?? BarColor(Design.section) ?? BarColor(0xB08A52)) { color in
-            host.dispatch(.editProject { $0.setColor(color, ofSection: id, in: timelineID) })
+            host.dispatch(.editProject { $0.setColor(color, ofSections: ids, in: timelineID) })
         }
     }
 

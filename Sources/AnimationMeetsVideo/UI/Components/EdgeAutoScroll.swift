@@ -18,10 +18,15 @@ final class EdgeAutoScroll {
 
     fileprivate weak var anchor: NSView?
     private var task: Task<Void, Never>?
+    /// The only edge a lasso scrolls at, the way it is drawn; nil for both.
+    private var edge: VerticalEdge?
     /// Points scrolled since the drag began; positive is down.
     private(set) var scrolled: CGFloat = 0
     /// Called after each step, for a drag to place itself again.
     var onScroll: (() -> Void)?
+    /// Whether the mouse button is down; tests, whose events don't press the
+    /// real one, say so themselves.
+    static var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
 
     /// Starts a drag: nothing scrolled yet.
     func begin() {
@@ -30,12 +35,15 @@ final class EdgeAutoScroll {
     }
 
     /// The drag moved. Near an edge this keeps scrolling until the pointer
-    /// leaves it or the mouse button comes up.
-    func dragMoved() {
+    /// leaves it or the mouse button comes up. A lasso is drawn toward one
+    /// `edge`, and scrolls at that one only, however far to the side the
+    /// pointer is.
+    func dragMoved(toward edge: VerticalEdge? = nil) {
+        self.edge = edge
         guard task == nil, step() != 0 else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self, NSEvent.pressedMouseButtons & 1 != 0 else { break }
+                guard let self, Self.isButtonDown() else { break }
                 let wanted = self.step()
                 guard wanted != 0 else { break }
                 let moved = self.scroll(by: wanted)
@@ -44,7 +52,8 @@ final class EdgeAutoScroll {
                 self.onScroll?()
                 try? await Task.sleep(for: .milliseconds(16))
             }
-            self?.task = nil
+            // One cancelled may have another after it already.
+            if !Task.isCancelled { self?.task = nil }
         }
     }
 
@@ -58,14 +67,14 @@ final class EdgeAutoScroll {
     /// (up) near the top.
     private func step() -> CGFloat {
         guard let scrollView = anchor?.enclosingScrollView, let window = scrollView.window else { return 0 }
-        let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let pointer = window.mouseLocationOutsideOfEventStream
         // Window coordinates run up from the bottom.
         let frame = scrollView.convert(scrollView.bounds, to: nil)
-        guard frame.height > Self.edgeWidth * 3, (frame.minX...frame.maxX).contains(pointer.x) else { return 0 }
+        guard frame.height > Self.edgeWidth * 3, edge != nil || (frame.minX...frame.maxX).contains(pointer.x) else { return 0 }
         let intoTop = pointer.y - (frame.maxY - Self.edgeWidth)
         let intoBottom = frame.minY + Self.edgeWidth - pointer.y
-        if intoTop > 0 { return -Self.maximumStep * min(1, intoTop / Self.edgeWidth) }
-        if intoBottom > 0 { return Self.maximumStep * min(1, intoBottom / Self.edgeWidth) }
+        if intoTop > 0, edge != .bottom { return -Self.maximumStep * min(1, intoTop / Self.edgeWidth) }
+        if intoBottom > 0, edge != .top { return Self.maximumStep * min(1, intoBottom / Self.edgeWidth) }
         return 0
     }
 

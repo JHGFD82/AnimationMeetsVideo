@@ -6,12 +6,13 @@ import SwiftUI
 /// Double-click empty space to make one five seconds long, double-click a
 /// section to rename it (a click elsewhere saves the name, Escape cancels),
 /// drag it to move it (Option-drag to copy it) and its edges to resize it.
-/// Click selects it for Delete. Drawn, like the ruler, only across the visible part of the
+/// Click selects it for Delete, Command- and Shift-click several, which move
+/// together with the clips picked with them. Drawn, like the ruler, only across the visible part of the
 /// timeline.
 struct SectionLane: View {
     let sections: [TimelineSection]
     let viewport: TimelineViewport
-    let selectedID: UUID?
+    var picks = SectionPicks()
     /// The snap target near a time, leaving out a section's own edges; nil
     /// with snapping off or nothing near.
     let snap: (CMTime, UUID?) -> CMTime?
@@ -39,6 +40,8 @@ struct SectionLane: View {
     /// What an edge of a section snaps to: as `snap`, and its own markers,
     /// which stay where they are. `snap` when nil.
     var snapEdge: ((CMTime, UUID) -> CMTime?)?
+    /// What is done with several picked together.
+    var group = SectionGroupActions()
     var frameRate = 24.0
     /// What the flags of the sections' markers do.
     var markers = MarkerActions()
@@ -68,6 +71,15 @@ struct SectionLane: View {
     /// The press that last selected a section (`ClickKeys.pressNumber`), so
     /// the drag after it doesn't select again.
     @State private var heardPress: Int?
+    /// The press being held was on one of several picked, which stay picked
+    /// for it to drag; let go without a drag, it picks that one alone.
+    @State private var keptGroup = false
+    /// How far the section being moved has taken the others picked along;
+    /// nil when it moves alone.
+    @State private var groupDelta: CMTime?
+    /// Whether the drag has begun, for the edges to scroll the timeline.
+    @State private var isDragging = false
+    @Environment(TimelineAutoScroll.self) private var autoScroll: TimelineAutoScroll?
     /// The timecode over the pointer while a section or an edge of it is
     /// dragged.
     @Environment(DragTimecodeReadout.self) private var readout: DragTimecodeReadout?
@@ -93,11 +105,11 @@ struct SectionLane: View {
                     }
                 })
             ForEach(sections) { section in
-                sectionView(section, shown: draft?.id == section.id ? draft ?? section : section)
+                sectionView(section, shown: shown(section))
             }
             // Over the sections, not in them: a press on one is its own.
             ForEach(sections) { section in
-                ForEach((draft?.id == section.id ? draft ?? section : section).placedMarkers) { marker in
+                ForEach(shown(section).placedMarkers) { marker in
                     MarkerFlag(
                         marker: marker, x: { viewport.x(atSeconds: $0.seconds) }, pixelsPerSecond: viewport.pixelsPerSecond,
                         frameRate: frameRate, height: Self.height - 4, actions: markers
@@ -109,7 +121,7 @@ struct SectionLane: View {
                 copyPreview(copyDraft)
             }
             // Where the moved section, or its copy, will start.
-            if isMoving, let landing = copyDraft ?? draft {
+            if isMoving, let landing = copyDraft ?? draft ?? movedSection {
                 InsertionLine(axis: .vertical)
                     .frame(height: Self.height)
                     .offset(x: viewport.x(atSeconds: landing.start.seconds) - 3.5)
@@ -127,6 +139,18 @@ struct SectionLane: View {
         .accessibilityLabel("Sections")
     }
 
+    /// The first of the sections being moved together.
+    private var movedSection: TimelineSection? {
+        groupDelta == nil ? nil : sections.first { picks.ids.contains($0.id) }.map(shown)
+    }
+
+    /// A section where a drag has it.
+    private func shown(_ section: TimelineSection) -> TimelineSection {
+        if let draft, draft.id == section.id { return draft }
+        if let delta = picks.movedBy, picks.ids.contains(section.id) { return section.moved(by: delta) }
+        return section
+    }
+
     /// `section` as the project has it, drawn as `shown` (the draft while
     /// dragging). The gestures measure from `section`: measuring from the
     /// draft would add each drag step to the last one's result, so the
@@ -136,7 +160,7 @@ struct SectionLane: View {
         let maxX = viewport.x(atSeconds: shown.end.seconds)
         // Narrow sections keep a middle to grab for moving.
         let handle = min(handleWidth, max(2, (maxX - minX) / 3))
-        let isSelected = selectedID == section.id
+        let isSelected = picks.ids.contains(section.id)
         let tone = Self.tone(of: shown)
         return ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
@@ -195,8 +219,22 @@ struct SectionLane: View {
             DragGesture(minimumDistance: 0, coordinateSpace: .named(space)).onChanged { _ in
                 guard heardPress != ClickKeys.pressNumber else { return }
                 heardPress = ClickKeys.pressNumber
-                onSelect(section.id)
-                if ClickKeys.clickCount == 2 { beginRename(section.id, name: section.name) }
+                keptGroup = false
+                let click = SelectClick.current
+                if click != .only {
+                    group.onClick(section.id, click)
+                } else if ClickKeys.clickCount == 2 {
+                    beginRename(section.id, name: section.name)
+                } else if group.picks().isInGroup(section.id) {
+                    keptGroup = true
+                } else {
+                    onSelect(section.id)
+                }
+            }
+            .onEnded { value in
+                // A click, not a drag of them all.
+                if keptGroup, hypot(value.translation.width, value.translation.height) < 3 { onSelect(section.id) }
+                keptGroup = false
             }
         )
         .contextMenu {
@@ -214,7 +252,7 @@ struct SectionLane: View {
                 ))
             }
             Divider()
-            Button("Delete Section", role: .destructive) { onDelete(section.id) }
+            Button(picks.isInGroup(section.id) ? "Delete Selection" : "Delete Section", role: .destructive) { onDelete(section.id) }
         }
         .accessibilityElement(children: editingID == section.id ? .contain : .ignore)
         .accessibilityLabel("Section \(section.name)")
@@ -222,6 +260,7 @@ struct SectionLane: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { onSelect(section.id) }
         .accessibilityActions {
+            Button(isSelected ? "Remove from selection" : "Add to selection") { group.onClick(section.id, .toggle) }
             Button("Rename section") { beginRename(section.id, name: section.name) }
             Button("Choose color…") { onPickColor(section.id) }
             if section.color != nil { Button("Use default color") { onSetColor(section.id, nil) } }
@@ -230,7 +269,7 @@ struct SectionLane: View {
                 let all = sections.allSatisfy(\.followsMusic)
                 Button(all ? "Stop all sections following music" : "Have all sections follow music") { onSetFollowsMusic(nil, !all) }
             }
-            Button("Delete section") { onDelete(section.id) }
+            Button(picks.isInGroup(section.id) ? "Delete selection" : "Delete section") { onDelete(section.id) }
         }
         .offset(x: minX, y: 2)
     }
@@ -242,18 +281,14 @@ struct SectionLane: View {
             .contentShape(Rectangle())
             .offset(x: x - width / 2)
             .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .named(space))
+                // In window coordinates, as the timeline's edges scroll by.
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
                         guard escape.follow(onEscape: cancelDrag) else { return }
-                        let original = edge == .start ? section.start : section.end
-                        let proposed = CMTimeAdd(original, delta(value.translation.width))
-                        let target = snapEdge.map { $0(proposed, section.id) } ?? snap(proposed, section.id)
-                        onSnapIndicator(target)
-                        let resized = resolveEdge(section.id, edge, target ?? proposed)
-                        showDraft(resized)
-                        if let resized { readout?.show(edge == .start ? resized.start : resized.end, from: original) }
+                        followDrag(at: value.location) { resize(section, edge: edge, by: value.translation.width) }
                     }
                     .onEnded { _ in
+                        endFollowing()
                         guard escape.end() else { return }
                         readout?.hide()
                         onSnapIndicator(nil)
@@ -265,6 +300,34 @@ struct SectionLane: View {
                     }
             )
             .pointerStyle(.columnResize)
+    }
+
+    /// The edge of `section` dragged by `translation`, and what has been
+    /// scrolled under it.
+    private func resize(_ section: TimelineSection, edge: SectionEdge, by translation: CGFloat) {
+        let original = edge == .start ? section.start : section.end
+        let proposed = CMTimeAdd(original, delta(translation + (autoScroll?.scrolled ?? 0)))
+        let target = snapEdge.map { $0(proposed, section.id) } ?? snap(proposed, section.id)
+        onSnapIndicator(target)
+        let resized = resolveEdge(section.id, edge, target ?? proposed)
+        showDraft(resized)
+        if let resized { readout?.show(edge == .start ? resized.start : resized.end, from: original) }
+    }
+
+    /// Places what is dragged, again after each step the timeline scrolls
+    /// with the pointer at its left or right edge.
+    private func followDrag(at pointer: CGPoint, _ place: @escaping () -> Void) {
+        if !isDragging {
+            isDragging = true
+            autoScroll?.begin()
+        }
+        place()
+        autoScroll?.track(pointerX: pointer.x) { if !escape.isCancelled { place() } }
+    }
+
+    private func endFollowing() {
+        isDragging = false
+        autoScroll?.end()
     }
 
     /// A section's own color, else the sections' tone.
@@ -296,35 +359,13 @@ struct SectionLane: View {
     }
 
     private func moveGesture(_ section: TimelineSection) -> some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .named(space))
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
             .onChanged { value in
                 guard escape.follow(onEscape: cancelDrag) else { return }
-                var start = CMTimeAdd(section.start, delta(value.translation.width))
-                // Whichever end, or marker on it, is nearest a target snaps.
-                var nearest: (start: CMTime, target: CMTime, gap: Double)?
-                for offset in [.zero, section.duration] + section.placedMarkers.map({ CMTimeSubtract($0.time, section.start) }) {
-                    let time = CMTimeAdd(start, offset)
-                    guard let target = snap(time, section.id) else { continue }
-                    let gap = abs(CMTimeSubtract(target, time).seconds)
-                    if gap < nearest?.gap ?? .infinity { nearest = (CMTimeSubtract(target, offset), target, gap) }
-                }
-                if let nearest { start = nearest.start }
-                onSnapIndicator(nearest?.target)
-                isMoving = true
-                // Option leaves the section where it is and shows its copy.
-                let landing: TimelineSection?
-                if CopyDragCursor.update() {
-                    showDraft(nil)
-                    landing = resolveCopy(section.id, start)
-                    copyDraft = landing
-                } else {
-                    copyDraft = nil
-                    landing = resolveMove(section.id, start)
-                    showDraft(landing)
-                }
-                if let landing { readout?.show(landing.start, from: section.start) }
+                followDrag(at: value.location) { move(section, by: value.translation.width) }
             }
             .onEnded { _ in
+                endFollowing()
                 guard escape.end() else { return }
                 readout?.hide()
                 onSnapIndicator(nil)
@@ -333,12 +374,60 @@ struct SectionLane: View {
                 if let copy = copyDraft {
                     copyDraft = nil
                     onCopy(section.id, copy.start)
+                } else if let delta = groupDelta {
+                    if delta != .zero { group.onMove(delta) }
+                    endGroup()
                 } else if let draft, draft.start != section.start {
                     commitDrop { onMove(section.id, draft.start) }
                 } else {
                     endDrop()
                 }
             }
+    }
+
+    /// `section` dragged by `translation`, and what has been scrolled under
+    /// it, with those picked with it.
+    private func move(_ section: TimelineSection, by translation: CGFloat) {
+        var start = CMTimeAdd(section.start, delta(translation + (autoScroll?.scrolled ?? 0)))
+        // Whichever end, or marker on it, is nearest a target snaps.
+        var nearest: (start: CMTime, target: CMTime, gap: Double)?
+        for offset in [.zero, section.duration] + section.placedMarkers.map({ CMTimeSubtract($0.time, section.start) }) {
+            let time = CMTimeAdd(start, offset)
+            guard let target = snap(time, section.id) else { continue }
+            let gap = abs(CMTimeSubtract(target, time).seconds)
+            if gap < nearest?.gap ?? .infinity { nearest = (CMTimeSubtract(target, offset), target, gap) }
+        }
+        if let nearest { start = nearest.start }
+        onSnapIndicator(nearest?.target)
+        isMoving = true
+        // Option leaves the section where it is and shows its copy.
+        let landing: TimelineSection?
+        if CopyDragCursor.update() {
+            showDraft(nil)
+            endGroup()
+            landing = resolveCopy(section.id, start)
+            copyDraft = landing
+        } else if group.picks().isInGroup(section.id) {
+            copyDraft = nil
+            showDraft(nil)
+            let delta = group.resolveMove(CMTimeSubtract(start, section.start))
+            if groupDelta != delta {
+                groupDelta = delta
+                group.onPreview(delta)
+            }
+            landing = section.moved(by: delta)
+        } else {
+            copyDraft = nil
+            landing = resolveMove(section.id, start)
+            showDraft(landing)
+        }
+        if let landing { readout?.show(landing.start, from: section.start) }
+    }
+
+    private func endGroup() {
+        guard groupDelta != nil else { return }
+        groupDelta = nil
+        group.onPreview(nil)
     }
 
     /// Escape during a move or resize: the section goes back to where it
@@ -349,6 +438,8 @@ struct SectionLane: View {
         isMoving = false
         CopyDragCursor.end()
         copyDraft = nil
+        endFollowing()
+        endGroup()
         endDrop()
     }
 
@@ -426,5 +517,37 @@ struct SectionLane: View {
 
     private func delta(_ translation: CGFloat) -> CMTime {
         CMTime(seconds: Double(translation / viewport.pixelsPerSecond), preferredTimescale: 600)
+    }
+}
+
+/// Which sections are picked, for the lane to draw them.
+struct SectionPicks: Equatable {
+    var ids: Set<UUID> = []
+    /// Whether they are picked with others, or with clips.
+    var isGroup = false
+    /// How far a drag of what is picked has taken it.
+    var movedBy: CMTime?
+
+    func isInGroup(_ id: UUID) -> Bool { isGroup && ids.contains(id) }
+}
+
+/// What the lane does with sections picked together, and with clips.
+struct SectionGroupActions {
+    /// What is picked now, for a gesture that began before it was.
+    var picks: () -> SectionPicks = { SectionPicks() }
+    /// A Command- or Shift-click.
+    var onClick: (UUID, SelectClick) -> Void = { _, _ in }
+    /// How far they can go together toward a distance.
+    var resolveMove: (CMTime) -> CMTime = { $0 }
+    var onPreview: (CMTime?) -> Void = { _ in }
+    var onMove: (CMTime) -> Void = { _ in }
+}
+
+private extension TimelineSection {
+    func moved(by delta: CMTime) -> TimelineSection {
+        var section = self
+        section.start = CMTimeAdd(start, delta)
+        section.end = CMTimeAdd(end, delta)
+        return section
     }
 }

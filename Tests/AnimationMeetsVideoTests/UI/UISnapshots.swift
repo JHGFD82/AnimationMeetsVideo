@@ -4346,7 +4346,7 @@ struct UISnapshots {
             .frame(width: width, height: LoopBar.height)
         }
         let sections = SectionLane(
-            sections: timeline.sections, viewport: viewport, selectedID: nil,
+            sections: timeline.sections, viewport: viewport,
             snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
             onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
             resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },
@@ -4384,7 +4384,7 @@ struct UISnapshots {
         let viewport = TimelineViewport(durationSeconds: 18, frameRate: 24, width: width, requestedPixelsPerSecond: nil, requestedScrollX: 0)
         try SnapshotSupport.render(
             SectionLane(
-                sections: sections, viewport: viewport, selectedID: sections[4].id,
+                sections: sections, viewport: viewport, picks: SectionPicks(ids: [sections[4].id]),
                 snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
                 onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
                 resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },
@@ -4411,7 +4411,7 @@ struct UISnapshots {
         try SnapshotSupport.render(
             VStack(alignment: .leading, spacing: 8) {
                 SectionLane(
-                    sections: project.timelines[0].sections, viewport: viewport, selectedID: nil,
+                    sections: project.timelines[0].sections, viewport: viewport,
                     snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
                     onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
                     resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },
@@ -4559,7 +4559,7 @@ struct UISnapshots {
             isSelected: false, onSelect: {}
         )
         let sections = SectionLane(
-            sections: timeline.sections, viewport: viewport, selectedID: nil,
+            sections: timeline.sections, viewport: viewport,
             snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
             onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
             resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },

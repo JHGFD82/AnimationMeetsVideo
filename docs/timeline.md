@@ -552,6 +552,18 @@ composition otherwise ends with its last media).
   (else the other), cut short to fit. The copy is selected.
 - Click a section to select it, then Delete removes it (also in its menu).
   Selecting a section clears any clip or layer selection.
+- **Several sections** are picked as clips are, and with them:
+  Command-click, Shift-click for the run between, or a lasso, which begins
+  in the lane's empty space as in the tracks'. Dragging one of them moves
+  all that is picked by as much, clips too, stopping where the first of
+  them meets a section that isn't picked or the timeline's start
+  (`EditingProject.moveClips`); **,** and **.** nudge them, **Delete** and
+  the menu's **Delete Selection** delete them, and **Color** and **Follow
+  Music** set every section picked. Each is one undo step. ⌘A picks clips
+  only; Cut, Copy and Duplicate take only the clips picked, and
+  Option-drag copies only the section dragged.
+- A section or its edge held at the side of the tracks scrolls the
+  timeline, as a clip does.
 - Its menu's **Color** gives it a color of its own, or Default its
   bronze back ([bar-colors.md](bar-colors.md)); a copy keeps it.
 - Its menu's **Follow Music** ties it to the song in it, so it moves when
@@ -1656,10 +1668,16 @@ timeline, the graph editor, the motion designer and the effects panel
 button went down, not when the click is handled, so Shift let go just
 after a Shift-click still extends (`ClickKeys`).
 
-Drag in empty space in the tracks (between a layer's clips, or under the
-last layer) to draw a **lasso**: every clip it touches is picked, and they
-draw as selected. Hold Shift or Command to add to what is picked. A lasso that touches
+Drag in empty space in the tracks (between a layer's clips, under the
+last layer, in the lanes under a layer where it has no clip, or between
+sections) to draw a **lasso**: every clip and section it touches is
+picked, and they draw as selected. Hold Shift or Command to add to what is picked. A lasso that touches
 one clip selects it as a click does; one that touches none selects nothing.
+Held at the left or right edge of the tracks, or the top or bottom of an
+area with more layers past it, it scrolls that way while there is more to
+show (`EdgeStepper`, `EdgeAutoScroll`): the lasso's start goes along with
+the content, so what has scrolled out of view stays picked. It scrolls
+only the way it is drawn, so one begun beside an edge doesn't set off.
 
 - **Command-click** a clip to add it to what is picked, or take it out.
   One left is selected as a clip is.
@@ -1679,8 +1697,9 @@ The lasso's rectangle fades out when the button comes up.
   section or lasso. Any tool does this, and empty space is wherever there
   is nothing to click (`TimelineGeometryStore.emptySpace`): between a
   layer's clips and under the last layer, in the lanes under a layer
-  where it has no clip, on an area's title bar and between sections. Only
-  the first two begin a lasso and move the playhead. **⌘A** picks every clip of the timeline
+  where it has no clip, on an area's title bar and between sections. All
+  but the title bar begin a lasso, and a click in the first two moves the
+  playhead. **⌘A** picks every clip of the timeline
   together, which is also how to do it without a pointer.
 - Clips picked together have no one clip for the Inspector to show. The
   effects panel shows one of them, the one clicked last, and its edits go

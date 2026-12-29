@@ -155,6 +155,23 @@ import Testing
         #expect(!shown.canZoomIn && !shown.canZoomOut && !shown.canNudgeEarlier && !shown.canNudgeLater)
     }
 
+    /// Sections picked are nudged as clips are, no earlier than the start.
+    @Test func aPickedSectionIsNudgedWhereThereIsRoom() throws {
+        var (timeline, _) = try timeline(clipAt: 2)
+        let first = TimelineSection(name: "Intro", start: .zero, end: seconds(4))
+        let last = TimelineSection(name: "Verse", start: seconds(6), end: seconds(8))
+        timeline.sections = [first, last]
+        func state(_ sections: Set<UUID>) -> TimelineMenuState {
+            TimelineMenuState.make(
+                timeline: timeline, selection: .init(clips: [], sections: sections, canDelete: true),
+                parkedAt: .zero, zoomFraction: 0, isFitted: true, locked: []
+            )
+        }
+        #expect(!state([]).canNudgeEarlier && !state([]).canNudgeLater)
+        #expect(!state([first.id]).canNudgeEarlier && state([first.id]).canNudgeLater)
+        #expect(state([last.id]).canNudgeEarlier && state([last.id]).canNudgeLater)
+    }
+
     /// Add Freeze Frame: a clip of video at the playhead, from its first
     /// frame up to its end; the selected one when clips are selected; not
     /// one open in the motion designer.

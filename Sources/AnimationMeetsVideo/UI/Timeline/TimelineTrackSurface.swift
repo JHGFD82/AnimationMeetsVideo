@@ -88,7 +88,7 @@ extension TimelineView {
                                 .foregroundStyle(Design.textTertiary)
                                 .padding(.leading, Design.Space.step)
                                 .frame(width: labelColumnWidth, height: SectionLane.height, alignment: .leading)
-                            TimelineSectionLane(parent: self, width: trackWidth, selectedID: selectedSectionID)
+                            TimelineSectionLane(parent: self, width: trackWidth, picks: sectionPicks)
                         }
                     }
                 }
@@ -290,11 +290,11 @@ struct TimelineSectionLane: View {
     /// `TimelineView`'s `==` can't tell a change of its state, so with that
     /// alone the lane went on showing the section selected before, or none,
     /// until a clip was selected or let go.
-    let selectedID: UUID?
+    let picks: SectionPicks
 
     var body: some View {
         let model = parent.viewportModel
-        parent.sectionLane(viewport: parent.viewport(width: width), selectedID: selectedID)
+        parent.sectionLane(viewport: parent.viewport(width: width), picks: picks)
             .rubberBandStretch(model.zoomBand)
             .rubberBandScroll(model.scrollBand, length: model.trackAreaWidth)
             .clipped()

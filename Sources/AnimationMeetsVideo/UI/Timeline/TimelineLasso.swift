@@ -2,15 +2,35 @@ import AppKit
 import CoreMedia
 import SwiftUI
 
+/// Clips and sections picked together.
+struct TimelinePicks: Equatable {
+    var clips: Set<UUID> = []
+    var sections: Set<UUID> = []
+
+    func union(_ other: TimelinePicks) -> TimelinePicks {
+        TimelinePicks(clips: clips.union(other.clips), sections: sections.union(other.sections))
+    }
+}
+
 /// A lasso being dragged across the tracks, in window coordinates (the
 /// layers' frames are recorded in those, see `TimelineGeometryStore`).
+/// Scrolled under it, the tracks take its start along (`TimelineView.place`).
 struct LassoDrag: Equatable {
     var start: CGPoint
     var current: CGPoint
-    /// Clips already picked when it began, kept when Shift was held.
-    var kept: Set<UUID>
-    /// Clips picked together when it began, which Escape puts back.
-    var before: Set<UUID> = []
+    /// What was already picked when it began, kept when Shift was held.
+    var kept = TimelinePicks()
+    /// What was picked together when it began, which Escape puts back.
+    var before = TimelinePicks()
+    /// Where it began: the time, the height in the window, and the area,
+    /// nil in the sections' lane.
+    var startSeconds: Double = 0
+    var pressedY: CGFloat = 0
+    var startArea: LayerKind?
+    /// How far down each area was scrolled then.
+    var offsets: [LayerKind: CGFloat] = [:]
+    /// Where the pointer is, which may be outside the tracks.
+    var pointer = CGPoint.zero
 
     var rect: CGRect {
         CGRect(
@@ -114,7 +134,7 @@ struct LassoMonitor: NSViewRepresentable {
     }
 }
 
-// Picking clips with a lasso, deselecting, and what is done with several
+// Picking clips and sections with a lasso, deselecting, and what is done with several
 // clips at once (see docs/timeline.md, "Selecting several clips").
 extension TimelineView {
     /// What the lasso is drawn as, over the tracks.
@@ -173,18 +193,119 @@ extension TimelineView {
         }
     }
 
-    /// The clips a lasso covers, with their layers.
-    private func lassoHits(_ rect: CGRect, pixelsPerSecond: CGFloat) -> [(layerID: UUID, clip: TimelineClip)] {
-        timeline.layers.flatMap { layer in
-            layer.clips.compactMap { clip in
-                frame(of: clip, on: layer, pixelsPerSecond: pixelsPerSecond).map { $0.intersects(rect) } == true ? (layer.id, clip) : nil
-            }
+    /// The part of `region` up and down that a lasso covers, in window
+    /// coordinates, with what has been scrolled out of it since the lasso
+    /// began (`scrolled`); nil where it doesn't reach.
+    static func lassoReach(
+        in region: CGRect, from pressedY: CGFloat, to pointerY: CGFloat, scrolled: CGFloat = 0
+    ) -> ClosedRange<CGFloat>? {
+        guard min(pressedY, pointerY) < region.maxY, max(pressedY, pointerY) > region.minY else { return nil }
+        let start = pressedY.clamped(between: region.minY, and: region.maxY) - scrolled
+        let end = pointerY.clamped(between: region.minY, and: region.maxY)
+        return min(start, end)...max(start, end)
+    }
+
+    private func reach(of drag: LassoDrag, in kind: LayerKind) -> ClosedRange<CGFloat>? {
+        guard let area = geometryStore.areas[kind] else { return nil }
+        let scrolled = autoScroll.offset(of: kind) - (drag.offsets[kind] ?? 0)
+        return Self.lassoReach(in: area, from: drag.pressedY, to: drag.pointer.y, scrolled: scrolled)
+    }
+
+    /// The clips and sections a lasso covers.
+    private func lassoHits(_ drag: LassoDrag) -> TimelinePicks {
+        let viewport = currentViewport
+        let zero = geometryStore.namesColumn.maxX + viewport.x(atSeconds: 0)
+        // Not the drawn rectangle, which stops at the edge of the tracks:
+        // what was covered stays so once scrolled out of view.
+        let start = geometryStore.namesColumn.maxX + viewport.x(atSeconds: drag.startSeconds)
+        let left = min(start, drag.current.x), right = max(start, drag.current.x)
+        func isCovered(_ start: CMTime, _ end: CMTime) -> Bool {
+            let x0 = zero + CGFloat(start.seconds) * viewport.pixelsPerSecond
+            let x1 = max(x0 + 2, zero + CGFloat(end.seconds) * viewport.pixelsPerSecond)
+            return x0 < right && x1 > left
+        }
+        var hits = TimelinePicks()
+        let lane = geometryStore.sectionLane
+        if lane.height > 0, Self.lassoReach(in: lane, from: drag.pressedY, to: drag.pointer.y) != nil {
+            hits.sections = Set(timeline.sections.filter { isCovered($0.start, $0.end) }.map(\.id))
+        }
+        let reaches = Dictionary(uniqueKeysWithValues: LayerKind.allCases.map { ($0, reach(of: drag, in: $0)) })
+        for layer in timeline.layers {
+            guard let row = geometryStore.layerRows[layer.id], let reach = reaches[layer.kind] ?? nil,
+                  row.minY < reach.upperBound, row.maxY > reach.lowerBound
+            else { continue }
+            hits.clips.formUnion(layer.clips.lazy.filter { isCovered($0.startOffset, $0.endOffset) }.map(\.id))
+        }
+        return hits
+    }
+
+    /// Begins a lasso with a press at `point`.
+    private func beginLasso(at point: CGPoint, flags: NSEvent.ModifierFlags) {
+        lassoFading = false
+        lasso = LassoDrag(
+            start: point, current: point,
+            kept: SelectClick.lassoAdds(flags) ? TimelinePicks(clips: groupSelectionIncludingClip, sections: pickedSections.items) : TimelinePicks(),
+            before: TimelinePicks(clips: groupSelection, sections: pickedSections.items),
+            startSeconds: currentViewport.seconds(atX: point.x - geometryStore.namesColumn.maxX), pressedY: point.y,
+            startArea: geometryStore.areas.first { $0.value.contains(point) }?.key,
+            offsets: Dictionary(uniqueKeysWithValues: LayerKind.allCases.map { ($0, autoScroll.offset(of: $0)) }),
+            pointer: point
+        )
+        autoScroll.begin()
+        _ = lassoEscape.follow(onEscape: cancelLasso)
+    }
+
+    /// Puts a lasso where its start has been scrolled to, no further than
+    /// the tracks show, and its other corner under the pointer.
+    private func place(_ drag: inout LassoDrag) {
+        let left = geometryStore.namesColumn.maxX, right = left + viewportModel.trackAreaWidth
+        let lane = geometryStore.sectionLane, areas = geometryStore.areasFrame
+        drag.start.x = (left + currentViewport.x(atSeconds: drag.startSeconds)).clamped(between: left, and: max(left, right))
+        drag.start.y = drag.pressedY
+        if let kind = drag.startArea, let area = geometryStore.areas[kind] {
+            drag.start.y = (drag.pressedY - autoScroll.offset(of: kind) + (drag.offsets[kind] ?? 0)).clamped(between: area.minY, and: area.maxY)
+        }
+        drag.current.x = drag.pointer.x.clamped(between: left, and: max(left, right))
+        drag.current.y = drag.pointer.y.clamped(between: lane.height > 0 ? lane.minY : areas.minY, and: areas.maxY)
+    }
+
+    /// The lasso reaches to `pointer`, or with none, the tracks moved under
+    /// it: picks what it covers, and scrolls at the edges of the tracks for
+    /// as long as there is more past them.
+    private func followLasso(to pointer: CGPoint? = nil) {
+        guard var drag = lasso, !lassoFading else { return }
+        if let pointer { drag.pointer = pointer }
+        place(&drag)
+        if lasso != drag { lasso = drag }
+        guard !drag.isClick else { return }
+        let picks = lassoHits(drag).union(drag.kept)
+        if groupSelection != picks.clips { groupSelection = picks.clips }
+        if pickedSections.items != picks.sections { pickedSections.set(picks.sections) }
+        guard pointer != nil else { return }
+        autoScroll.track(pointerX: drag.pointer.x, from: {
+            geometryStore.namesColumn.maxX + currentViewport.x(atSeconds: drag.startSeconds)
+        }) { followLasso() }
+        // The area under the pointer, or the nearest it has reached.
+        func distance(_ kind: LayerKind) -> CGFloat {
+            guard let area = geometryStore.areas[kind] else { return .infinity }
+            return max(area.minY - drag.pointer.y, drag.pointer.y - area.maxY, 0)
+        }
+        let nearest = shownAreaLayout.shown.filter { reach(of: drag, in: $0) != nil }.min { distance($0) < distance($1) }
+        autoScroll.trackLasso(in: nearest, toward: drag.pointer.y < drag.pressedY ? .top : .bottom) { followLasso() }
+    }
+
+    /// Stops the scrolling at the edges a lasso set off.
+    private func endLassoScroll() {
+        autoScroll.end()
+        for scroller in areaScrollers.values {
+            scroller.end()
+            scroller.onScroll = nil
         }
     }
 
-    /// Watches for a press in empty track space, which begins a lasso, and
-    /// follows it. A click there, or on a clip, also moves the playhead to
-    /// where it was, as in Final Cut; drags don't.
+    /// Watches for a press in empty track space or beside the tracks, which
+    /// begins a lasso, and follows it. A click in the tracks, or on a clip,
+    /// also moves the playhead to where it was, as in Final Cut; drags don't.
     func lassoMonitor(viewport: TimelineViewport) -> LassoMonitor {
         let pixelsPerSecond = viewport.pixelsPerSecond
         return LassoMonitor(
@@ -195,18 +316,9 @@ extension TimelineView {
                 let empty = geometryStore.emptySpace(at: point, of: timeline, viewport: viewport)
                 // Only the Arrow lassos; a click lets go of what is
                 // selected with any tool.
-                if empty == .besideTracks || empty == .tracks && tool != .arrow {
-                    emptyClick = point
+                if let empty {
                     playheadClick = empty == .tracks && placesPlayhead ? point : nil
-                    return true
-                }
-                if empty == .tracks {
-                    lassoFading = false
-                    lasso = LassoDrag(
-                        start: point, current: point, kept: SelectClick.lassoAdds(flags) ? groupSelectionIncludingClip : [], before: groupSelection
-                    )
-                    playheadClick = placesPlayhead ? point : nil
-                    _ = lassoEscape.follow(onEscape: cancelLasso)
+                    if tool == .arrow, empty != .titleBar { beginLasso(at: point, flags: flags) } else { emptyClick = point }
                     return true
                 }
                 guard placesPlayhead, isOnClip(point, pixelsPerSecond: pixelsPerSecond) else { return false }
@@ -217,14 +329,15 @@ extension TimelineView {
                 // Past where a clip begins to move, it is a drag.
                 if let start = playheadClick, hypot(point.x - start.x, point.y - start.y) >= 3 { playheadClick = nil }
                 if let start = emptyClick, hypot(point.x - start.x, point.y - start.y) >= 3 { emptyClick = nil }
-                guard var drag = lasso else { return }
-                drag.current = point
-                lasso = drag
-                if !drag.isClick {
-                    groupSelection = drag.kept.union(lassoHits(drag.rect, pixelsPerSecond: pixelsPerSecond).map(\.clip.id))
-                }
+                followLasso(to: point)
             },
             onUp: { point in
+                // Once let go, the rectangle stays where it was while it
+                // fades, so this is the last it is placed.
+                if lasso != nil {
+                    followLasso(to: point)
+                    endLassoScroll()
+                }
                 lassoEscape.end()
                 if let start = playheadClick {
                     playheadClick = nil
@@ -236,30 +349,30 @@ extension TimelineView {
                     emptyClick = nil
                     clearSelection()
                 }
-                guard var drag = lasso else { return }
-                drag.current = point
+                guard let drag = lasso else { return }
                 if drag.isClick {
                     lasso = nil
                     clearSelection()
                     return
                 }
                 // The rectangle fades rather than vanishing.
-                lasso = drag
                 fadeLasso()
-                let hits = lassoHits(drag.rect, pixelsPerSecond: pixelsPerSecond)
-                finishLasso(Set(hits.map(\.clip.id)).union(drag.kept), single: hits.count == 1 && drag.kept.isEmpty ? hits[0] : nil)
+                let picks = lassoHits(drag).union(drag.kept)
+                pick(picks.clips, sections: SelectionSet(picks.sections))
             },
             onSecondaryDown: { point in selectClipForMenu(at: point, pixelsPerSecond: pixelsPerSecond) }
         )
     }
 
-    /// Escape during a lasso: it is gone, and the clips picked before it
-    /// are picked again. The rest of the drag finds no lasso to follow.
+    /// Escape during a lasso: it is gone, and what was picked before it is
+    /// picked again. The rest of the drag finds no lasso to follow.
     private func cancelLasso() {
         guard let drag = lasso else { return }
         lasso = nil
         playheadClick = nil
-        groupSelection = drag.before
+        endLassoScroll()
+        groupSelection = drag.before.clips
+        pickedSections.set(drag.before.sections)
     }
 
     /// Lets the lasso go: its rectangle fades, then it is gone.
@@ -283,26 +396,12 @@ extension TimelineView {
         return ids
     }
 
-    /// A lasso ended on `ids`: none leaves nothing selected, one is
-    /// selected as a clip is, more are picked together.
-    private func finishLasso(_ ids: Set<UUID>, single: (layerID: UUID, clip: TimelineClip)?) {
-        if let single {
-            groupSelection = []
-            selectedLayerID = nil
-            selectedSectionID = nil
-            host.dispatch(.selectClip(layer: single.layerID, clip: single.clip))
-        } else if ids.count < 2 {
-            clearSelection()
-        } else {
-            pickTogether(ids)
-        }
-    }
-
-    /// Selects `ids` together: no one clip is selected for the panels.
-    func pickTogether(_ ids: Set<UUID>) {
+    /// Selects `ids` and `sections` together: no one clip is selected for
+    /// the panels.
+    func pickTogether(_ ids: Set<UUID>, sections: SelectionSet<UUID> = SelectionSet()) {
         groupSelection = ids
         selectedLayerID = nil
-        selectedSectionID = nil
+        pickedSections = sections
         host.dispatch(.selectLayer)
     }
 
@@ -313,7 +412,27 @@ extension TimelineView {
         var ids = groupSelectionIncludingClip
         if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
         selectionAnchor = id
-        pick(ids)
+        pick(ids, sections: pickedSections)
+    }
+
+    /// Command-click on a section adds it to what is picked, clips too, or
+    /// takes it out; Shift-click picks the sections from the one last
+    /// clicked to it, in place of what was picked.
+    func clickSection(_ id: UUID, _ click: SelectClick) {
+        var sections = pickedSections
+        sections.click(id, click, in: timeline.sections.map(\.id))
+        pick(click == .toggle ? groupSelectionIncludingClip : [], sections: sections)
+    }
+
+    /// The sections picked that are still there.
+    var pickedSectionIDs: Set<UUID> {
+        pickedSections.isEmpty ? [] : pickedSections.items.intersection(timeline.sections.map(\.id))
+    }
+
+    /// What an action on a section acts on: the sections picked with it, or
+    /// the section alone.
+    func sectionsActedOn(_ id: UUID) -> Set<UUID> {
+        pickedSections.contains(id) ? pickedSectionIDs : [id]
     }
 
     /// Shift-click: the clips from the one last clicked to this one (see
@@ -328,13 +447,15 @@ extension TimelineView {
         selectionAnchor = anchor
     }
 
-    /// Selects `ids`: none is nothing, one is selected as a clip, more are
-    /// picked together.
-    private func pick(_ ids: Set<UUID>) {
-        if ids.count == 1, let id = ids.first, let found = project.clipAndLayer(id, in: timelineID) {
+    /// Selects `ids` and `sections`: none is nothing, one clip alone is
+    /// selected as a clip, more, or any with a section, are picked together.
+    func pick(_ ids: Set<UUID>, sections: SelectionSet<UUID> = SelectionSet()) {
+        if !sections.isEmpty {
+            pickTogether(ids, sections: sections)
+        } else if ids.count == 1, let id = ids.first, let found = project.clipAndLayer(id, in: timelineID) {
             groupSelection = []
             selectedLayerID = nil
-            selectedSectionID = nil
+            pickedSections.clear()
             host.dispatch(.selectClip(layer: found.layer.id, clip: found.clip))
         } else if ids.isEmpty {
             clearSelection()
@@ -354,7 +475,9 @@ extension TimelineView {
         let copying = NSEvent.modifierFlags.contains(.option)
         /// Clear of the clips tied to the music, which stay where they are.
         func landing(across shift: LayerShift?) -> CMTime? {
-            live.groupMoveDelta(groupSelection, in: timelineID, toward: delta, across: shift, copying: copying)
+            live.groupMoveDelta(
+                groupSelection, sections: copying ? [] : pickedSectionIDs, in: timelineID, toward: delta, across: shift, copying: copying
+            )
         }
         var move = resolveGroupShift(from: layerID, pointer: pointer, in: live, delta: landing(across: nil) ?? .zero)
         guard let shift = move.shift else { return move }
@@ -422,12 +545,12 @@ extension TimelineView {
         return move
     }
 
-    /// Moves the clips picked together by `delta`, each on its own layer,
-    /// or across layers with `shift`. False when nothing moved.
+    /// Moves the clips and sections picked by `delta`, each clip on its own
+    /// layer, or across layers with `shift`. False when nothing moved.
     func moveGroup(by delta: CMTime, across shift: LayerShift? = nil) -> Bool {
-        let ids = groupSelection
+        let ids = groupSelection, sections = pickedSectionIDs
         var moved = false
-        host.dispatch(.editProject { moved = $0.moveClips(ids, in: timelineID, by: delta, across: shift) })
+        host.dispatch(.editProject { moved = $0.moveClips(ids, sections: sections, in: timelineID, by: delta, across: shift) })
         if moved, shift?.newLayerAt != nil { layerEdge.layerWasMade() }
         return moved
     }
@@ -507,7 +630,7 @@ extension TimelineView {
     func clearSelection() {
         groupSelection = []
         selectedLayerID = nil
-        selectedSectionID = nil
+        pickedSections.clear()
         isLoopSelected = false
         editPoint = nil
         host.dispatch(.selectLayer)
@@ -519,10 +642,10 @@ extension TimelineView {
         isLoopSelected || editPoint != nil || hasOtherThanLoopSelected
     }
 
-    /// Whether a clip, clips, a layer or a section is selected: what
+    /// Whether a clip, clips, a layer or sections are selected: what
     /// selecting lets go of the loop region.
     var hasOtherThanLoopSelected: Bool {
-        !groupSelection.isEmpty || selectedLayerID != nil || selectedSectionID != nil || selection?.timelineID == timelineID
+        !groupSelection.isEmpty || selectedLayerID != nil || !pickedSections.isEmpty || selection?.timelineID == timelineID
     }
 
     // MARK: Several clips at once
@@ -563,7 +686,7 @@ extension TimelineView {
         case .newPattern(let hidingOriginals):
             makePattern(from: ids, hidingOriginals: hidingOriginals)
         case .delete:
-            deleteGroup()
+            deletePicked()
         }
     }
 
@@ -580,7 +703,19 @@ extension TimelineView {
         if let note = before.differenceNote(pasting: group.bundles) { RefusalNotice.shared.tell(note) }
     }
 
-    func deleteGroup() {
+    /// The clips and sections picked, deleted as one step.
+    func deletePicked() {
+        let ids = groupSelection, sections = pickedSectionIDs
+        host.dispatch(.editProject { project in
+            if !ids.isEmpty { project.deleteClips(ids, in: timelineID) }
+            project.deleteSections(sections, in: timelineID)
+        })
+        groupSelection = []
+        pickedSections.clear()
+    }
+
+    /// The clips picked, cut: sections aren't copied, so they stay.
+    private func deleteGroup() {
         let ids = groupSelection
         host.dispatch(.editProject { $0.deleteClips(ids, in: timelineID) })
         groupSelection = []
@@ -605,7 +740,7 @@ extension TimelineView {
         groupSelection = []
         if let clip = host.readProject().clipAndLayer(nested.clipID, in: timelineID)?.clip {
             selectedLayerID = nil
-            selectedSectionID = nil
+            pickedSections.clear()
             host.dispatch(.selectClip(layer: nested.layerID, clip: clip))
         }
     }
