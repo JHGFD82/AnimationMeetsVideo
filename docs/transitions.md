@@ -154,7 +154,8 @@ and after is its layers drawn over that.
 - **Flip and Cube** turn each picture in space, project its corners from
   a camera twice the frame's size away, and place it with Core Image's
   perspective transform. Page Curl and Ripple use Core Image's own
-  transitions.
+  transitions. Ripple's waves only move the pictures, which go on past
+  their edges for it, and light nothing (F256).
 - **Cross Zoom** going Forward or Back mirrors the picture that is
   smaller than the frame past its edges (`mirrored`), so nothing bare
   shows around it. Its bulge (Core Image's bump) swells an enlarged

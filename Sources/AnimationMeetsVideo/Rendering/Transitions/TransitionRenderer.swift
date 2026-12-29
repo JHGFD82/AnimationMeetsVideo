@@ -137,10 +137,12 @@ enum TransitionRenderer {
             if p <= 0 { return a }
             if p >= 1 { return b }
             let center = point(options.center, in: bounds)
-            let shading = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.25)).cropped(to: bounds)
-            return a.applyingFilter("CIRippleTransition", parameters: [
-                kCIInputTargetImageKey: b,
-                kCIInputShadingImageKey: shading,
+            // Core Image looks a wave's slope up in the shading, a lit ball;
+            // one of a single color lay over still parts too. The pictures
+            // go on past their edges, where the waves reach.
+            return a.cropped(to: bounds).clampedToExtent().applyingFilter("CIRippleTransition", parameters: [
+                kCIInputTargetImageKey: b.cropped(to: bounds).clampedToExtent(),
+                kCIInputShadingImageKey: CIImage(color: .clear).cropped(to: bounds),
                 kCIInputCenterKey: CIVector(x: center.x, y: center.y),
                 kCIInputExtentKey: CIVector(cgRect: bounds),
                 kCIInputTimeKey: p,
@@ -361,7 +363,11 @@ enum TransitionRenderer {
         }
         let block = max(2, bounds.width / 160)
         let red = CIVector(x: 1, y: 0, z: 0, w: 0)
+        // Its alpha is random as well, and the matrix divides by it: without
+        // being multiplied by it first, half the blocks came out past white
+        // and showed at once.
         return CIFilter(name: "CIRandomGenerator")!.outputImage!
+            .premultiplyingAlpha()
             .applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": red, "inputGVector": red, "inputBVector": red,
                 "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),

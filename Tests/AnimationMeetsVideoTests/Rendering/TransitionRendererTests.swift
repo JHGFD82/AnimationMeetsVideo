@@ -164,6 +164,31 @@ struct RenderProbe {
         #expect(shown > 4 && shown < 28)
     }
 
+    /// As many of its blocks as it has got through, from the first frame.
+    @Test(arguments: [0.1, 0.25, 0.5, 0.75, 0.9]) func aMatteWipeOfNoiseUncoversEvenly(progress: Double) throws {
+        let drawn = wipe(.matteWipe, progress)
+        var blue = 0
+        for row in 0..<16 {
+            for col in 0..<32 { blue += try probe.pixel(drawn, x: (Double(col) + 0.5) / 32, y: (Double(row) + 0.5) / 16)[2] }
+        }
+        // The edge between shown and hidden is soft past both ends.
+        let share = Double(blue) / Double(255 * 16 * 32)
+        #expect(abs(share - (progress * 1.2 - 0.1)) < 0.08)
+    }
+
+    /// Between two pictures of one gray, waves have nothing to carry: no
+    /// part is lightened, and none is missing at the frame's edges.
+    @Test(arguments: [0.05, 0.3, 0.6, 0.95]) func aRippleKeepsThePicturesBrightness(progress: Double) throws {
+        let gray = probe.solid(0.4, 0.4, 0.4)
+        let drawn = probe.draw(.ripple, progress, from: gray, to: gray)
+        for row in 0..<32 {
+            for col in 0..<64 where row % 31 == 0 || col % 9 == 0 {
+                let red = try probe.pixel(drawn, x: (Double(col) + 0.5) / 64, y: (Double(row) + 0.5) / 32)[0]
+                #expect(abs(red - 102) <= 2, "\(red) at \(col), \(row)")
+            }
+        }
+    }
+
     @Test func aMatteWipeRevealsTheBrightPartsOfItsMapFirst() throws {
         let id = UUID()
         var options = TransitionKind.matteWipe.defaultOptions

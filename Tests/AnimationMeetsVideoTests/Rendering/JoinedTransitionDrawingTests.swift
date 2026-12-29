@@ -41,20 +41,13 @@ import Testing
         #expect(close(try middle(.crossZoom, at: .leading, 0.8), Self.settled, tolerance: 0.02))
     }
 
-    /// `color` as `kind` shows it a moment from its end: Ripple lightens
-    /// the picture for as long as it runs.
-    private func shown(_ color: CompositorHarness.Color, by kind: TransitionKind) -> CompositorHarness.Color {
-        kind == .ripple ? color + (CompositorHarness.Color(repeating: 1) - color) * 0.25 : color
-    }
-
     @Test(arguments: kinds) func aWayInEndsWithoutTheClipBefore(kind: TransitionKind) throws {
-        #expect(close(try middle(kind, at: .leading, 0.9999), shown(Self.settled, by: kind), tolerance: 0.03))
+        #expect(close(try middle(kind, at: .leading, 0.9999), Self.settled, tolerance: 0.03))
     }
 
-    /// Matte Wipe's noise uncovers some of the picture after at once.
-    @Test(arguments: kinds.filter { $0 != .matteWipe }) func aWayOutStartsWithoutTheClipAfter(kind: TransitionKind) throws {
-        #expect(close(try middle(kind, at: .trailing, 0.0001), shown(Self.settled, by: kind), tolerance: 0.03))
-        #expect(close(try middle(kind, at: .trailing, 0.9999), shown(Self.red, by: kind), tolerance: 0.03))
+    @Test(arguments: kinds) func aWayOutStartsWithoutTheClipAfter(kind: TransitionKind) throws {
+        #expect(close(try middle(kind, at: .trailing, 0.0001), Self.settled, tolerance: 0.03))
+        #expect(close(try middle(kind, at: .trailing, 0.9999), Self.red, tolerance: 0.03))
     }
 
     @Test func halfwayThroughADissolveHalfOfEachIsThere() throws {

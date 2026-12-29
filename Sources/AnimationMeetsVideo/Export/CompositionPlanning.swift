@@ -328,8 +328,12 @@ extension CompositionExporter {
                 text += SubjectMaskFollowing.keyText(of: clip, at: time)
                 if let drawn = clip.stack.transitionFrame(atRoot: time) {
                     text += " x \(drawn.key)"
-                    if drawn.kind == .matteWipe, case .clip(let id) = drawn.options.matte {
-                        text += " \(mattes.stamps[id] ?? "noise")"
+                    // " even": noise and ripples were drawn otherwise once
+                    // (F256).
+                    switch (drawn.kind, drawn.options.matte) {
+                    case (.matteWipe, .clip(let id)): text += " \(mattes.stamps[id] ?? "noise even")"
+                    case (.matteWipe, .noise), (.ripple, _): text += " even"
+                    default: break
                     }
                 }
                 text += "\n"

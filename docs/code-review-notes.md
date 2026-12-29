@@ -213,6 +213,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F253 | After skimming a clip in the browser, skimming the timeline showed nothing until a clip was skimmed in the clip bin | 9 | usability | 3 | reproduced in a test; why the hover's end went missing in the app isn't known | fixed (residual: the cause) | this entry's commit · `BrowserHoverEventTests` | nonblocking |
 | F254 | At a joined cut to a see-through clip, transitions drawn from two pictures (Cross Zoom and 18 more) showed the clip before through it until they ended | 9 | rendering | 2 | reported by the owner; found by reading, tested on drawn pictures | fixed | this entry's commit · `JoinedTransitionDrawingTests` | nonblocking |
 | F255 | At a joined cut to a see-through clip, Cross Dissolve, Film Dissolve, Wipe, Slide, Zoom and Spin showed the clip before through it until they ended, and what is under both could be missing | 9 | rendering | 2 | found in fixing F254; tested on drawn pictures | fixed | this entry's commit · `JoinedTransitionDrawingTests`, `HiddenLayerTests` | nonblocking |
+| F256 | Matte Wipe's noise uncovered 45% of the picture in its first frame, and Ripple lightened the whole picture by a quarter while it ran | 9 | rendering | 3 | found by F254's tests; measured | fixed | this entry's commit · `TransitionRendererTests` | nonblocking |
 | F252 | Media reading, writing and compositing calls deprecated in macOS 27 | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -5617,6 +5618,17 @@ clip after would. Stretches with such a joint are rendered again once.
 fixed:* Core Image draws an enlarged picture a tenth see-through in the
 frame's outermost column where it is moved by some exact amounts (1.25×
 and half the frame), with or without a transition.
+
+**F256 — *(fixed)* Matte Wipe jumped at its start and Ripple washed the
+picture out.** Core Image's noise has random alpha, which its color matrix
+divides by, so 45% of the blocks came out past white and showed at once;
+the noise is multiplied by its alpha first, and its blocks are now spread
+evenly from dark to light. Ripple was given one color as its shading, which
+Core Image reads as a lit ball by each wave's slope, so still water was
+lightened by a quarter as well; its waves now only move the pictures. They
+also reached past the pictures and left clear pixels at the frame's edges;
+the pictures go on past them. Both are rendered again once, but not a
+matte wipe by a video.
 
 ### Fixed early in the review: detail
 
