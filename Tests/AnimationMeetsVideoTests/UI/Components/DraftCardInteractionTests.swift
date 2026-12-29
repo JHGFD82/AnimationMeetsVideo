@@ -95,7 +95,7 @@ struct DraftCardInteractionTests {
         UserDefaults.standard.removeObject(forKey: Self.heightKey)
     }
 
-    /// Well inside the card, which stands 228 tall (200 and its grip)
+    /// Well inside the card, which stands 200 and its grip tall
     /// along the bottom.
     private let onCard = CGPoint(x: 300, y: 420)
     private let onEditor = CGPoint(x: 300, y: 60)
@@ -107,7 +107,7 @@ struct DraftCardInteractionTests {
 
         #expect(card.window === harness.window)
         #expect(card.frame.maxY == Self.size.height)
-        #expect(card.frame.height == 228)
+        #expect(card.frame.height == 200 + DraftCard.gripHeight)
         #expect(card.frame.minX == Design.Space.step)
     }
 
@@ -258,7 +258,7 @@ struct DraftCardInteractionTests {
         let (harness, _, card) = open()
         defer { close(card) }
         try await harness.settle(300)
-        #expect(card.displayedHeight == 228)
+        #expect(card.displayedHeight == 200 + DraftCard.gripHeight)
 
         card.resize(to: 10_000)
         #expect(card.displayedHeight == Self.size.height - DraftCardStage.roomAbove)
