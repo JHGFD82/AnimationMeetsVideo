@@ -457,6 +457,9 @@ video depends on the music, so clips follow it.
 - Saved in `project.json` on each clip: `music` (`song`, `asset`, `time`,
   and `frame` only when the person chose one), and `followsMusic` only when
   false.
+- A timeline's **sections** follow the music by the same attachment, only
+  where asked: theirs is off by default, and `followsMusic` is saved when
+  true. See [timeline.md](timeline.md#following-the-music).
 - **The music point** shows where a clip is tied: a line through the
   clip at its frame, in `Design.musicLink`, with a point at its foot
   toward the Music area. The selected clip's point has a knob along the

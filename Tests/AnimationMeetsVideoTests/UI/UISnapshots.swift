@@ -4367,6 +4367,35 @@ struct UISnapshots {
         )
     }
 
+    /// Sections following the music: one tied to a song, one with no song in
+    /// it, one that doesn't follow, one too short for its name, and one of
+    /// a color of its own, selected.
+    @Test func sectionsFollowingMusic() throws {
+        func at(_ seconds: Int64) -> CMTime { CMTime(value: seconds, timescale: 1) }
+        let tied = MusicAttachment(songClipID: UUID(), assetID: UUID(), songTime: .zero)
+        let sections = [
+            TimelineSection(name: "Verse", start: at(0), end: at(4), followsMusic: true, music: tied),
+            TimelineSection(name: "No Song", start: at(4), end: at(8), followsMusic: true),
+            TimelineSection(name: "Stays Put", start: at(8), end: at(12)),
+            TimelineSection(name: "Chorus 4", start: at(12), end: at(13), followsMusic: true, music: tied),
+            TimelineSection(name: "Outro", start: at(13), end: at(18), color: BarColor(hex: "#E8D36A"), followsMusic: true, music: tied),
+        ]
+        let width: CGFloat = 640
+        let viewport = TimelineViewport(durationSeconds: 18, frameRate: 24, width: width, requestedPixelsPerSecond: nil, requestedScrollX: 0)
+        try SnapshotSupport.render(
+            SectionLane(
+                sections: sections, viewport: viewport, selectedID: sections[4].id,
+                snap: { _, _ in nil }, resolveMove: { _, _ in nil }, resolveEdge: { _, _, _ in nil },
+                onSelect: { _ in }, onCreate: { _, _ in nil }, onMove: { _, _ in },
+                resolveCopy: { _, _ in nil }, onCopy: { _, _ in }, onSetEdge: { _, _, _ in },
+                onRename: { _, _ in }, onDelete: { _ in }, onSnapIndicator: { _ in }
+            )
+            .background(Design.Surface.raised.color)
+            .preferredColorScheme(.dark),
+            "sections-following-music", size: CGSize(width: width, height: SectionLane.height)
+        )
+    }
+
     /// Markers: a section with one named and one near its end, and the
     /// flags over a clip's fill, beside its name.
     @Test func timelineMarkers() async throws {

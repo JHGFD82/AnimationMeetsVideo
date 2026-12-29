@@ -26,6 +26,12 @@ struct CompositionKey: Equatable {
     /// one gives it an end, for its clips to loop at.
     var stillPatterns: [UUID] = []
 
+    /// A section as far as playback goes, which is where it lies: it can
+    /// lengthen the timeline.
+    private static func placed(_ section: TimelineSection) -> TimelineSection {
+        TimelineSection(id: section.id, name: "", start: section.start, end: section.end)
+    }
+
     init(project: EditingProject) {
         jointAudioCrossfade = project.jointAudioCrossfade
         // A Waveform draws the sound as its timeline was built: with one
@@ -40,7 +46,7 @@ struct CompositionKey: Equatable {
                 var copy = timeline
                 copy.name = ""
                 for index in copy.layers.indices { copy.layers[index].customName = nil }
-                for index in copy.sections.indices { copy.sections[index].name = "" }
+                copy.sections = copy.sections.map(Self.placed)
                 return copy
             }
             var copy = timeline
@@ -68,9 +74,7 @@ struct CompositionKey: Equatable {
                         .filter(\.enabled).map { Effect(id: $0.id, kind: $0.kind, controls: []) }
                 }
             }
-            for index in copy.sections.indices {
-                copy.sections[index].name = ""
-            }
+            copy.sections = copy.sections.map(Self.placed)
             return copy
         }
         media = project.clips.map {

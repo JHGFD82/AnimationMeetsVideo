@@ -33,6 +33,9 @@ struct SectionLane: View {
     /// Other…, the color picker on it.
     var onSetColor: (UUID, BarColor?) -> Void = { _, _ in }
     var onPickColor: (UUID) -> Void = { _ in }
+    /// Has a section follow the music or not, or with nil all of them; nil
+    /// where the timeline's music isn't its own to follow.
+    var onSetFollowsMusic: ((UUID?, Bool) -> Void)?
     /// What an edge of a section snaps to: as `snap`, and its own markers,
     /// which stay where they are. `snap` when nil.
     var snapEdge: ((CMTime, UUID) -> CMTime?)?
@@ -158,11 +161,19 @@ struct SectionLane: View {
                     .onAppear { isNameFocused = true }
                     .onChange(of: isNameFocused) { _, focused in if !focused { commitRename() } }
             } else {
-                Text(section.name)
-                    .font(Design.Typeface.label.weight(.medium))
-                    .foregroundStyle(Design.ink(on: shown.color, selected: isSelected, over: .rail))
-                    .lineLimit(1)
-                    .padding(.horizontal, Design.Space.tight)
+                HStack(spacing: 3) {
+                    if section.followsMusic {
+                        // Faint while there is no song in it to follow.
+                        Image(systemName: "music.note")
+                            .font(Design.Typeface.micro)
+                            .opacity(section.music == nil ? 0.45 : 1)
+                    }
+                    Text(section.name)
+                        .font(Design.Typeface.label.weight(.medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Design.ink(on: shown.color, selected: isSelected, over: .rail))
+                .padding(.horizontal, Design.Space.tight)
             }
             edgeHandle(section, edge: .start, atX: 0, width: handle)
             edgeHandle(section, edge: .end, atX: maxX - minX, width: handle)
@@ -195,18 +206,30 @@ struct SectionLane: View {
                 onSet: { onSetColor(section.id, $0) },
                 onPickOther: { onPickColor(section.id) }
             )
+            if let onSetFollowsMusic {
+                Divider()
+                Toggle("Follow Music", isOn: Binding(get: { section.followsMusic }, set: { onSetFollowsMusic(section.id, $0) }))
+                Toggle("All Sections Follow Music", isOn: Binding(
+                    get: { sections.allSatisfy(\.followsMusic) }, set: { onSetFollowsMusic(nil, $0) }
+                ))
+            }
             Divider()
             Button("Delete Section", role: .destructive) { onDelete(section.id) }
         }
         .accessibilityElement(children: editingID == section.id ? .contain : .ignore)
         .accessibilityLabel("Section \(section.name)")
-        .accessibilityValue("from \(section.start.formatted) to \(section.end.formatted)")
+        .accessibilityValue("from \(section.start.formatted) to \(section.end.formatted)\(section.followsMusic ? ", follows the music" : "")")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { onSelect(section.id) }
         .accessibilityActions {
             Button("Rename section") { beginRename(section.id, name: section.name) }
             Button("Choose color…") { onPickColor(section.id) }
             if section.color != nil { Button("Use default color") { onSetColor(section.id, nil) } }
+            if let onSetFollowsMusic {
+                Button(section.followsMusic ? "Stop following music" : "Follow music") { onSetFollowsMusic(section.id, !section.followsMusic) }
+                let all = sections.allSatisfy(\.followsMusic)
+                Button(all ? "Stop all sections following music" : "Have all sections follow music") { onSetFollowsMusic(nil, !all) }
+            }
             Button("Delete section") { onDelete(section.id) }
         }
         .offset(x: minX, y: 2)

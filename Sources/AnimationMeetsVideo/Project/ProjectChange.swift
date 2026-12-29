@@ -192,6 +192,10 @@ private struct Describer {
             if recolored == now {
                 return Found(name: "Change Color of Section \(quoted(now.name))", what: "section-color", ids: [now.id])
             }
+            if was.followsMusic != now.followsMusic {
+                let name = now.followsMusic ? "Make Section \(quoted(now.name)) Follow Music" : "Stop Section \(quoted(now.name)) Following Music"
+                return Found(name: name, what: "section-music", ids: [now.id])
+            }
             if was.name != now.name, was.start == now.start, was.end == now.end {
                 return Found(name: "Rename Section \(quoted(was.name)) to \(quoted(now.name))", what: "rename-section", ids: [now.id])
             }
@@ -202,6 +206,9 @@ private struct Describer {
                 return Found(name: "Resize Section \(quoted(now.name))", what: "resize-section", ids: [now.id])
             }
             return Found(name: "Edit Section \(quoted(now.name))", what: "edit-section", ids: [now.id])
+        case (0, 0, _) where changed.allSatisfy({ $0.0.followsMusic != $0.1.followsMusic }):
+            let follow = changed.contains { $0.1.followsMusic }
+            return Found(name: follow ? "Make Sections Follow Music" : "Stop Sections Following Music", what: "sections-music", ids: [timeline.id])
         default:
             return Found(name: "Edit Sections of \(quoted(timeline.name))", what: "sections", ids: [timeline.id])
         }
@@ -264,9 +271,6 @@ private struct Describer {
         if old.layers.map(\.id) != new.layers.map(\.id) {
             return layersChange(old, new, project: before, after: after)
         }
-        if old.sections != new.sections {
-            return sectionsChange(old.sections, new.sections, in: new)
-        }
         if old.markers != new.markers {
             let edit = markersEdit(old.markers, new.markers)
             return Found(name: edit.name(for: quoted(new.name)), what: "timeline-" + edit.what, ids: [new.id] + edit.ids)
@@ -295,6 +299,11 @@ private struct Describer {
             return Found(name: "Edit \(edits.count) Clips", what: "edit-clips", ids: ids)
         }
 
+        // After the clips: sections that moved with a song are part of
+        // moving it, and no edit of a section changes a clip.
+        if old.sections != new.sections {
+            return sectionsChange(old.sections, new.sections, in: new)
+        }
         for (oldLayer, newLayer) in zip(old.layers, new.layers) where oldLayer != newLayer {
             return layerChange(oldLayer, newLayer, label: quoted(after.displayName(of: newLayer, in: new)))
         }

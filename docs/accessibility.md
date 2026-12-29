@@ -214,7 +214,8 @@ playhead to the middle of the view when it lands out of view.
   down, rename it and delete it.
 - **Sections** read their name and span; pressing selects, and actions
   rename, choose a color (the Mac's color picker, which has its own
-  swatches), use the default color, and delete. Clips and the loop
+  swatches), use the default color, have it or all of them follow the
+  music, and delete. The value says when one follows the music. Clips and the loop
   region have Choose color… and Use default color too, rather than an
   action per swatch.
 - **Layer headers** also have Choose color for its clips…, Use default

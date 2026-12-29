@@ -186,7 +186,8 @@ extension ProjectStore {
                     .map {
                         TimelineSection(
                             id: $0.id, name: $0.name, start: $0.start.time, end: $0.end.time,
-                            color: $0.color.flatMap(BarColor.init(hex:)), markers: ProjectFile.MarkerEntry.markers($0.markers)
+                            color: $0.color.flatMap(BarColor.init(hex:)), markers: ProjectFile.MarkerEntry.markers($0.markers),
+                            followsMusic: $0.followsMusic ?? false, music: $0.followsMusic == true ? $0.music?.attachment : nil
                         )
                     }
                     .filter { $0.end > $0.start }

@@ -233,7 +233,8 @@ extension ProjectStore {
                     ProjectFile.SectionEntry(
                         id: section.id, name: section.name,
                         start: ProjectFile.TimeEntry(section.start), end: ProjectFile.TimeEntry(section.end),
-                        color: section.color?.hex, markers: ProjectFile.MarkerEntry.entries(section.markers)
+                        color: section.color?.hex, markers: ProjectFile.MarkerEntry.entries(section.markers),
+                        followsMusic: section.followsMusic ? true : nil, music: section.music.map(ProjectFile.MusicEntry.init)
                     )
                 },
                 previewBackground: timeline.previewBackground,

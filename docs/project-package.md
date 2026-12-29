@@ -342,7 +342,9 @@ Requirements for the file:
   [effects.md](effects.md#saving) and [audio.md](audio.md)) are written
   only once they aren't empty, (0, 0) or 0 dB, and a Sound or Music layer's
   `volume` likewise.
-  A timeline's `sections` are written only once it has one, and so are its
+  A timeline's `sections` are written only once it has one (a section's
+  `followsMusic` only as `true`, and its `music` while it is tied to a
+  song), and so are its
   `guides` (an ID, `axis` `vertical` or `horizontal`, and `position` in
   pixels from the left or top). Likewise a
   clip's `streams` (`"video"` or `"audio"`) is written only once

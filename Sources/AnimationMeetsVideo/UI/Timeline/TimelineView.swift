@@ -720,6 +720,9 @@ struct TimelineView: View {
             onSnapIndicator: { viewportModel.snapIndicator = $0 },
             onSetColor: { id, color in host.dispatch(.editProject { $0.setColor(color, ofSection: id, in: timelineID) }) },
             onPickColor: { id in pickColor(ofSection: id) },
+            onSetFollowsMusic: !timeline.tiesFootageToMusic ? nil : { id, follows in
+                host.dispatch(.editProject { $0.setSectionsFollowMusic(follows, id.map { [$0] }, in: timelineID) })
+            },
             snapEdge: { [liveSnap] time, id in
                 liveSnap.targets?.nearest(to: time, within: tolerance, excluding: id, ownMarkers: true, framed: true)
             },

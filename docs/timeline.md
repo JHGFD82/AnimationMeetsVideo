@@ -553,14 +553,21 @@ composition otherwise ends with its last media).
   Selecting a section clears any clip or layer selection.
 - Its menu's **Color** gives it a color of its own, or Default its
   bronze back ([bar-colors.md](bar-colors.md)); a copy keeps it.
+- Its menu's **Follow Music** ties it to the song in it, so it moves when
+  the song does; **All Sections Follow Music** sets every section of the
+  timeline at once. Off to begin with, unlike a clip's: a section can as
+  well mark a part of the edit. A new section follows where all the others
+  do, and a copy as its original does. One that follows has a note before
+  its name, faint while no song plays in it. See "Following the music".
 
 Sections land on frames, are at least a frame long and never overlap:
 moving or resizing one stops at its neighbors, and a new one is cut short
 by the next. With snapping on their edges snap like everything else, and
 other edges snap to them. Section names don't affect the picture, so
 renaming doesn't rebuild playback. They're saved in `project.json` under
-each timeline as `sections` (`id`, `name`, `start`, `end`, and `color`
-as `"#RRGGBB"` when it has one), left out while a timeline has none.
+each timeline as `sections` (`id`, `name`, `start`, `end`, `color`
+as `"#RRGGBB"` when it has one, and `followsMusic` with `music`, as a
+clip's, when it follows the music), left out while a timeline has none.
 
 ## Markers
 
@@ -1509,6 +1516,16 @@ line with a point at its foot; the selected clip's can be dragged to
 another frame, and is marked on its song too. A clip's menu turns this off
 (**Follow Music**) or ties another frame (**Attach to Music at
 Playhead**). See [motion-designer.md](motion-designer.md#clips-attached-to-the-music).
+
+Sections set to follow the music move with the song too, on the drop, in
+the same undo step (`Timeline.sectionsFollowingMusic(from:)`). Each is
+tied by its start, or, where the song begins inside it, as in an intro,
+by that moment, and keeps its length. All of one song's sections go the
+same number of frames, so those that met still do. One taken past 0:00 is
+cut off there. Sections that don't follow make room for those that do
+(`makingRoom(for:among:)`): each is cut back to its longest stretch still
+free, or, covered whole, goes to the next room after it. A section moved
+or resized by hand is tied again where it now is.
 
 ## Adjustment layers
 

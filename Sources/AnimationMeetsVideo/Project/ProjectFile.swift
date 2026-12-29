@@ -1659,6 +1659,10 @@ struct ProjectFile: Codable {
         var color: String? = nil
         /// From its start; absent while it has none.
         var markers: [MarkerEntry]? = nil
+        /// Absent unless the section follows the music.
+        var followsMusic: Bool? = nil
+        /// Where it is tied to a song, `frame` from its start.
+        var music: MusicEntry? = nil
     }
 
     struct RegionEntry: Codable {
@@ -2166,6 +2170,9 @@ extension ProjectFile {
             .optional("fringing", .number), .optional("bulge", .number),
             .optional("audioCrossfade", .choice(AudioCrossfade.allCases.map(\.rawValue), noun: "audio crossfade")),
         ]))
+        let music = JSONShape.object(object([
+            .required("song", .uuid), .required("asset", .uuid), .required("time", .time), .optional("frame", .time),
+        ]))
         let clip = JSONShape.object(object([
             .required("id", .uuid),
             .required("source", .tagged(key: "kind", noun: "source kind", [
@@ -2189,9 +2196,7 @@ extension ProjectFile {
             .optional("reach", .uuid),
             .optional("enabled", .bool),
             .optional("soundMuted", .bool),
-            .optional("music", .object(object([
-                .required("song", .uuid), .required("asset", .uuid), .required("time", .time), .optional("frame", .time),
-            ]))),
+            .optional("music", music),
             .optional("followsMusic", .bool),
             .optional("color", .color), .optional("markers", MarkerEntry.shape),
             .optional("copyOf", .uuid),
@@ -2236,6 +2241,7 @@ extension ProjectFile {
             .optional("sections", .array(.object(object([
                 .required("id", .uuid), .required("name", .string), .required("start", .time), .required("end", .time),
                 .optional("color", .color), .optional("markers", MarkerEntry.shape),
+                .optional("followsMusic", .bool), .optional("music", music),
             ])))),
             .optional("previewBackground", .numbers(count: 3)), .optional("dithers", .bool),
             .optional("guides", .array(.object(object([

@@ -314,3 +314,177 @@ private struct Edit {
         #expect(beats.count == 40)
     }
 }
+
+/// Sections set to follow the music (`Timeline.sectionsFollowingMusic`).
+@Suite struct SectionMusicTests {
+    /// A song from 5 s to 35 s, and sections over it that meet: the intro
+    /// starts before the song.
+    private struct Stage {
+        var edit = Edit()
+        let song: (layerID: UUID, clipID: UUID)
+        var ids: [UUID] = []
+
+        init(following: Bool = true) {
+            song = edit.addSong(at: 5)
+            for (name, start, end) in [("Intro", 0.0, 8.0), ("Verse", 8, 14), ("Chorus", 14, 20)] {
+                edit.apply { $0.addSection(named: name, in: $0.rootTimelineID, from: seconds(start), to: seconds(end)) }
+            }
+            ids = sections.map(\.id)
+            if following { edit.apply { $0.setSectionsFollowMusic(true, in: $0.rootTimelineID) } }
+        }
+
+        var sections: [TimelineSection] { edit.project.timelines[0].sections }
+        /// Each section's name and span, in seconds.
+        var spans: [String] { sections.map { "\($0.name) \($0.start.seconds.formatted())-\($0.end.seconds.formatted())" } }
+
+        mutating func moveSong(to start: CMTime) {
+            let song = song
+            edit.apply { $0.moveClip(song.clipID, in: $0.rootTimelineID, layer: song.layerID, to: start) }
+        }
+    }
+
+    @Test func sectionsStayPutUnlessSetToFollow() {
+        var stage = Stage(following: false)
+        #expect(stage.sections.allSatisfy { !$0.followsMusic && $0.music == nil })
+        stage.moveSong(to: seconds(7))
+        #expect(stage.spans == ["Intro 0-8", "Verse 8-14", "Chorus 14-20"])
+    }
+
+    @Test func sectionsMoveWithTheSongAndBack() {
+        var stage = Stage()
+        // The intro holds on to where the song begins in it.
+        #expect(stage.sections[0].music?.frame == seconds(5))
+        #expect(stage.sections[1].music?.songTime == seconds(3) && stage.sections[1].music?.frame == nil)
+        stage.moveSong(to: seconds(7))
+        #expect(stage.spans == ["Intro 2-10", "Verse 10-16", "Chorus 16-22"])
+        stage.moveSong(to: seconds(5))
+        #expect(stage.spans == ["Intro 0-8", "Verse 8-14", "Chorus 14-20"])
+    }
+
+    /// A song moves by samples and sections by frames: ones that met go on
+    /// meeting, wherever it lands.
+    @Test func sectionsThatMetStillDo() {
+        var stage = Stage()
+        for samples in stride(from: 240_000, to: 260_000, by: 487) {
+            stage.moveSong(to: CMTime(value: CMTimeValue(samples), timescale: 48_000))
+            let sections = stage.sections
+            #expect(sections[0].end == sections[1].start && sections[1].end == sections[2].start, "\(samples)")
+            #expect(sections.map(\.duration) == [seconds(8), seconds(6), seconds(6)])
+        }
+        stage.moveSong(to: seconds(5))
+        #expect(stage.spans == ["Intro 0-8", "Verse 8-14", "Chorus 14-20"])
+    }
+
+    @Test func aSectionTakenPastZeroIsCutThere() throws {
+        var stage = Stage()
+        let intro = stage.ids[0]
+        stage.edit.apply { $0.timelines[0].sections[0].markers = [TimelineMarker(time: seconds(6), name: "Hit")] }
+        stage.moveSong(to: seconds(3))
+        #expect(stage.spans == ["Intro 0-6", "Verse 6-12", "Chorus 12-18"])
+        // Its marker went with the song: 6 s in was 1 s into it.
+        let cut = try #require(stage.sections.first { $0.id == intro })
+        #expect(cut.placedMarkers.map(\.time) == [seconds(4)])
+        #expect(cut.music?.frame == seconds(3))
+    }
+
+    @Test func oneThatStaysMakesRoomForThoseThatFollow() {
+        var stage = Stage()
+        let verse = stage.ids[1]
+        stage.edit.apply { $0.setSectionsFollowMusic(false, [verse], in: $0.rootTimelineID) }
+        #expect(stage.sections[1].music == nil)
+        stage.moveSong(to: seconds(7))
+        #expect(stage.spans == ["Intro 2-10", "Verse 10-14", "Chorus 16-22"])
+    }
+
+    @Test func oneWhollyCoveredGoesToTheNextRoom() {
+        var stage = Stage()
+        let verse = stage.ids[1]
+        stage.edit.apply { $0.setSectionsFollowMusic(false, [verse], in: $0.rootTimelineID) }
+        stage.moveSong(to: seconds(12))
+        #expect(stage.spans == ["Intro 7-15", "Verse 15-21", "Chorus 21-27"])
+    }
+
+    @Test func aSectionMovedByHandIsTiedWhereItLands() {
+        var stage = Stage()
+        let chorus = stage.ids[2]
+        stage.edit.apply { $0.moveSection(chorus, in: $0.rootTimelineID, to: seconds(25)) }
+        #expect(stage.sections[2].music?.songTime == seconds(20))
+        stage.moveSong(to: seconds(6))
+        #expect(stage.spans.last == "Chorus 26-32")
+    }
+
+    /// Setting it is carried in the same edit; moving a song isn't, since
+    /// that moves other things.
+    @Test func followingIsCarriedWithTheEditThatSetsIt() {
+        let stage = Stage(following: false)
+        var project = stage.edit.project
+        project.setSectionsFollowMusic(true, in: project.rootTimelineID)
+        #expect(project.reattachedToMusic(from: stage.edit.project)?.timelines[0].sections.allSatisfy { $0.music != nil } == true)
+        let tied = Stage().edit.project
+        var moved = tied
+        for l in moved.timelines[0].layers.indices where moved.timelines[0].layers[l].kind == .music {
+            moved.timelines[0].layers[l].clips[0].startOffset = seconds(9)
+        }
+        #expect(moved.reattachedToMusic(from: tied) == nil)
+    }
+
+    @Test func aNewSectionFollowsWhereAllTheOthersDo() {
+        var stage = Stage()
+        stage.edit.apply { $0.addSection(named: "Outro", in: $0.rootTimelineID, from: seconds(20), to: seconds(30)) }
+        #expect(stage.sections.last?.followsMusic == true && stage.sections.last?.music != nil)
+        var loose = Stage(following: false)
+        loose.edit.apply { $0.addSection(named: "Outro", in: $0.rootTimelineID, from: seconds(20), to: seconds(30)) }
+        #expect(loose.sections.last?.followsMusic == false)
+    }
+
+    @Test func takingTheSongOutUntiesThem() {
+        var stage = Stage()
+        let assets = stage.edit.project.clips.map(\.id)
+        stage.edit.apply { $0.removeMedia(assets) }
+        #expect(stage.sections.allSatisfy { $0.followsMusic && $0.music == nil })
+    }
+
+    /// Nothing to play or draw changed, so the viewer isn't built again.
+    @Test func followingDoesNotRebuildPlayback() {
+        let plain = Stage(following: false).edit.project
+        var following = plain
+        following.setSectionsFollowMusic(true, in: following.rootTimelineID)
+        following.followMusic(from: plain)
+        #expect(following != plain)
+        #expect(CompositionKey(project: following) == CompositionKey(project: plain))
+    }
+
+    @Test func undoNamesTheSongMovedAndTheSectionsSet() {
+        var stage = Stage(following: false)
+        let before = stage.edit.project, verse = stage.ids[1]
+        stage.edit.apply { $0.setSectionsFollowMusic(true, [verse], in: $0.rootTimelineID) }
+        #expect(ProjectChange.step(from: before, to: stage.edit.project)?.name == "Make Section \u{201C}Verse\u{201D} Follow Music")
+        stage = Stage(following: false)
+        let loose = stage.edit.project
+        stage.edit.apply { $0.setSectionsFollowMusic(true, in: $0.rootTimelineID) }
+        let tied = stage.edit.project
+        #expect(ProjectChange.step(from: loose, to: tied)?.name == "Make Sections Follow Music")
+        stage.moveSong(to: seconds(7))
+        #expect(ProjectChange.step(from: tied, to: stage.edit.project)?.name.hasPrefix("Move Song") == true)
+    }
+
+    @Test func followingIsSavedOnlyWhereItIsSet() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "amv-section-music-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appending(path: "Test.amv", directoryHint: .isDirectory)
+        // Without the song, whose media has no file to be saved from.
+        var project = EditingProject.empty
+        let made = project.addSection(named: "Intro", in: project.rootTimelineID, from: .zero, to: seconds(3))
+        try #require(made != nil)
+        try await ProjectStore.save(project, to: package)
+        let file = package.appending(path: ProjectStore.projectFileName)
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("followsMusic"))
+
+        let music = MusicAttachment(songClipID: UUID(), assetID: UUID(), songTime: seconds(2), frame: seconds(1))
+        project.timelines[0].sections[0].followsMusic = true
+        project.timelines[0].sections[0].music = music
+        try await ProjectStore.save(project, to: package)
+        let loaded = try await ProjectStore.load(from: package).project.timelines[0].sections
+        #expect(loaded == project.timelines[0].sections && loaded.first?.music == music)
+    }
+}

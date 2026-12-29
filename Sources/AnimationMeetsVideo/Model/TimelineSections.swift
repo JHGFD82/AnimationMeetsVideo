@@ -14,6 +14,12 @@ struct TimelineSection: Identifiable, Equatable {
     var color: BarColor?
     /// Moments marked on it, from its start.
     var markers: [TimelineMarker] = []
+    /// On, it moves with the song under it, as clips do. Off unless the
+    /// person asks for it: a section can as well mark a part of the edit.
+    var followsMusic = false
+    /// Where it is tied to a song while it follows the music; nil while no
+    /// song plays in it. See `followMusic(from:)`.
+    var music: MusicAttachment?
 
     var duration: CMTime { CMTimeSubtract(end, start) }
 }
@@ -29,8 +35,9 @@ extension EditingProject {
 
     /// Adds a section over `start`–`end`, put on frames and cut to the gap
     /// between the sections it falls among, so none overlap. Named
-    /// "Section N" unless a name is given. Returns its ID, or nil when there
-    /// is less than a frame of room.
+    /// "Section N" unless a name is given. It follows the music where all
+    /// the others do. Returns its ID, or nil when there is less than a frame
+    /// of room.
     @discardableResult
     mutating func addSection(named name: String? = nil, in timelineID: UUID, from start: CMTime, to end: CMTime) -> UUID? {
         guard let tIndex = timelines.firstIndex(id: timelineID) else { return nil }
@@ -45,7 +52,8 @@ extension EditingProject {
         let wanted = timeline.frameAligned(CMTimeMaximum(start, end), .nearest)
         let to = CMTimeMinimum(CMTimeMaximum(wanted, CMTimeAdd(from, frame)), nextStart)
         guard CMTimeSubtract(to, from) >= frame else { return nil }
-        let section = TimelineSection(name: name ?? "Section \(timeline.sections.count + 1)", start: from, end: to)
+        var section = TimelineSection(name: name ?? "Section \(timeline.sections.count + 1)", start: from, end: to)
+        section.followsMusic = timeline.allSectionsFollowMusic
         timelines[tIndex].sections.append(section)
         timelines[tIndex].sections.sort { $0.start < $1.start }
         return section.id
@@ -58,6 +66,16 @@ extension EditingProject {
     /// Gives a section a color, or with nil its tone back.
     mutating func setColor(_ color: BarColor?, ofSection id: UUID, in timelineID: UUID) {
         updateSection(id, in: timelineID) { $0.color = color }
+    }
+
+    /// Has sections follow the music, or stay where they are: those with
+    /// `ids`, or with nil every one of the timeline. They are tied to the
+    /// song as clips are, after the edit (`followMusic(from:)`).
+    mutating func setSectionsFollowMusic(_ follows: Bool, _ ids: Set<UUID>? = nil, in timelineID: UUID) {
+        guard let tIndex = timelines.firstIndex(id: timelineID) else { return }
+        for s in timelines[tIndex].sections.indices where ids?.contains(timelines[tIndex].sections[s].id) ?? true {
+            timelines[tIndex].sections[s].followsMusic = follows
+        }
     }
 
     mutating func deleteSection(_ id: UUID, in timelineID: UUID) {
@@ -117,14 +135,7 @@ extension EditingProject {
         let frame = timeline.frameDuration
         let length = section.duration
         let sorted = timeline.sections.sorted { $0.start < $1.start }
-        // The stretches between sections, the last running on forever.
-        var gaps: [(start: CMTime, end: CMTime)] = []
-        var cursor = CMTime.zero
-        for other in sorted {
-            if other.start > cursor { gaps.append((cursor, other.start)) }
-            cursor = CMTimeMaximum(cursor, other.end)
-        }
-        gaps.append((cursor, .positiveInfinity))
+        let gaps = Timeline.gaps(between: sorted)
 
         let proposed = timeline.frameAligned(CMTimeMaximum(.zero, proposedStart), .nearest)
         var choices: [(gap: (start: CMTime, end: CMTime), start: CMTime)] = []
@@ -140,7 +151,9 @@ extension EditingProject {
             let start = CMTimeMaximum(gap.start, CMTimeMinimum(wanted, CMTimeSubtract(gap.end, length)))
             let end = CMTimeMinimum(CMTimeAdd(start, length), gap.end)
             guard CMTimeSubtract(end, start) >= frame else { continue }
-            return TimelineSection(name: section.name, start: start, end: end, color: section.color, markers: section.markers)
+            return TimelineSection(
+                name: section.name, start: start, end: end, color: section.color, markers: section.markers, followsMusic: section.followsMusic
+            )
         }
         return nil
     }
@@ -179,5 +192,66 @@ extension EditingProject {
         }
         change(&timelines[tIndex].sections[sIndex])
         timelines[tIndex].sections.sort { $0.start < $1.start }
+    }
+}
+
+extension Timeline {
+    /// `sections` with `followers` (those that followed their songs) kept
+    /// where they went, and no two overlapping. A follower is cut off at
+    /// zero and by the next follower. Any other section is cut back to its
+    /// longest stretch still free, its markers staying where they are, or
+    /// goes to the first room after it when none is: pushed later like a
+    /// clip, a section before a run of followers would land after them all.
+    /// Each keeps at least a frame.
+    func makingRoom(for followers: Set<UUID>, among sections: [TimelineSection]) -> [TimelineSection] {
+        let frame = frameDuration
+        var placed: [TimelineSection] = []
+        for section in sections.filter({ followers.contains($0.id) }).sorted(by: { $0.start < $1.start }) {
+            var section = section
+            let earliest = placed.last.map { CMTimeAdd($0.start, frame) } ?? .zero
+            if section.start < earliest { section = section.starting(at: earliest) }
+            section.end = CMTimeMaximum(section.end, CMTimeAdd(section.start, frame))
+            if let last = placed.last, last.end > section.start { placed[placed.count - 1].end = section.start }
+            placed.append(section)
+        }
+
+        var covered: [TimelineSection] = []
+        for section in sections where !followers.contains(section.id) {
+            let free = Self.gaps(between: placed)
+                .map { (start: CMTimeMaximum($0.start, section.start), end: CMTimeMinimum($0.end, section.end)) }
+                .filter { CMTimeSubtract($0.end, $0.start) >= frame }
+                .max { CMTimeSubtract($0.end, $0.start) < CMTimeSubtract($1.end, $1.start) }
+            guard let free else {
+                covered.append(section)
+                continue
+            }
+            var kept = section.start == free.start ? section : section.starting(at: free.start)
+            kept.end = free.end
+            placed.append(kept)
+            placed.sort { $0.start < $1.start }
+        }
+        for section in covered {
+            // The last gap runs on forever, so there is always one.
+            guard let gap = Self.gaps(between: placed).first(where: { $0.start >= section.start && CMTimeSubtract($0.end, $0.start) >= frame })
+            else { continue }
+            var moved = section
+            moved.start = gap.start
+            moved.end = CMTimeMinimum(CMTimeAdd(gap.start, section.duration), gap.end)
+            placed.append(moved)
+            placed.sort { $0.start < $1.start }
+        }
+        return placed
+    }
+
+    /// The stretches between sections in order, the last running on forever.
+    static func gaps(between sections: [TimelineSection]) -> [(start: CMTime, end: CMTime)] {
+        var gaps: [(start: CMTime, end: CMTime)] = []
+        var cursor = CMTime.zero
+        for section in sections {
+            if section.start > cursor { gaps.append((cursor, section.start)) }
+            cursor = CMTimeMaximum(cursor, section.end)
+        }
+        gaps.append((cursor, .positiveInfinity))
+        return gaps
     }
 }

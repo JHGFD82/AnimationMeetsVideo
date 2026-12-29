@@ -126,6 +126,9 @@ extension EditingProject {
             return false
         }
         for t in timelines.indices {
+            for s in timelines[t].sections.indices {
+                if let music = timelines[t].sections[s].music, removed.contains(music.assetID) { timelines[t].sections[s].music = nil }
+            }
             for l in timelines[t].layers.indices {
                 for c in timelines[t].layers[l].clips.indices {
                     if let music = timelines[t].layers[l].clips[c].music, removed.contains(music.assetID) {

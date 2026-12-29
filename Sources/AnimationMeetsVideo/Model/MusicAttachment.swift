@@ -5,8 +5,8 @@ import Foundation
 // moving the song moves the footage with it (see docs/motion-designer.md,
 // "Clips attached to the music").
 
-/// Where a clip is tied to a song: one of the clip's frames, and the moment
-/// of the song it plays on.
+/// Where a clip, or a section, is tied to a song: one of the clip's frames,
+/// and the moment of the song it plays on.
 struct MusicAttachment: Equatable {
     /// The song's clip on a Music layer of the same timeline. Cutting the
     /// song gives its pieces new IDs, so this is where to look first; the
@@ -16,7 +16,9 @@ struct MusicAttachment: Equatable {
     /// The moment of the song, in the song clip's source time.
     var songTime: CMTime
     /// The frame of the clip, in its source time, that plays at `songTime`,
-    /// when the person chose one; nil for the clip's first frame.
+    /// when the person chose one; nil for the clip's first frame. A
+    /// section's is a time from its start, where the song begins inside it;
+    /// nil for its start.
     var frame: CMTime?
 }
 
@@ -83,6 +85,77 @@ extension Timeline {
             frame: chosen == frame ? chosen : nil
         )
     }
+
+    /// Whether the timeline has sections, all of them following the music.
+    var allSectionsFollowMusic: Bool { !sections.isEmpty && sections.allSatisfy(\.followsMusic) }
+
+    /// Ties `section` to the song playing at its start, or where none does
+    /// to the first that begins in it (an intro often starts before the
+    /// music); nil when no song plays in it.
+    func musicAttachment(for section: TimelineSection) -> MusicAttachment? {
+        let begins = layers.filter { $0.kind == .music }.flatMap(\.clips).map(\.startOffset)
+            .filter { $0 > section.start && $0 < section.end }.sorted()
+        for time in [section.start] + begins {
+            guard let song = song(at: time), case .media(let assetID) = song.source else { continue }
+            return MusicAttachment(
+                songClipID: song.id, assetID: assetID, songTime: song.sourceTime(atTimelineTime: time),
+                frame: time == section.start ? nil : CMTimeSubtract(time, section.start)
+            )
+        }
+        return nil
+    }
+
+    /// The timeline's sections brought along with the music, `old` being the
+    /// timeline just before the edit. As for clips: one whose song moved,
+    /// and which didn't change itself, moves with it; any other is tied to
+    /// the song where it now is. Sections in the way make room
+    /// (`makingRoom(for:among:)`).
+    func sectionsFollowingMusic(from old: Timeline?) -> [TimelineSection] {
+        guard sections.contains(where: { $0.followsMusic || $0.music != nil }) else { return sections }
+        var result = sections
+        var followers: Set<UUID> = []
+        // How far each song took the first of its sections. The rest go as
+        // far, so that sections that met still do: rounded to frames each on
+        // its own, they could part or overlap by one.
+        var shifts: [UUID: CMTime] = [:]
+        for s in result.indices {
+            var section = result[s]
+            defer { result[s] = section }
+            guard section.followsMusic else {
+                section.music = nil
+                continue
+            }
+            guard let before = old?.sections.first(id: section.id), before.start == section.start, before.end == section.end,
+                  let attachment = section.music, let song = song(following: attachment, near: section.start)
+            else {
+                section.music = musicAttachment(for: section)
+                continue
+            }
+            section.music?.songClipID = song.id
+            let now = song.timelineTime(forSourceTime: attachment.songTime)
+            guard let was = old?.songClip(id: attachment.songClipID)?.timelineTime(forSourceTime: attachment.songTime), was != now
+            else { continue }
+            var shift = CMTimeSubtract(frameAligned(CMTimeSubtract(now, attachment.frame ?? .zero), .nearest), section.start)
+            if let first = shifts[song.id], CMTimeAbsoluteValue(CMTimeSubtract(first, shift)) <= frameDuration {
+                shift = first
+            } else {
+                shifts[song.id] = shift
+            }
+            section.start = CMTimeAdd(section.start, shift)
+            section.end = CMTimeAdd(section.end, shift)
+            followers.insert(section.id)
+        }
+        guard !followers.isEmpty else { return result }
+        let placed = makingRoom(for: followers, among: result)
+        // One cut short at its start is tied again from where it starts now.
+        let moved = Dictionary(uniqueKeysWithValues: result.map { ($0.id, $0.start) })
+        return placed.map { section in
+            guard section.followsMusic, moved[section.id] != section.start else { return section }
+            var tied = section
+            tied.music = musicAttachment(for: section)
+            return tied
+        }
+    }
 }
 
 extension EditingProject {
@@ -97,6 +170,9 @@ extension EditingProject {
     ///   is attached again where it now sits, as is footage pushed aside.
     /// - A clip with no song under it waits unattached until one is put
     ///   there; one set not to follow the music never attaches.
+    ///
+    /// Sections set to follow the music go with it too
+    /// (`Timeline.sectionsFollowingMusic(from:)`).
     ///
     /// Returns whether anything changed. Run it after edits only, not after
     /// undo, whose snapshots are already as they should be.
@@ -126,7 +202,7 @@ extension EditingProject {
     /// This project with the clips an edit placed attached to the music
     /// where they now sit, which is all `followMusic(from:)` has to do
     /// after most edits; nil when it has nothing to do, or would move a
-    /// clip too. For an edit to carry with it, so that the editor isn't
+    /// clip or a section too. For an edit to carry with it, so that the editor isn't
     /// brought up to date once for the edit and again for this (F187 in
     /// docs/code-review-notes.md). `followMusic` still runs after the edit,
     /// and finds nothing more to change.
@@ -134,6 +210,8 @@ extension EditingProject {
         var followed = self
         guard followed.followMusic(from: old) else { return nil }
         for (timeline, before) in zip(followed.timelines, timelines) {
+            guard timeline.sections.elementsEqual(before.sections, by: { $0.id == $1.id && $0.start == $1.start && $0.end == $1.end })
+            else { return nil }
             for (layer, layerBefore) in zip(timeline.layers, before.layers)
             where !layer.clips.elementsEqual(layerBefore.clips, by: { $0.id == $1.id && $0.startOffset == $1.startOffset }) {
                 return nil
@@ -178,6 +256,7 @@ extension EditingProject {
                 result.layers[l].clips = makingRoom(for: followers, among: result.layers[l].clips, in: result)
             }
         }
+        result.sections = timeline.sectionsFollowingMusic(from: old)
         return result
     }
 
