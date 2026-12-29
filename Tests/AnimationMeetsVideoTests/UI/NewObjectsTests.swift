@@ -79,7 +79,13 @@ struct NewObjectLayerEventTests {
         let history = ProjectHistory(project: project)
         history.current = { state.value }
         history.restore = { state.value = $0 }
-        let harness = EventHarness(Host(state: state, shown: shown, history: history), size: CGSize(width: 1300, height: 900))
+        // Preferences of its own: a benchmark stopped partway leaves its
+        // layout in the tests', whose video area was shorter than a layer.
+        let defaults = try #require(UserDefaults(suiteName: "amv-new-object-layer"))
+        defaults.removePersistentDomain(forName: "amv-new-object-layer")
+        let harness = EventHarness(
+            Host(state: state, shown: shown, history: history).defaultAppStorage(defaults), size: CGSize(width: 1300, height: 900)
+        )
         try await harness.settle(500)
         let objects = try #require(shown.objects)
         // The timeline said how it is zoomed.
