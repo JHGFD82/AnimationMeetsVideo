@@ -19,20 +19,14 @@ struct MusicUnderstandingRhythm: Sendable {
     typealias Finder = @Sendable (URL) async throws -> MusicUnderstandingRhythm
 
     enum Failure: Error, CustomStringConvertible {
-        case needsMacOS27, noRhythm
+        case noRhythm
 
-        var description: String {
-            switch self {
-            case .needsMacOS27: "Music Understanding needs macOS 27"
-            case .noRhythm: "Music Understanding gave no rhythm"
-            }
-        }
+        var description: String { "Music Understanding gave no rhythm" }
     }
 
     /// Opens the file as detection does, with exact timing, so both give
     /// times on the same clock.
     @Sendable static func find(in url: URL) async throws -> MusicUnderstandingRhythm {
-        guard #available(macOS 27, *) else { throw Failure.needsMacOS27 }
         // A session runs one analysis only.
         let session = try await MusicUnderstandingSession(asset: MediaFile.asset(at: url))
         guard let rhythm = try await session.analyze(for: [.rhythm]).rhythm else { throw Failure.noRhythm }

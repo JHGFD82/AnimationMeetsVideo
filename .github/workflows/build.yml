@@ -27,7 +27,7 @@ jobs:
   build:
     # The Xcode 27 image (a preview, on macOS 27): the macos-26 image has
     # only Xcode 26, whose Swift rejected code Xcode 27 builds, and
-    # crashed on some. The viewer also needs the macOS 26 SDK or later.
+    # crashed on some. The app also needs macOS 27 to run its tests.
     runs-on: xcode-27
     # A job stopped at this loses its log, so it is past what the steps take
     # when a test run is slow: 5, 25 and 10 minutes.

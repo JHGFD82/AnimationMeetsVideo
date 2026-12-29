@@ -303,7 +303,7 @@ control with the keyboard keeps Space to press it.
   while a point on the cell's edge has none across from it, Add Matching
   Point on the Other Edge.
 - **A Subject Mask's Fix Point** is an adjustable element like any
-  point, with actions Remove Area, Add Area, (macOS 27) Add Object, and
+  point, with actions Remove Area, Add Area, Add Object, and
   Brush Out and Brush In at Fix Point: the keys' way to a click on its
   footage, and to the brush, as a dab its size there. The effect's
   section in the panel has the same as buttons, Paint in Viewer, and

@@ -15,7 +15,7 @@ Spelling is American throughout, as the app's is: color, neighbor.
 
 Animation Meets Video is a video and animation editor for the Mac,
 written in Swift with SwiftUI, AVFoundation, Core Image and Metal. It
-runs on macOS 26 and later (`Package.swift`). What this plan takes for
+runs on macOS 27 and later (`Package.swift`). What this plan takes for
 granted of it:
 
 - **A project** holds media files and **timelines**. A timeline has a

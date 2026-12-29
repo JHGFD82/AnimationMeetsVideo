@@ -267,7 +267,7 @@ a click in the viewer makes the flat area under it, and its outline,
 the subject; an Option-click makes it the background, as the brush adds
 unless Option turns it (`SubjectFixHandles.clickKind`; until the brush's
 change a plain click removed and Option added); a Shift-click
-(macOS 27) makes the whole thing under it the subject, as macOS's click
+makes the whole thing under it the subject, as macOS's click
 to segment finds it (`SubjectDetector.object`). A flat area is the
 pixels joined to the one clicked without crossing an outline or a
 change of color (`SubjectFixing.area`, a barrier under 20); a click on

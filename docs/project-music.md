@@ -45,8 +45,8 @@ trims, loops and speed. A strip with no bars is a song with no singing;
 no strip is a song not listened to yet. **View Options > Music > Mark
 where songs are sung** turns them off, and says how far the listening is.
 
-**What is heard** comes from macOS 27's Music Understanding
-(`SungRanges.find`): on an earlier macOS nothing is found. It takes the
+**What is heard** comes from macOS's Music Understanding
+(`SungRanges.find`). It takes the
 song alone and gives the stretches with vocals in them. `SungRangesCache`
 keeps them by file in the caches folder, one song listened to at a time;
 they aren't in the project. Measured by `SungRangesBenchmark` on

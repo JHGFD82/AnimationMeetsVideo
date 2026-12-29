@@ -57,9 +57,7 @@ struct SubjectFixHandles: ViewerHandleSet {
     /// What VoiceOver offers on the Fix Point: the fixes, at it; the
     /// brush's as a dab of its size there.
     func actions(_ context: HandleContext) -> [HandleAction] {
-        var kinds: [SubjectEdit.Kind] = [.add, .remove]
-        if #available(macOS 27, *) { kinds.append(.object) }
-        kinds += [.brushIn, .brushOut]
+        let kinds: [SubjectEdit.Kind] = [.add, .remove, .object, .brushIn, .brushOut]
         return kinds.map { kind in
             HandleAction(name: "\(Self.name(of: kind)) at Fix Point") { context in fixAtFixPoint(kind: kind, context) }
         }

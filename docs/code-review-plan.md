@@ -42,7 +42,7 @@ changed; phase 1 checks each one.
 
 | Fact | Today | Where it is set |
 | --- | --- | --- |
-| Minimum macOS | 26.0 (Tahoe), decided in the first pass | `Package.swift` (`.macOS("26.0")`), `LSMinimumSystemVersion` in `Packaging/Info.plist` |
+| Minimum macOS | 27.0, decided on 2026-12-29 (26.0 in the first pass) | `Package.swift` (`.macOS("27.0")`), `LSMinimumSystemVersion` in `Packaging/Info.plist` |
 | Toolchain | Xcode 27.2; Swift tools 6.0, so the Swift 6 language mode and complete concurrency checking | `.github/workflows/build.yml` (`DEVELOPER_DIR`), `Package.swift` |
 | Build | One SwiftPM executable target; `scripts/build-app.sh` wraps it into `AnimationMeetsVideo.app` | `Package.swift`, `scripts/build-app.sh` |
 | Signing | The building Mac's Apple Development identity, or ad hoc where it has none or Cortex XDR runs (then with recording from inputs off, F134; `SIGN_IDENTITY` chooses), so permissions survive rebuilds; no entitlements file, no App Sandbox, no hardened runtime | `scripts/build-app.sh` |
@@ -140,12 +140,11 @@ release.
 - [ ] Record the reviewing Mac (model, chip, memory, macOS version),
       `xcodebuild -version` and `swift --version`, and compare them with
       CI's pinned Xcode 27.2. The workflow notes that Xcode 26's Swift
-      rejected code Xcode 27 builds and that the viewer needs the macOS 26
+      rejected code Xcode 27 builds and that the app needs the macOS 27
       SDK or later.
-- [ ] Decide whether macOS 15 is really supported. The minimum is 15.0,
-      but CI runs only on a macOS 27 image and the code has a single
-      `#available(macOS 26.0` check. Either test on macOS 15 (phase 12)
-      or raise `.macOS(.v15)` and `LSMinimumSystemVersion` together.
+- [ ] Check that the minimum, macOS 27.0, is the same in `Package.swift`
+      and `LSMinimumSystemVersion`, that the code has no `#available`
+      check for it or anything earlier, and that it is tested (phase 12).
 - [ ] Decide the supported hardware. Apple silicon is assumed; the
       build is for the building Mac's architecture only. `MetalDevice.shared`
       falls back to a CPU `CIContext` when there is no Metal device;
@@ -961,8 +960,8 @@ across the whole workflow.
       build number are set by the release; the three document types open
       from Finder (`.amv`, `.amveffect`, `.amvbackup`); the resource
       bundle holds the 77 effect packages and the helper's code.
-- [ ] **Clean machines.** Install on a fresh user account on macOS 15
-      (or the minimum decided in phase 1) and on the newest release: first
+- [ ] **Clean machines.** Install on a fresh user account on macOS 27.0
+      (the minimum) and on the newest release: first
       launch, permission prompts and their text, opening each document
       type, scripting with and without the bundled Python, and a full
       import-to-export run.

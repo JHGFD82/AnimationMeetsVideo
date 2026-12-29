@@ -146,18 +146,10 @@ struct SungRangesTests {
         #expect(cache.ranges(for: song)?.ranges == [5...6])
     }
 
-    /// A Mac on macOS 26 is never asked to listen.
-    @MainActor @Test func nothingIsListenedToWhereSingingCantBeFound() {
-        let cache = SungRangesCache(folder: .temporaryDirectory, canFind: false) { _ in SungRanges([]) }
-        #expect(cache.ranges(for: URL(filePath: "/song.wav")) == nil)
-        #expect(cache.waiting.isEmpty)
-    }
-
     @MainActor @Test func theOptionSaysWhatHoldsMarksBack() {
-        #expect(ViewOptionsPopover.singingStatus(canFind: false, isOn: true, waiting: 0, failed: 0) == "Needs macOS 27 or later.")
-        #expect(ViewOptionsPopover.singingStatus(canFind: true, isOn: true, waiting: 2, failed: 1) == "Listening to 2 songs…")
-        #expect(ViewOptionsPopover.singingStatus(canFind: true, isOn: true, waiting: 0, failed: 1) == "One song couldn’t be listened to.")
-        #expect(ViewOptionsPopover.singingStatus(canFind: true, isOn: true, waiting: 0, failed: 0) == nil)
-        #expect(ViewOptionsPopover.singingStatus(canFind: true, isOn: false, waiting: 2, failed: 1) == nil)
+        #expect(ViewOptionsPopover.singingStatus(isOn: true, waiting: 2, failed: 1) == "Listening to 2 songs…")
+        #expect(ViewOptionsPopover.singingStatus(isOn: true, waiting: 0, failed: 1) == "One song couldn’t be listened to.")
+        #expect(ViewOptionsPopover.singingStatus(isOn: true, waiting: 0, failed: 0) == nil)
+        #expect(ViewOptionsPopover.singingStatus(isOn: false, waiting: 2, failed: 1) == nil)
     }
 }

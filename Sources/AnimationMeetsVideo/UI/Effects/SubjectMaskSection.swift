@@ -45,10 +45,7 @@ struct SubjectMaskSection: View {
         return parts.joined(separator: ":")
     }
 
-    private var kinds: [SubjectEdit.Kind] {
-        if #available(macOS 27, *) { return [.add, .remove, .object] }
-        return [.add, .remove]
-    }
+    private let kinds: [SubjectEdit.Kind] = [.add, .remove, .object]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

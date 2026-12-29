@@ -1,13 +1,10 @@
 import Accelerate
 import AVFoundation
 import Foundation
-#if canImport(MusicUnderstanding)
 import MusicUnderstanding
-#endif
 import Testing
 @testable import AnimationMeetsVideo
 
-#if canImport(MusicUnderstanding)
 /// Scores where Music Understanding hears singing (`SungRanges`) on songs
 /// whose vocals are known, and how long it takes:
 ///
@@ -63,7 +60,6 @@ struct SungRangesBenchmark {
     }
 
     @Test func findsTheSinging() async throws {
-        guard #available(macOS 27, *) else { return }
         let (url, truth, songs) = try await Self.medley()
         defer { try? FileManager.default.removeItem(at: url) }
         let clock = ContinuousClock()
@@ -113,4 +109,3 @@ struct SungRangesBenchmark {
         }
     }
 }
-#endif

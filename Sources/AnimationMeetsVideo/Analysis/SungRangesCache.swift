@@ -12,7 +12,7 @@ final class SungRangesCache {
     /// The number goes up when the same song would come out otherwise.
     static let shared = SungRangesCache(
         folder: URL.cachesDirectory.appending(path: "com.jhgfd.animationmeetsvideo/SungRanges/v1", directoryHint: .isDirectory),
-        canFind: SungRanges.canBeFound, find: { try await SungRanges.find(in: $0) }
+        find: { try await SungRanges.find(in: $0) }
     )
 
     private var found: [URL: SungRanges] = [:]
@@ -21,8 +21,6 @@ final class SungRangesCache {
     /// Songs that couldn't be listened to, which aren't tried again until
     /// `invalidateAll`.
     private(set) var failed: Set<URL> = []
-    /// Whether this Mac can find singing at all.
-    let canFind: Bool
 
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let find: @Sendable (URL) async throws -> SungRanges
@@ -31,9 +29,8 @@ final class SungRangesCache {
     /// under the same path is dropped, as `WaveformCache` does.
     @ObservationIgnored private var generation = 0
 
-    init(folder: URL, canFind: Bool = true, find: @escaping @Sendable (URL) async throws -> SungRanges) {
+    init(folder: URL, find: @escaping @Sendable (URL) async throws -> SungRanges) {
         self.folder = folder
-        self.canFind = canFind
         self.find = find
     }
 
@@ -41,7 +38,7 @@ final class SungRangesCache {
     /// has it listened to, unless `starts` is false.
     func ranges(for url: URL, starts: Bool = true) -> SungRanges? {
         if let ranges = found[url] { return ranges }
-        if starts, canFind, !failed.contains(url), !waiting.contains(url) {
+        if starts, !failed.contains(url), !waiting.contains(url) {
             // Not while a view is being drawn, which reads what this changes.
             Task { listen(to: url) }
         }

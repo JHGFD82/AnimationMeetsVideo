@@ -19,7 +19,7 @@ import Testing
 /// beat library. It prints a
 /// tab-separated table, also written to `BEAT_CORPUS_OUT` when that is set,
 /// then how detection did beside Apple's Music Understanding, which has
-/// the `mu_` columns (`MusicUnderstandingRhythm`; macOS 27).
+/// the `mu_` columns (`MusicUnderstandingRhythm`).
 @Suite struct BeatCorpusTests {
     typealias S = BeatSignals
 
@@ -411,7 +411,7 @@ import Testing
 
     /// The framework itself takes a file and answers, so a corpus run isn't
     /// spent finding that it doesn't. What it makes of a made-up kit is
-    /// printed, not judged. `MUSIC_UNDERSTANDING=1`, on macOS 27.
+    /// printed, not judged. `MUSIC_UNDERSTANDING=1`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["MUSIC_UNDERSTANDING"] != nil))
     func musicUnderstandingAnswers() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "amv-beat-corpus-\(UUID().uuidString)")

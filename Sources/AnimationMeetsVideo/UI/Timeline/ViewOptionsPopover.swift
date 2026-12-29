@@ -97,10 +97,9 @@ struct ViewOptionsPopover: View {
                 SheetSection("Music") {
                     let songs = SungRangesCache.shared
                     Toggle("Mark where songs are sung", isOn: $marksSinging)
-                        .disabled(!songs.canFind)
                         .help("Light bars along the foot of Music clips where singing is heard")
                     if let status = Self.singingStatus(
-                        canFind: songs.canFind, isOn: marksSinging, waiting: songs.waiting.count, failed: songs.failed.count
+                        isOn: marksSinging, waiting: songs.waiting.count, failed: songs.failed.count
                     ) {
                         Text(status)
                             .font(Design.Typeface.label)
@@ -136,8 +135,7 @@ struct ViewOptionsPopover: View {
     }
 
     /// Why songs aren't marked, or not all of them yet; nil when they are.
-    static func singingStatus(canFind: Bool, isOn: Bool, waiting: Int, failed: Int) -> String? {
-        guard canFind else { return "Needs macOS 27 or later." }
+    static func singingStatus(isOn: Bool, waiting: Int, failed: Int) -> String? {
         guard isOn else { return nil }
         if waiting > 0 { return waiting == 1 ? "Listening to a song…" : "Listening to \(waiting) songs…" }
         guard failed > 0 else { return nil }

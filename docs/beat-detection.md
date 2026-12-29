@@ -296,11 +296,10 @@ Grid agreement and bar divisibility are logged, not acted on.
 ### Beside Music Understanding
 
 Apple's [Music Understanding](https://developer.apple.com/documentation/MusicUnderstanding)
-framework (macOS 27) finds a song's beats, the start of each bar and one
+framework finds a song's beats, the start of each bar and one
 tempo for the whole song. The app doesn't use it. The corpus run asks it
 for each song's rhythm too (`MusicUnderstandingRhythm`, in the tests), to
-say whether it should: on macOS 26 those columns are empty and `mu_error`
-says so.
+say whether it should.
 
 Its columns come last in the table, scored as detection's are:
 

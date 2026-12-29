@@ -274,11 +274,11 @@ enum SubjectFixing {
 
 extension SubjectDetector {
     /// The thing under `point` (pixels from the top left), as macOS's click
-    /// to segment finds it, at the picture's size; nil before macOS 27,
-    /// or when its model can't be had. Waits for it on this thread, so
+    /// to segment finds it, at the picture's size; nil when its model
+    /// can't be had. Waits for it on this thread, so
     /// only off Swift's cooperative pool (`SampleReading`).
     static func object(_ picture: SubjectPicture, at point: CGPoint) -> SubjectMatte? {
-        guard #available(macOS 27, *), let image = picture.cgImage else { return nil }
+        guard let image = picture.cgImage else { return nil }
         let seed = NormalizedPoint(x: point.x / Double(picture.width), y: 1 - point.y / Double(picture.height))
         let mask = SampleReading.waiting { () async throws -> CGImage? in
             let request = GenerateIterativeSegmentationRequest(seedPoint: seed)

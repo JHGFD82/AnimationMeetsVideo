@@ -28,7 +28,7 @@ they use, whatever the files imported are. Design notes for each area, and what 
 
 ## Requirements
 
-- macOS 26 or newer
+- macOS 27 or newer
 - Xcode with the macOS 27 SDK
 - Apple silicon recommended; the renderer is designed for Metal-capable Macs
 

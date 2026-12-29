@@ -1,8 +1,6 @@
 import AVFoundation
 import Foundation
-#if canImport(MusicUnderstanding)
 import MusicUnderstanding
-#endif
 
 /// When a sound file is sung in, for marking on Music clips: the ranges
 /// macOS's Music Understanding hears vocals in. See docs/project-music.md,
@@ -48,39 +46,19 @@ struct SungRanges: Codable, Equatable, Sendable {
 }
 
 extension SungRanges {
-    /// Whether this Mac can find singing: Music Understanding came with
-    /// macOS 27, and the app runs on 26.
-    static var canBeFound: Bool {
-        #if canImport(MusicUnderstanding)
-        if #available(macOS 27, *) { return true }
-        #endif
-        return false
-    }
-
-    enum FindingError: LocalizedError {
-        case needsNewerSystem
-
-        var errorDescription: String? { "Finding where a song is sung needs macOS 27 or later." }
-    }
-
     /// Listens to a file's sound for singing. Cancelling stops it.
     static func find(in url: URL) async throws -> SungRanges {
-        #if canImport(MusicUnderstanding)
-        if #available(macOS 27, *) {
-            let session = try await MusicUnderstandingSession(asset: MediaFile.asset(at: url))
-            let result = try await withTaskCancellationHandler {
-                try await session.analyze(for: [.instrumentActivity])
-            } onCancel: {
-                Task { await session.cancel() }
-            }
-            try Task.checkCancellation()
-            let sung = result.instrumentActivity?.ranges[.vocal] ?? []
-            return SungRanges(sung.compactMap { range in
-                let start = range.start.seconds, end = range.end.seconds
-                return start.isFinite && end.isFinite && end > start ? start...end : nil
-            })
+        let session = try await MusicUnderstandingSession(asset: MediaFile.asset(at: url))
+        let result = try await withTaskCancellationHandler {
+            try await session.analyze(for: [.instrumentActivity])
+        } onCancel: {
+            Task { await session.cancel() }
         }
-        #endif
-        throw FindingError.needsNewerSystem
+        try Task.checkCancellation()
+        let sung = result.instrumentActivity?.ranges[.vocal] ?? []
+        return SungRanges(sung.compactMap { range in
+            let start = range.start.seconds, end = range.end.seconds
+            return start.isFinite && end.isFinite && end > start ? start...end : nil
+        })
     }
 }

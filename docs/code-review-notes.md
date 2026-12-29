@@ -100,7 +100,7 @@ reviewers. Nothing here has been checked by anyone outside it.
 
 | Phase | Coverage | What keeps it from complete | Open findings |
 | --- | --- | --- | --- |
-| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F139 |
+| 1. Scope and build baseline | Partial | The performance baseline is of the benchmarks' own timelines; the generated dense edit (checkpoint D) is yet to be benchmarked; composition reads stalled beside the whole suite (F138) | F139, F252 |
 | 2. Architecture and maintainability | Complete | | F31, F32, F36–F47; its severity-1 findings are fixed, F35 (raised to 1 by the third review) included |
 | 3. Security, privacy and dependencies | Complete | | F54, F59, F62, F125 (F53 accepted under D8; F57's budgets redone; F55 fixed under D9; F60 under D11 and F124 under D10, both fixed; F61 fixed) |
 | Owner's decisions D3–D15 | Done but for release gates | D6's signing, notarization and signed-app confinement wait for phase 12; D7's footage for phases 7 and 8. D10 to D12 decided on 2026-11-29 and built, D13 decided and built on 2026-11-30, D14 (ProRes clip copies everywhere) decided and built on 2026-12-04, D15 (decoded copies of compressed sound) on 2026-12-12 | F121 |
@@ -210,6 +210,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F249 | An export whose sound read AVFoundation never ended went on for good, and Stop couldn't end it; seen with a sped-up clip changing pitch at the timeline's very end, whose read had 40 ms to drain in | 9 | export | 2 | reproduced (`ExportSoundStallProbe`, 56 of 60 reads) | fixed | this entry's commit · `StalledExportReadTests`, `RetimedSoundFlushTests`, `ExportSoundStallProbe` | blocking |
 | F250 | A movie export stalled in AVFoundation's export session, on a clip played backwards at -37.5% | 9 | export | 2 | seen once (a whole-suite run of `main`, 2026-12-28) | open | | blocking |
 | F251 | A loop's waiting player that never got ready was waited for as long as the loop played, every turn a seek with its pause | 9 | playback | 4 | seen once (`aTurnItIsntReadyForIsASeeks`, alone); why it wasn't ready isn't known | fixed (residual: the cause) | this entry's commit · `LoopTurnerTests` | nonblocking |
+| F252 | Media reading, writing and compositing calls deprecated in macOS 27 | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
 | F115 | Backwards clips' keyframe marks and handles unchecked on screen | 5 | usability | 5 | suspected | open | | nonblocking |
@@ -340,10 +341,25 @@ this ledger".)
 F6). *Expected:* `LC_BUILD_VERSION`'s `sdk` is the SDK linked against.
 *Observed:* `otool -l` on this branch's test bundle gives `minos 26.0`,
 `sdk 26.0`, with `xcrun --show-sdk-version` 27.2, so frameworks treat
-the app as linked on 26 and hold back behavior new in 27. *Next:* find
-which of SwiftPM's link flags sets `-platform_version`'s SDK, check the
-app `build-app.sh` makes as well, and either correct it or record why
-26 is wanted.
+the app as linked on 26 and hold back behavior new in 27. *Since
+2026-12-29 (D1):* the SDK recorded is the minimum, so with macOS 27.0
+the debug app gives `minos 27.0`, `sdk 27.0`, and the behavior new in 27
+is on; it is yet to be looked at on screen. *Next:* find which of
+SwiftPM's link flags sets `-platform_version`'s SDK, check the app
+`build-app.sh` makes as well, and either correct it or record why the
+minimum is wanted.
+
+**F252 — Media calls deprecated in macOS 27** (since D1). *Observed:*
+with 27.0 the minimum, a clean debug build warns of them on 103 lines in
+27 source files and 240 in 51 test files, where F24 had left none:
+`AVAssetReader`'s `add`, `startReading` and `copyNextSampleBuffer`,
+`AVAssetWriter`'s `add` and `startWriting`, its inputs and their pixel
+buffer adaptor, `sourceFrame(byTrackID:)`, `AVAudioEngine`'s `connect`
+and `audioUnit`. They work as before. *Next:* move one kind at a time,
+readers first, which end by `Provider.next()`: it is asynchronous, so
+what `SampleReading` and `OffPool` do about blocking reads (F159, F160)
+is to be thought through again, and `FrameIdentityTests` and
+`CopiesAgainstFilesTests` run after each.
 
 **F114 — Detached sound fades at equal power, not the picture
 transition's curve** (from F99). *Expected:* Detach Audio leaves the
@@ -1550,7 +1566,9 @@ the time. *Next:* if it comes back, the autosaves either side of it.
 
 ## Decisions for the owner
 
-- **D1. macOS 26 and later.** Decided by the owner; done (`193d3e4c`).
+- **D1. macOS 27 and later.** Decided by the owner on 2026-12-29, who runs
+  the app on macOS 27; before that it was macOS 26 (`193d3e4c`). Findings
+  and measurements from earlier keep the versions they were made on.
 - **D2. Apple silicon only.** Decided by the owner; `build-app.sh`
   builds arm64 and checks it. The CPU fallback for a missing Metal
   device stays, unsupported, rather than crash a virtual machine.
