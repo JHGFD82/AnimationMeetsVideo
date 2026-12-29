@@ -59,15 +59,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Where the playhead is parked. Not read as the body is built (see
     /// `PlayheadState`), so `playheadTime` is for actions and closures.
     @State private var playhead = PlayheadState()
-    /// The timelines gone into to reach this one, outermost first: what the
-    /// header's breadcrumb offers to go back to.
-    @State private var trail: [UUID] = []
-    /// The timeline the last step into or out of a nested one chose, to
-    /// tell it from one chosen another way (the browser, the menu), whose
-    /// trail is the timelines it is inside.
-    @State private var trailTarget: UUID?
-    /// The trail to the timeline the Pattern Designer was opened from.
-    @State private var trailBeforeDesigner: (timelineID: UUID, trail: [UUID])?
+    /// The timelines gone into to reach this one, for the breadcrumb.
+    @State private var trail = TimelineTrail()
     /// Where each timeline was left: the project window's, which its
     /// session saves with the project, or this surface's own.
     @Environment(\.timelineViewMemory) private var sharedViewMemory
@@ -539,7 +532,7 @@ struct TimelineEditorSurface<Library: View>: View {
             VStack(spacing: 0) {
                 TimelineHeaderBar(
                     project: shown, timelineID: Binding(get: { timelineID }, set: { selectTimeline($0) }),
-                    trail: trail, onLeaveTo: { leaveTimeline(to: $0) },
+                    trail: trail.timelines, onLeaveTo: { leaveTimeline(to: $0) },
                     projectName: projectName, projectSize: projectSize,
                     musicUse: MusicUsePicker(project: stored, view: musicView) { [uses, timelineID] in
                         uses.show(timelineID, through: $0)
@@ -827,7 +820,7 @@ struct TimelineEditorSurface<Library: View>: View {
                 effectsState?.select(effect: effectID)
                 canvas?.paintWithBrush()
             }
-            trail = project.containingTimelines(of: timelineID)
+            trail.start(at: timelineID, in: project)
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
             graphs.onSeek = { time in scrub(to: time) }
             graphs.onTogglePlayback = { playback.togglePlayback() }
@@ -895,18 +888,10 @@ struct TimelineEditorSurface<Library: View>: View {
             if let request, request.key.timelineID == timelineID { openTransitionDesigner(onClip: request.key.clipID, edge: request.edge) }
         }
         .onChange(of: timelineID) { oldValue, newValue in
-            if patternDesign?.mode.timelineID == newValue {
-                trailBeforeDesigner = (oldValue, trail)
-                trail = project.containingTimelines(of: newValue)
-            } else if let before = trailBeforeDesigner, before.timelineID == newValue {
-                // Back where it was, through the clips it was reached by.
-                trail = before.trail
-                trailBeforeDesigner = nil
-            } else if newValue != trailTarget {
-                trail = project.containingTimelines(of: newValue)
-                uses.show(newValue, through: nil)
-            }
-            trailTarget = nil
+            let arrival = trail.arrive(
+                at: newValue, from: oldValue, in: project, forDesigner: patternDesign?.mode.timelineID == newValue
+            )
+            if arrival == .chosen { uses.show(newValue, through: nil) }
             canvas.returnToArrow()
             park(oldValue)
             let time = showParked(newValue)
@@ -1324,19 +1309,14 @@ struct TimelineEditorSurface<Library: View>: View {
             if nested.isPattern { return patternDesign.open(nestedID) }
         }
         uses.enter(nestedID, from: clipID, in: timelineID, of: stored)
-        trail.append(timelineID)
-        trailTarget = nestedID
+        trail.enter(nestedID, from: timelineID)
         selectTimeline(nestedID)
     }
 
     /// Goes back out to a timeline on the trail, and drops it and what is
     /// after it.
     private func leaveTimeline(to index: Int) {
-        guard trail.indices.contains(index) else { return }
-        let target = trail[index]
-        trail = Array(trail[..<index])
-        trailTarget = target
-        selectTimeline(target)
+        if let target = trail.leave(to: index) { selectTimeline(target) }
     }
 
     /// Shows a step of a value drag held to one side of the project: heard
