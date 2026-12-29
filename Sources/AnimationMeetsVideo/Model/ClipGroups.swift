@@ -123,8 +123,11 @@ extension EditingProject {
     /// Takes the clips out of a timeline into a new one of its own, with the
     /// same frame size, rate and colors, their layers and their places in
     /// time and across layers kept, starting at zero; then puts that
-    /// timeline in their place as one clip, on a new layer at the top,
-    /// starting where the first of them did. Songs among them stay: the
+    /// timeline in their place as one clip, starting where the first of
+    /// them did, on the lowest of their layers with room for it
+    /// (`lowestLayer(taking:of:)`), or on a new one over them all when none
+    /// has. A layer between two of theirs comes too, blank, so what is on
+    /// either side stays as far apart. Songs among them stay: the
     /// music is the whole project's. Returns the new timeline and its clip;
     /// nil when none of the clips is there.
     @discardableResult
@@ -142,9 +145,12 @@ extension EditingProject {
         // starting at zero; an adjustment's reach down to a layer left
         // behind goes back to every layer below.
         var layers: [TimelineLayer] = []
-        for layer in source.layers {
+        let picking = source.layers.indices.filter { l in source.layers[l].clips.contains { ids.contains($0.id) } }
+        for (l, layer) in source.layers.enumerated() {
             let picked = layer.clips.filter { ids.contains($0.id) }
-            guard !picked.isEmpty else { continue }
+            // Between two of a kind: pictures and sound are apart.
+            let ofKind = picking.filter { source.layers[$0].kind == layer.kind }
+            guard let first = ofKind.first, let last = ofKind.last, first <= l, l <= last else { continue }
             var copy = layer
             copy.clips = picked.map { clip in
                 var moved = clip
@@ -154,9 +160,11 @@ extension EditingProject {
             layers.append(copy)
         }
         let kept = Set(layers.map(\.id))
+        let filled = Set(picking.map { source.layers[$0].id })
         for l in layers.indices {
-            // One masked by a layer left behind is no longer cut.
-            if layers[l].mask != nil, source.maskLayer(of: layers[l].id).map({ kept.contains($0.id) }) != true { layers[l].mask = nil }
+            // One masked by a layer whose clips are left behind is no
+            // longer cut: a blank mask would hide it.
+            if layers[l].mask != nil, source.maskLayer(of: layers[l].id).map({ filled.contains($0.id) }) != true { layers[l].mask = nil }
             for c in layers[l].clips.indices {
                 if let reach = layers[l].clips[c].reach, !kept.contains(reach) { layers[l].clips[c].reach = nil }
             }
@@ -169,9 +177,37 @@ extension EditingProject {
             TimelineClip(source: .timeline(nestedID), startOffset: group.start, trimStart: .zero, trimEnd: nested.duration),
             in: timelines[tIndex]
         )
+        if let onto = timelines[tIndex].lowestLayer(taking: clip, of: picking.map { source.layers[$0].id }) {
+            timelines[tIndex].layers[onto].clips.append(clip)
+            timelines[tIndex].layers[onto].clips.sort { $0.startOffset < $1.startOffset }
+            return (nestedID, timelines[tIndex].layers[onto].id, clip.id)
+        }
         let layer = TimelineLayer(customName: nil, kind: .video, clips: [clip])
-        timelines[tIndex].layers.insert(layer, at: 0)
+        // Over them all, and under what was over them; of sound alone, at
+        // the top.
+        let above = picking.first { source.layers[$0].kind == .video } ?? 0
+        timelines[tIndex].layers.insert(layer, at: above)
         return (nestedID, layer.id, clip.id)
+    }
+}
+
+private extension Timeline {
+    /// The lowest of the layers with these IDs that can take `clip`, a
+    /// nested timeline of what was on them: a video layer with nothing left
+    /// where it plays. A layer that is hidden, masked or a mask does
+    /// something to all that is on it, which the others' clips had no part
+    /// in, so it takes the clip only when all of it was there.
+    func lowestLayer(taking clip: TimelineClip, of layerIDs: [UUID]) -> Int? {
+        let masks = maskLayerIDs
+        return layers.indices.last { l in
+            let layer = layers[l]
+            guard layerIDs.contains(layer.id), layer.kind == .video, !layer.isAdjustment else { return false }
+            if layerIDs.count > 1, layer.isHidden || layer.mask != nil || masks.contains(layer.id) { return false }
+            return layer.clips.allSatisfy { other in
+                let start = CMTimeMaximum(other.startOffset, clip.startOffset), end = CMTimeMinimum(other.endOffset, clip.endOffset)
+                return CMTimeSubtract(end, start) <= Self.abutmentTolerance
+            }
+        }
     }
 }
 

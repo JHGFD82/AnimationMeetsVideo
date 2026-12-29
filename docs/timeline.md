@@ -1721,6 +1721,16 @@ The lasso's rectangle fades out when the button comes up.
   **Attach to Music at Playhead**, **Show in Assets** and
   **Conform Timeline to Clip**. **Motion Designer for Selection** opens on
   them when they are all on one layer, and is greyed out when they aren't.
+- **Put Selection in New Timeline** (`nestClips`) keeps where they sit in
+  time and across layers, and puts the new timeline's clip where the
+  first of them started. It goes on the lowest of their layers with
+  nothing left in its way, else the next one up; with room on none, on a
+  new layer just over the topmost of them. A layer that is hidden, masked
+  or a mask does something to all that is on it, so it takes the clip
+  only when all the clips were on it. Layers between theirs come into the
+  new timeline blank, so theirs stay as far apart; those above the topmost
+  and below the lowest don't. Pictures and sound are taken apart in this:
+  what is between the two isn't kept.
 - **Copy** keeps where they sit relative to each other, in time and across
   layers (`ClipGroupBundle`); the clipboard holds that group until
   something else is copied. **Paste** puts the earliest at the playhead

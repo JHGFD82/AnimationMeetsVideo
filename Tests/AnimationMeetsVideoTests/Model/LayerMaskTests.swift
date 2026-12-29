@@ -145,7 +145,12 @@ import Testing
         let other = apart.nestClips([clip("A"), clip("C")], in: stack.t, named: "N")
         let apartID = try #require(other).timelineID
         let left = try #require(apart.timeline(id: apartID))
-        #expect(left.layers.count == 2 && left.layers.allSatisfy { $0.mask == nil })
+        // B comes blank, which as C's mask would hide it.
+        #expect(left.layers.map(\.clips.count) == [1, 0, 1] && left.layers.allSatisfy { $0.mask == nil })
+        // The mask and what it cut both went inside, so neither's layer,
+        // still a mask and cut by it, can take the clip.
+        #expect(together.timeline(id: stack.t)?.layers.map(\.clips.count) == [1, 1, 0, 0])
+        #expect(together.timeline(id: stack.t)?.layers[1].id == made?.layerID)
     }
 
     @Test func gapsAreWhereTheMaskHasNoClipOverTheLayers() throws {

@@ -120,13 +120,56 @@ import Testing
         // Out of the original layers, one clip standing in for them from
         // where the earliest started (frame 12).
         #expect(f.project.timelines[0].layer(id: f.topLayer)?.clips.map(\.id) == [f.topClips[0]])
-        #expect(f.project.timelines[0].layer(id: f.bottomLayer)?.clips.isEmpty == true)
+        #expect(f.project.timelines[0].layer(id: f.bottomLayer)?.clips.map(\.id) == [nested.clipID])
         let outer = try #require(f.project.timelines[0].layer(id: nested.layerID))
         #expect(outer.clips.count == 1)
         #expect(outer.clips[0].source == .timeline(nested.timelineID))
         #expect(outer.clips[0].startOffset == t(12))
         #expect(outer.clips[0].placedDuration == inner.duration)
-        #expect(f.project.timelines[0].layers.first?.id == nested.layerID)
+        // On the lowest of their layers.
+        #expect(nested.layerID == f.bottomLayer)
+        #expect(f.project.timelines[0].layers.count == 2)
+    }
+
+    /// A timeline of video layers, top first, each with 24-frame clips at
+    /// these frames; the clips by layer.
+    private func stack(_ starts: [[Int64]]) -> (project: EditingProject, clips: [[UUID]]) {
+        var project = EditingProject.empty
+        let source = video("V")
+        project.clips = [source]
+        project.timelines[0].layers = starts.map { starts in
+            TimelineLayer(customName: nil, kind: .video, clips: starts.map {
+                TimelineClip(source: .media(source.id), startOffset: t($0), trimStart: t(0), trimEnd: t(24))
+            })
+        }
+        return (project, project.timelines[0].layers.map { $0.clips.map(\.id) })
+    }
+
+    @Test func aNestedTimelineGoesOnTheLowestOfItsLayersWithRoom() throws {
+        // The top and middle layers' clips span frames 0 to 48, where the
+        // bottom of the three has one more, left behind.
+        var (project, clips) = stack([[0], [24], [0, 24]])
+        let nesting = project.nestClips([clips[0][0], clips[1][0], clips[2][0]], in: project.rootTimelineID, named: "N")
+        let nested = try #require(nesting)
+        #expect(project.timelines[0].layers.map { $0.clips.map(\.id) } == [[], [nested.clipID], [clips[2][1]]])
+        #expect(project.timelines[0].layers[1].id == nested.layerID)
+    }
+
+    @Test func aNestedTimelineWithNoRoomOnItsLayersGetsOneOverThem() throws {
+        var (project, clips) = stack([[0], [0, 24], [24, 0]])
+        let nesting = project.nestClips([clips[1][0], clips[2][0]], in: project.rootTimelineID, named: "N")
+        let nested = try #require(nesting)
+        #expect(project.timelines[0].layers.map { $0.clips.map(\.id) } == [clips[0], [nested.clipID], [clips[1][1]], [clips[2][1]]])
+    }
+
+    @Test func blankLayersBetweenNestedClipsAreKept() throws {
+        // The second is empty, and the fourth's clip is left behind.
+        var (project, clips) = stack([[48], [0], [], [0], [60], [0], [48]])
+        let nesting = project.nestClips([clips[1][0], clips[3][0], clips[5][0]], in: project.rootTimelineID, named: "N")
+        let nested = try #require(nesting)
+        let inner = try #require(project.timeline(id: nested.timelineID))
+        #expect(inner.layers.map { $0.clips.map(\.id) } == [clips[1], [], clips[3], [], clips[5]])
+        #expect(project.timelines[0].layers.map { $0.clips.map(\.id) } == [clips[0], [], [], [], clips[4], [nested.clipID], clips[6]])
     }
 
     @Test func movingAGroupMovesEachClipOnItsOwnLayer() throws {

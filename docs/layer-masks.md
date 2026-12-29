@@ -67,7 +67,7 @@ layer's mask on the result.
 Copies keep their masks. A duplicated timeline's name its own layers; a
 duplicated layer is cut by what cuts the original; and clips nested into
 a timeline of their own keep a mask that comes with them, and lose one
-left behind.
+whose clips are left behind.
 
 ## In the header
 
