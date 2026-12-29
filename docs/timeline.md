@@ -1110,7 +1110,8 @@ functions commit what they return.
   another: a cursor set by anything else meanwhile stayed, so the edges
   showed the plain arrow and a crosshair could follow the pointer about.
   The views that do set one of their own, as the viewer's drawing tools
-  do, put the arrow back as they go (`hoverCursor`).
+  and the designers' lanes and strips do, put the arrow back as they go
+  (`hoverCursor`).
 - While a clip is carried or trimmed its pictures and sound aren't read:
   the tiles keep what they show, and what is new comes in once let go.
 

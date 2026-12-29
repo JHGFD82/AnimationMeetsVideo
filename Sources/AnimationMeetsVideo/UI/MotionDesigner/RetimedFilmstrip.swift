@@ -230,7 +230,7 @@ struct RetimedFilmstrip: View {
         Color.clear
             .frame(width: 7, height: height)
             .contentShape(Rectangle())
-            .onHover { inside in (inside ? NSCursor.resizeLeftRight : NSCursor.arrow).set() }
+            .hoverCursor(.resizeLeftRight)
             .highPriorityGesture(DragGesture(minimumDistance: 1)
                 .onChanged { drag in
                     guard follows(drag) else { return }

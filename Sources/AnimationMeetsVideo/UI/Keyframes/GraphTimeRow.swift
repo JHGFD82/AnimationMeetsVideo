@@ -35,9 +35,7 @@ struct GraphTimeRow: View {
             isFocused = true
             seek(toX: drag.location.x)
         })
-        .onContinuousHover { phase in
-            if case .active = phase { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
-        }
+        .hoverCursor(.resizeLeftRight)
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()

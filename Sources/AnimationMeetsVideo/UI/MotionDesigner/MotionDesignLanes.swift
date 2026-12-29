@@ -225,13 +225,8 @@ struct MotionDesignLanes: View {
         .contentShape(Rectangle())
         .gesture(graphGesture(stack: stack))
         .overlay(alignment: .topLeading) { lassoOverlay }
-        .onContinuousHover { phase in
-            if case .active(let location) = phase {
-                let over = point(at: location, stack: stack) != nil || line(at: location, stack: stack) != nil
-                (over ? NSCursor.pointingHand : NSCursor.arrow).set()
-            } else {
-                NSCursor.arrow.set()
-            }
+        .hoverCursor { location in
+            point(at: location, stack: stack) != nil || line(at: location, stack: stack) != nil ? .pointingHand : .arrow
         }
         // A right-click picks the point or edge under it first, so its
         // menu acts on what was clicked rather than on what was picked.
