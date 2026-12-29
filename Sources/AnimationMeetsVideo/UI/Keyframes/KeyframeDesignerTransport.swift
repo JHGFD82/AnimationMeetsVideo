@@ -28,6 +28,7 @@ struct KeyframeDesignerTransport: View {
             GraphSkimToggle(hud: hud)
             GraphLoopToggle()
             DesignerBeatsToggle()
+            PastClipEndsToggle(hud: hud)
             Spacer()
         }
         .controlSize(.small)
@@ -35,5 +36,20 @@ struct KeyframeDesignerTransport: View {
         .padding(.horizontal, Design.Space.rail)
         .padding(.vertical, Design.Space.close)
         .rail(.raised)
+    }
+}
+
+/// Lets the playhead and new keyframes outside the clip
+/// (`KeyframeGraphHUDs.goesPastClip`).
+struct PastClipEndsToggle: View {
+    @Bindable var hud: KeyframeGraphHUDs
+
+    var body: some View {
+        Toggle(isOn: $hud.goesPastClip) { Image(systemName: Design.Symbol.pastClipEnds) }
+            .toggleStyle(.icon)
+            .help(hud.goesPastClip
+                  ? "Past Clip Ends on: the playhead and new keyframes can go outside the clip"
+                  : "Past Clip Ends off: the playhead and new keyframes stay on the clip")
+            .accessibilityLabel("Past Clip Ends")
     }
 }

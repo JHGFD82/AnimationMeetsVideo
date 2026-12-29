@@ -103,6 +103,12 @@ struct GraphTimeRow: View {
         let step = Self.step(seconds: end - start, width: plot.width, frame: timeline.frameDuration.seconds)
         let minor = step / 5
         let ticks = Color.white.opacity(0.25)
+        if axis.clip != nil {
+            ClipSpanMarks.drawOutside(
+                in: &context, from: layout.x(axis.span.lowerBound), to: layout.x(axis.span.upperBound),
+                area: CGRect(x: plot.minX, y: 0, width: plot.width, height: size.height)
+            )
+        }
         var index = (start / minor).rounded(.down)
         while index * minor <= end {
             let seconds = index * minor
@@ -111,8 +117,9 @@ struct GraphTimeRow: View {
                 let major = Int(index.rounded()) % 5 == 0
                 let height: CGFloat = major ? 8 : 4
                 context.fill(Path(CGRect(x: at - 0.5, y: size.height - height, width: 1, height: height)), with: .color(ticks))
-                if major, seconds >= 0 {
-                    let label = Text(CMTime(seconds: seconds, preferredTimescale: 600).timecode(frameRate: timeline.frameRate))
+                // Before a layer's start there is nothing.
+                if major, seconds >= 0 || axis.clip != nil {
+                    let label = Text(CMTime(seconds: seconds, preferredTimescale: 600).signedTimecode(frameRate: timeline.frameRate))
                         .font(Design.Typeface.micro)
                         .foregroundStyle(Design.textTertiary)
                     context.draw(label, at: CGPoint(x: at + 3, y: 2), anchor: .topLeading)

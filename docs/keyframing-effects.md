@@ -441,6 +441,38 @@ quitting with changes asks the shared quitting question
   and speed fields for each side of a single keyframe, usable with the
   keyboard and VoiceOver; sides can be added or removed independently.
 
+### Past the clip's ends
+
+Keyframes can be outside the clip, left there by a trim or a paste, or
+set there so that a move is under way as the clip starts or goes on past
+its end. They never play, but the value runs to them and from them.
+
+- **Scrolling and zooming** reach as far as the keyframes do, here and in
+  the graph editors (`ParameterTimeAxis.shownSpan(holding:reach:in:)`).
+  What is outside the clip is dimmed. Times before the timeline's start
+  have a minus sign.
+- **Past Clip Ends**, a button beside Beats, lets the playhead anywhere on
+  the timeline and keyframes be set before and after the clip: the graph
+  then goes over the whole timeline, and as long as the clip before and
+  after it, and the loop region may be drawn there too. A method's
+  settings are then set at the playhead there as well.
+- **Off**, as it is at first, the playhead stays on the clip
+  ([timeline.md](timeline.md#in-the-designers)) and keyframes are added
+  and moved only on it and the first frame after (`KeyframeReach`). A
+  double-click further out says so. Those outside already can be picked,
+  shaped, deleted and moved in, but not further out. Pasting still puts
+  every keyframe copied at its distance from the first, wherever that is.
+  Turning it off brings the playhead back inside. It is kept while the
+  window is open.
+- **Fit Clip** and **Fit Keyframes**, after the zoom sliders, show the
+  clip from end to end, or the first keyframe to the last wherever they
+  are, with the values fitted. The designer opens on the clip.
+
+A graph editor's window has no such button: its playhead goes anywhere,
+and keyframes are set anywhere from the timeline's start on that it shows.
+
+### Time in the graph
+
 **Retimed clips.** A clip's keyframes are kept in its source's time, but
 methods sample on the timeline's frames, so on a retimed clip evenly
 spaced pulses would look uneven drawn in source time. The graph (here

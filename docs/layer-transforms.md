@@ -250,11 +250,14 @@ so nothing moves under the pointer. How it is zoomed and scrolled is the
 panel's `KeyframeGraphViewport`:
 
 - **Zoom sliders** along the bottom of the graph, values then time, with
-  Fit for both after them: the same `ZoomSlider` the timeline's header and
+  Fit Clip and Fit Keyframes after them: the same `ZoomSlider` the timeline's header and
   the other timelines use (see "Zoom controls" in timeline.md). Each is
   even in ratio, so a step does as much zoomed far out as far in. Time
   zooms about the playhead while it is in view, no further out than the
-  clip (padded 4% so points at its ends show) and no closer than four
+  clip and its keyframes, some of which may be outside it (padded 4% so
+  points at its ends show;
+  [keyframing-effects.md](keyframing-effects.md#past-the-clips-ends)), and
+  no closer than four
   frames; values zoom about the middle from a quarter of the fitted range
   to a thousandth. A pinch past either limit stretches the plot, which
   springs back when it lets go (the shared zoom edge, see timeline.md).
@@ -303,7 +306,7 @@ it shows once.
 - **Each graph's row** has its name, its values at the playhead and
   Separate Scales, its value zoom slider, and Unlink.
 - **One time slider** under all the graphs, with **Fit**. Fit fits the
-  time to every graph's keyframes and each graph's values to its own.
+  time to every graph's keyframes, outside their clips too, and each graph's values to its own.
 
 ## In the timeline
 

@@ -15,6 +15,8 @@ struct GraphLoopBar: View {
     let layout: KeyframeGraphLayout
     /// The graph's keyframes, in its own time, which the region snaps to.
     let keyframes: [CMTime]
+    /// Whether the region may be outside the parameter's clip.
+    var pastClip = false
     /// The region pressed: the graph lets go of its keyframes.
     let onSelect: () -> Void
 
@@ -37,7 +39,7 @@ struct GraphLoopBar: View {
     var body: some View {
         let loop = playback.loop
         let plot = layout.plot
-        let limits = Self.limits(clip: axis.clip, timeline: timeline)
+        let limits = Self.limits(clip: pastClip ? nil : axis.clip, timeline: timeline)
         let targets = snapping ? snapTargets() : []
         HStack(spacing: 0) {
             Color.clear.frame(width: max(0, plot.minX))

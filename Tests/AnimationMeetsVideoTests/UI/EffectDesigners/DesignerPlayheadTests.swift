@@ -92,6 +92,29 @@ private func threeInARow() throws -> (project: EditingProject, clips: [UUID]) {
         #expect(rig.landing(1) == seconds(1))
     }
 
+    /// Past Clip Ends lets it anywhere, and brings it back when turned off.
+    /// A designer that isn't of keyframes holds it all the same.
+    @Test func pastClipEndsLetsItOutOfTheKeyframeDesignersClip() throws {
+        let rig = try Rig()
+        rig.hud.goesPastClip = true
+        // It still comes to the clip as the designer opens.
+        #expect(rig.landing(0.5) == seconds(0.5))
+        rig.hud.showDesigner(rig.key, target: nil)
+        #expect(rig.hud.playhead == seconds(2))
+        #expect(rig.landing(0.5) == seconds(0.5))
+        #expect(rig.landing(5.5) == seconds(5.5))
+        #expect(rig.playback.hold == nil)
+        rig.hud.goesPastClip = false
+        #expect(rig.hud.playhead == seconds(4))
+        #expect(rig.landing(0) == seconds(2))
+        rig.hud.closeDesigner()
+
+        rig.hud.goesPastClip = true
+        #expect(rig.hud.showMaskDesigner(rig.key, mask: nil) { _, _ in EmptyView() })
+        #expect(rig.landing(0) == seconds(2))
+        rig.hud.closeDesigner()
+    }
+
     /// A transition is seen by what is on either side of it, over two
     /// clips: what the chart shows, with the rest of the clip.
     @Test func theTransitionDesignerHoldsItToTheClipAndWhatTheChartShows() throws {

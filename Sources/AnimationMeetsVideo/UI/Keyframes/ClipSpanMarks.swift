@@ -13,6 +13,17 @@ enum ClipSpanMarks {
 
     static let shade = Color.white.opacity(0.13)
     static let edge = Design.textSecondary
+    /// Over what is outside the clip, where nothing plays.
+    static let outside = Color.black.opacity(0.32)
+
+    /// Dims what of `area` is outside the clip, which is from `start` to
+    /// `end` across.
+    static func drawOutside(in context: inout GraphicsContext, from start: CGFloat, to end: CGFloat, area: CGRect) {
+        let left = start.clamped(between: area.minX, and: area.maxX), right = end.clamped(between: area.minX, and: area.maxX)
+        for (from, to) in [(area.minX, left), (right, area.maxX)] where to > from {
+            context.fill(Path(CGRect(x: from, y: area.minY, width: to - from, height: area.height)), with: .color(outside))
+        }
+    }
 
     /// The brackets round the clip's frames, facing in, from `start` to
     /// `end` across, with a line between them.

@@ -43,6 +43,14 @@ final class KeyframeGraphHUDs {
         }
     }
 
+    /// Whether the Keyframe Designer goes outside its clip: the playhead
+    /// may be anywhere on the timeline, and keyframes may be set before the
+    /// clip and after it. Off at first, and as it was left while the window
+    /// is open; turned off, the playhead comes back inside.
+    var goesPastClip = false {
+        didSet { if goesPastClip != oldValue { holdPlayhead(bringing: !goesPastClip) } }
+    }
+
     /// Whether the loop region is selected in a graph's loop bar, for
     /// Delete. Picking keyframes in a graph lets go of it.
     var isLoopSelected = false
@@ -97,7 +105,8 @@ final class KeyframeGraphHUDs {
             playback?.endSkim()
             return
         }
-        playback?.skim(to: time)
+        // No further than the playhead may go.
+        playback?.skim(to: playheadHold?.held(time) ?? time)
     }
     /// Space in a graph's panel plays or pauses, as it does in the main
     /// window: the viewer's shortcut for it only reaches the key window.

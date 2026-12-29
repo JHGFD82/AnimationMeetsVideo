@@ -282,11 +282,13 @@ struct ParameterTimeAxis {
     }
 
     /// The parameter's time nearest `seconds` that plays on a frame of the
-    /// timeline, so keyframes land where the playhead can stop.
+    /// timeline, so keyframes land where the playhead can stop, or before
+    /// the timeline's start on where frames would be.
     func snapped(_ seconds: Double) -> CMTime {
         let timeline = timelineTime(atKey: CMTime(seconds: seconds, preferredTimescale: Self.timescale))
-        let frame = CMTimeMaximum(.zero, CMTimeMultiply(frameDuration, multiplier: Int32((timeline.seconds / frameDuration.seconds).rounded())))
-        return keyTime(atTimeline: frame)
+        let frame = CMTimeMultiply(frameDuration, multiplier: Int32((timeline.seconds / frameDuration.seconds).rounded()))
+        // A layer's keyframes are in the timeline's own time.
+        return keyTime(atTimeline: clip == nil ? CMTimeMaximum(.zero, frame) : frame)
     }
 }
 

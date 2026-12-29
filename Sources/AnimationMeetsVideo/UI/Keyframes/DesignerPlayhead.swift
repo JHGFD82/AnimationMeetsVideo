@@ -5,8 +5,14 @@ import CoreMedia
 /// player keeps to it (`PlaybackModel.hold(playheadTo:)`), so the rulers,
 /// the arrows, the viewer's own controls and playing all do.
 extension KeyframeGraphHUDs {
-    /// What the open designer holds the playhead to; nil with none open.
+    /// What the open designer holds the playhead to; nil with none open, or
+    /// with the Keyframe Designer let past its clip's ends.
     func designerHold() -> PlayheadHold? {
+        !designsOnPicture && goesPastClip ? nil : designedStretch()
+    }
+
+    /// What of the timeline the open designer works on; nil with none open.
+    private func designedStretch() -> PlayheadHold? {
         guard let key = designerKey, let timeline = project.timeline(id: key.timelineID),
               let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip
         else { return nil }
@@ -29,7 +35,8 @@ extension KeyframeGraphHUDs {
     }
 
     /// Holds the playhead to what the open designer works on, or lets it go
-    /// with none open; with `bringing`, as one opens, sends it inside too.
+    /// with none open; with `bringing`, as one opens, sends it to what it
+    /// works on too, held there or not.
     /// An edit that moves the ends leaves the playhead until it is moved.
     func holdPlayhead(bringing: Bool = false) {
         let hold = designerHold()
@@ -38,6 +45,6 @@ extension KeyframeGraphHUDs {
         guard let playback else { return }
         playback.hold(playheadTo: hold)
         let now = playback.isPlaying ? playback.currentTime : playhead
-        if bringing, playback.held(now) != now { onSeek(playback.held(now)) }
+        if bringing, let inside = designedStretch()?.held(now), inside != now { onSeek(inside) }
     }
 }

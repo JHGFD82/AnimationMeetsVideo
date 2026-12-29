@@ -24,6 +24,9 @@ extension Design {
         /// Skimming: the frame under the pointer shown as it moves.
         static let skim = "cursorarrow.motionlines"
 
+        /// Going outside the clip in the Keyframe Designer.
+        static let pastClipEnds = "rectangle.portrait.arrowtriangle.2.outward"
+
         static let zoomIn = "plus.magnifyingglass"
         static let zoomOut = "minus.magnifyingglass"
         static let zoomToFit = "arrow.left.and.right.square"

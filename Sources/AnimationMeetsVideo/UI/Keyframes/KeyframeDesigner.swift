@@ -115,10 +115,8 @@ struct KeyframeDesigner: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The clip's source time at the parked playhead, held inside the clip.
     private func sourceTime(_ clip: TimelineClip, _ timeline: Timeline) -> CMTime {
-        let time = clip.shownSourceTime(atTimelineTime: timeline.snappedToFrame(hud.playhead), frame: timeline.frameDuration)
-        return CMTimeMinimum(CMTimeMaximum(time, clip.trimStart), clip.trimEnd)
+        hud.settingsTime(in: clip, of: timeline)
     }
 
     // MARK: Toolbar
@@ -164,6 +162,16 @@ struct KeyframeDesigner: View {
                 effect.changeControl(kind, change)
             }
         }
+    }
+}
+
+extension KeyframeGraphHUDs {
+    /// The clip's source time at the parked playhead, where a method's
+    /// settings are read and set: held inside the clip, unless the designer
+    /// goes past its ends.
+    func settingsTime(in clip: TimelineClip, of timeline: Timeline) -> CMTime {
+        let time = clip.shownSourceTime(atTimelineTime: timeline.snappedToFrame(playhead), frame: timeline.frameDuration)
+        return goesPastClip ? time : CMTimeMinimum(CMTimeMaximum(time, clip.trimStart), clip.trimEnd)
     }
 }
 
@@ -404,8 +412,7 @@ private struct KeyframeDesignerSidebar: View {
 
     /// The clip's source time at the parked playhead, held inside the clip.
     private var sourceTime: CMTime {
-        let time = clip.shownSourceTime(atTimelineTime: timeline.snappedToFrame(hud.playhead), frame: timeline.frameDuration)
-        return CMTimeMinimum(CMTimeMaximum(time, clip.trimStart), clip.trimEnd)
+        hud.settingsTime(in: clip, of: timeline)
     }
 
     /// What each method does, under the methods.

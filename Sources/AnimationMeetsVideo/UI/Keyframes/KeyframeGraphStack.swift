@@ -61,7 +61,7 @@ struct KeyframeGraphStack: View {
         HStack(spacing: Design.Space.step) {
             Spacer(minLength: 0)
             ZoomSlider(fraction: timeZoomFraction, label: "Time zoom", help: "Zoom every graph's time about the playhead (pinch)")
-            Button(action: link.fit) { Image(systemName: Design.Symbol.zoomToFitBoth) }
+            Button { link.fit(in: hud.project) } label: { Image(systemName: Design.Symbol.zoomToFitBoth) }
                 .buttonStyle(.icon)
                 .help("Fit every graph's keyframes in view")
                 .accessibilityLabel("Fit")

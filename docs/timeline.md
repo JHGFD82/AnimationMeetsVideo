@@ -687,7 +687,7 @@ back at its end.
 | Designer | Where the playhead may be |
 |---|---|
 | Mask, Text, Shape, Waveform, Color | The clip's frames |
-| Keyframe | The clip's frames and the first one after, which its graph shows for a move that goes on into the next clip |
+| Keyframe | The clip's frames and the first one after, which its graph shows for a move that goes on into the next clip; anywhere on the timeline with [Past Clip Ends](keyframing-effects.md#past-the-clips-ends) on |
 | Transition | The clip's frames and all the curve's chart shows, since a transition runs over two clips |
 | Motion | The designer's window, past the clips, which can be made longer there |
 | Pattern | The whole pattern, which is the timeline worked on |

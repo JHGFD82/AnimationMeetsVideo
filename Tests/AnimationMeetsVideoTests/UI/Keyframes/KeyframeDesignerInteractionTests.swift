@@ -177,6 +177,97 @@ struct KeyframeDesignerInteractionTests {
         #expect(f.state.value.components(of: f.graph)?.keyframes.count == 2)
     }
 
+    /// Puts the clip at 10 s, playing to 15 s, with keyframes at `times` on
+    /// the timeline.
+    private func place(_ f: Fixture, keyframesAt times: [Double]) throws {
+        f.state.value.editClip(f.key.clipID, in: f.key.timelineID) { $0.startOffset = CMTime(value: 10, timescale: 1) }
+        let axis = try #require(f.state.value.timeAxis(of: f.graph))
+        f.state.value.editComponents(of: f.graph) { value in
+            value = AnimatedValue(value.value, keyframes: times.map {
+                Keyframe(time: axis.keyTime(atTimeline: CMTime(seconds: $0, preferredTimescale: 600)), value: value.value)
+            })
+        }
+        f.hud.update(project: f.state.value)
+    }
+
+    private func keyframes(_ f: Fixture) throws -> [Double] {
+        let axis = try #require(f.state.value.timeAxis(of: f.graph))
+        return try #require(f.state.value.components(of: f.graph)).keyframes.map { axis.timelineTime(atKey: $0.time).seconds }
+    }
+
+    /// The keyframes outside a clip are in reach of the graph, and with
+    /// Past Clip Ends on more can be set there.
+    @Test func theGraphReachesKeyframesOutsideTheClipAndSetsThemThereWhenLet() async throws {
+        let f = try Fixture()
+        defer { f.hud.closeAll() }
+        try place(f, keyframesAt: [7, 18])
+        let harness = try f.open()
+        try await harness.settle(250)
+        // The ruler's left end says where the graph starts.
+        func left() async throws -> Double {
+            try await harness.click(at: CGPoint(x: 344, y: 155))
+            return f.hud.playhead.seconds
+        }
+        let fitClip = CGPoint(x: 775, y: 608), fitKeyframes = CGPoint(x: 850, y: 608)
+        #expect(try await left() > 9.5)
+        try await harness.click(at: fitKeyframes)
+        try await harness.settle(150)
+        #expect(try await abs(left() - 6.56) < 0.1)
+        harness.keepPicture("keyframes-outside")
+        try await harness.click(at: fitClip)
+        try await harness.settle(150)
+        #expect(try await abs(left() - 9.8) < 0.1)
+
+        try await harness.click(at: fitKeyframes)
+        try await harness.settle(150)
+        let empty = CGPoint(x: 460, y: 250)
+        try await harness.doubleClick(at: empty)
+        try await harness.settle(150)
+        #expect(try keyframes(f) == [7, 18])
+        #expect(RefusalNotice.shared.note?.message.contains("Past Clip Ends") == true)
+        f.hud.goesPastClip = true
+        try await harness.settle(150)
+        harness.keepPicture("keyframes-outside-let")
+        try await harness.doubleClick(at: empty)
+        try await harness.settle(150)
+        let after = try keyframes(f)
+        #expect(after.count == 3)
+        #expect(after[1] > 7 && after[1] < 10)
+    }
+
+    /// A keyframe is moved no further out than the clip's end, until let.
+    @Test func aKeyframeStopsAtTheClipsEndUntilLetPastIt() async throws {
+        let f = try Fixture()
+        defer { f.hud.closeAll() }
+        try place(f, keyframesAt: [14.75])
+        let harness = try f.open()
+        try await harness.settle(250)
+        harness.key(code: 0, characters: "a", flags: .command)
+        func right() async throws {
+            harness.key(code: 124, characters: "\u{F703}", flags: .shift)
+            try await harness.settle(120)
+        }
+        // The arrows are the graph's while it has the focus.
+        try await harness.click(at: CGPoint(x: 460, y: 250))
+        harness.key(code: 0, characters: "a", flags: .command)
+        try await harness.settle(120)
+        try await right()
+        try await right()
+        #expect(try keyframes(f) == [15])
+        f.hud.goesPastClip = true
+        try await harness.settle(120)
+        try await right()
+        #expect(try abs(keyframes(f)[0] - 15.4167) < 0.001)
+        // Off again, it is left there, and only comes back in.
+        f.hud.goesPastClip = false
+        try await harness.settle(120)
+        try await right()
+        #expect(try abs(keyframes(f)[0] - 15.4167) < 0.001)
+        harness.key(code: 123, characters: "\u{F702}", flags: .shift)
+        try await harness.settle(120)
+        #expect(try keyframes(f) == [15])
+    }
+
     // A method's keyframes, baked, copy and paste with the Edit menu's keys
     // without the graph having been clicked first.
     @Test func bakedKeyframesCopyAndPasteAtThePlayhead() async throws {

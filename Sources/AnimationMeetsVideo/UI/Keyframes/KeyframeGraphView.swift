@@ -27,7 +27,8 @@ import SwiftUI
 /// same.
 ///
 /// The sliders under the graph zoom values and time, each step by the same
-/// ratio wherever the zoom is, time no further out than the clip; pinching
+/// ratio wherever the zoom is, time no further out than the clip and its
+/// keyframes, some of which may be outside it (`KeyframeReach`); pinching
 /// zooms time about the pointer (values with Option), and scrolling moves
 /// the view, one way per swipe. The legend's chips show or hide each
 /// component, and Separate Scales draws each on its own scale. Linked with
@@ -145,8 +146,8 @@ struct KeyframeGraphView: View {
         var timeline: Timeline
         var axis: ParameterTimeAxis
         var segments: [KeyframeGraphLayout.Segment]
-        /// The parameter's span with room past its ends, and the time that
-        /// fits its keyframes.
+        /// The parameter's span with room past its ends, out to keyframes
+        /// outside it, and the time shown at first, which fits those inside.
         var padded: ClosedRange<Double>
         var fit: ClosedRange<Double>
         /// The link's shared time in the parameter's, while linked.
@@ -173,6 +174,9 @@ struct KeyframeGraphView: View {
             if changed, hud.isLoopSelected { hud.isLoopSelected = false }
         }
     }
+
+    /// Where keyframes may be set.
+    private var reach: KeyframeReach { !isInDesigner ? .timeline : hud.goesPastClip ? .anywhere : .clip }
 
     /// Whether the loop bar is under the time row: on the graph with the
     /// row, with a player to loop, while the loop row shows.
@@ -215,7 +219,7 @@ struct KeyframeGraphView: View {
                         if showsLoopBar, let playback = hud.playback {
                             GraphLoopBar(
                                 hud: hud, playback: playback, axis: c.axis, timeline: c.timeline, layout: layout,
-                                keyframes: c.value.keyframes.map(\.time),
+                                keyframes: c.value.keyframes.map(\.time), pastClip: isInDesigner && hud.goesPastClip,
                                 onSelect: { picked.clear() }
                             )
                         }
@@ -268,13 +272,13 @@ struct KeyframeGraphView: View {
     }
 
     private func context(_ value: AnimatedValue<ComponentValue>, timeline: Timeline, axis: ParameterTimeAxis) -> Context {
-        let padded = axis.shownSpan
+        let padded = axis.shownSpan(holding: value.keyframes, reach: reach, in: timeline)
         let offset = key.parameter.displayOffset(frameSize: timeline.frameSize)
         let cache = cache
         return Context(
             value: value, offset: offset, timeline: timeline, axis: axis,
             segments: cache.segments(of: value), padded: padded,
-            fit: cache.fitTimes(value, span: padded, frame: timeline.frameDuration.seconds),
+            fit: cache.fitTimes(value, span: axis.shownSpan, frame: timeline.frameDuration.seconds),
             sharedTimes: shared?.keyTimes(for: axis, in: hud.project),
             fitValues: { cache.fitValues(value, offset: offset, components: $0) },
             warp: axis.warp(timeBasis)
@@ -315,11 +319,11 @@ struct KeyframeGraphView: View {
         let marked = markedSet.count == 1 ? markedSet.first : nil
         let timecodes = [layout.times.lowerBound, layout.times.upperBound].map { seconds in
             let time = c.axis.timelineTime(atKey: CMTime(seconds: seconds, preferredTimescale: ParameterTimeAxis.timescale))
-            return CMTimeMaximum(time, .zero).timecode(frameRate: c.timeline.frameRate)
+            return (c.axis.clip == nil ? CMTimeMaximum(time, .zero) : time).signedTimecode(frameRate: c.timeline.frameRate)
         }
         return Curves(
             value: c.value, offset: c.offset, layout: layout, shown: shown, separateScales: viewport.separateScales,
-            parameter: key.parameter, span: c.axis.span,
+            parameter: key.parameter, span: c.axis.span, isOfClip: c.axis.clip != nil,
             nextFrame: c.axis.nextFrame.map { layout.nextFrame($0, isReversed: c.axis.clip?.isReversed == true) }.map { [$0.x, $0.width] },
             timecodes: timecodes
         )
@@ -338,7 +342,7 @@ struct KeyframeGraphView: View {
         .gesture(dragGesture(c, layout: layout))
         .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
             // Only ever adds, so a stray double-click can't delete.
-            let time = c.axis.snapped(layout.seconds(atX: tap.location.x))
+            guard let time = newKeyframeTime(atX: tap.location.x, c, layout: layout) else { return }
             if c.value.keyframe(at: time) == nil { addKeyframe(at: time) }
             picked.set([time], anchor: time)
         })
@@ -451,7 +455,7 @@ struct KeyframeGraphView: View {
             let label = key.parameter.label(keyframe.value.values[index] + c.offset[index], component: index)
             return names.count > 1 ? "\(names[index]) \(label)" : label
         }
-        let timecode = c.axis.timelineTime(atKey: keyframe.time).timecode(frameRate: c.timeline.frameRate)
+        let timecode = c.axis.timelineTime(atKey: keyframe.time).signedTimecode(frameRate: c.timeline.frameRate)
         let component = shown.first ?? 0
         let point = CGPoint(
             x: layout.x(keyframe.time.seconds),
@@ -491,7 +495,7 @@ struct KeyframeGraphView: View {
             Spacer(minLength: 0)
             valueZoomSlider
             ZoomSlider(fraction: timeZoomFraction(c), label: "Time zoom", help: "Zoom time about the playhead (pinch)")
-            fitButton
+            fitButtons(c)
         }
         .padding(.horizontal, Design.Space.rail)
         .frame(height: Self.zoomBarHeight)
@@ -532,16 +536,39 @@ struct KeyframeGraphView: View {
         )
     }
 
-    /// Fits the keyframes in view, both ways.
-    private var fitButton: some View {
-        Button {
-            viewport = KeyframeGraphViewport(hidden: viewport.hidden, separateScales: viewport.separateScales)
-        } label: {
-            Image(systemName: Design.Symbol.zoomToFitBoth)
+    /// Fits the clip in view, or the keyframes wherever they are, and the
+    /// values either way: named in the designer, which has the room.
+    @ViewBuilder
+    private func fitButtons(_ c: Context) -> some View {
+        if c.axis.clip != nil {
+            fitButton("Fit Clip", symbol: Design.Symbol.zoomToFit, help: "Show the clip from end to end") { fit(c.axis.shownSpan, c) }
         }
-        .buttonStyle(.icon)
-        .help("Fit the keyframes in view")
-        .accessibilityLabel("Fit")
+        fitButton("Fit Keyframes", symbol: Design.Symbol.zoomToFitBoth, help: "Show the first keyframe to the last, also outside the clip") {
+            fit(KeyframeGraphLayout.fitTimes(c.value, span: c.padded, frame: c.timeline.frameDuration.seconds), c)
+        }
+        .disabled(c.value.keyframes.isEmpty)
+    }
+
+    @ViewBuilder
+    private func fitButton(_ name: String, symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        if isInDesigner {
+            Button(name, action: action)
+                .font(Design.Typeface.label)
+                .controlSize(.small)
+                .help(help)
+        } else {
+            Button(action: action) { Image(systemName: symbol) }
+                .buttonStyle(.icon)
+                .help("\(name): \(help.prefix(1).lowercased() + help.dropFirst())")
+                .accessibilityLabel(name)
+        }
+    }
+
+    /// Shows `times`, and the values fitted. Times that are what shows at
+    /// first go on following the keyframes, as they do then.
+    private func fit(_ times: ClosedRange<Double>, _ c: Context) {
+        viewport.times = times == c.fit ? nil : times
+        fitValues()
     }
 
     /// Fits the values to the keyframes, for the panel's Fit when linked.
@@ -1012,7 +1039,7 @@ struct KeyframeGraphView: View {
                     // A click in empty space moves the playhead there and,
                     // without Shift or Command, selects nothing.
                     guard clicked else { return }
-                    hud.onSeek(c.axis.timelineTime(atKey: c.axis.snapped(current.layout.seconds(atX: gesture.location.x))))
+                    hud.onSeek(CMTimeMaximum(.zero, c.axis.timelineTime(atKey: c.axis.snapped(current.layout.seconds(atX: gesture.location.x)))))
                     if current.click == .only { picked.clear() }
                 case .keyframe(let time, _) where clicked:
                     picked.click(time, current.click, in: current.original.keyframes.map(\.time))
@@ -1168,7 +1195,8 @@ struct KeyframeGraphView: View {
 
     /// `original` with the keyframes at `times` moved together as the one
     /// at `dragged` moves toward `newTime`: by as much in time, kept on
-    /// frames and clear of the keyframes not among them, and their
+    /// frames, clear of the keyframes not among them and where keyframes may
+    /// be set (those outside already go no further out), and their
     /// `component` values by as much as the dragged one's moves for `dy`
     /// points down the plot. With where each landed, by where it was.
     private func movedKeyframes(
@@ -1180,7 +1208,10 @@ struct KeyframeGraphView: View {
         guard let dragged = original.keyframe(at: time), times.contains(time) else { return (result, [:]) }
         let frame = c.axis.keyTime(atTimeline: c.axis.timelineTime(atKey: time) + c.timeline.frameDuration) - time
         let room = original.shiftRange(of: times, gap: frame)
-        let shift = CMTimeMinimum(CMTimeMaximum(CMTimeSubtract(newTime, time), room.lower), room.upper)
+        let settable = c.axis.settable(reach, in: c.timeline)
+        let lower = CMTimeMaximum(room.lower, CMTimeMinimum(.zero, CMTimeSubtract(settable.lower, times.min() ?? time)))
+        let upper = CMTimeMinimum(room.upper, CMTimeMaximum(.zero, CMTimeSubtract(settable.upper, times.max() ?? time)))
+        let shift = CMTimeMinimum(CMTimeMaximum(CMTimeSubtract(newTime, time), lower), upper)
         if dy != 0 {
             let shown = dragged.value.values[component] + c.offset[component]
             let newShown = layout.value(atY: layout.y(shown, component: component) + dy, component: component)
@@ -1286,6 +1317,22 @@ struct KeyframeGraphView: View {
         }
     }
 
+    /// The time a double-click at `x` puts a keyframe at: on a frame, and
+    /// on the first or last it may be on for a click just past it. Nil
+    /// further out, saying why.
+    private func newKeyframeTime(atX x: CGFloat, _ c: Context, layout: KeyframeGraphLayout) -> CMTime? {
+        let time = c.axis.snapped(layout.seconds(atX: x))
+        let settable = c.axis.settable(reach, in: c.timeline)
+        let nearest = CMTimeMinimum(CMTimeMaximum(time, settable.lower), settable.upper)
+        // One that is there already is only picked.
+        if nearest == time || c.value.keyframe(at: time) != nil { return time }
+        if reach == .clip, abs(layout.x(nearest.seconds) - x) > Self.reach {
+            RefusalNotice.shared.tell("Keyframes stay on the clip. Turn on Past Clip Ends to set them outside it.")
+            return nil
+        }
+        return nearest
+    }
+
     private func addKeyframe(at time: CMTime) {
         edit { value in
             if value.keyframe(at: time) == nil { value.toggleKeyframe(at: time) }
@@ -1372,6 +1419,7 @@ extension KeyframeGraphView {
         let parameter: AnimatedParameter
         /// The clip's ends, in the parameter's time.
         let span: ClosedRange<Double>
+        let isOfClip: Bool
         /// Where the frame after the clip starts across, and its width
         /// (`KeyframeGraphLayout.nextFrame`).
         let nextFrame: [CGFloat]?
@@ -1411,6 +1459,9 @@ extension KeyframeGraphView {
                 }
                 for (label, (seconds, anchor)) in zip(timeLabels, [(layout.times.lowerBound, UnitPoint.topLeading), (layout.times.upperBound, .topTrailing)]) {
                     layer.draw(label, at: CGPoint(x: layout.x(seconds), y: plot.maxY + 4), anchor: anchor)
+                }
+                if isOfClip {
+                    ClipSpanMarks.drawOutside(in: &layer, from: layout.x(span.lowerBound), to: layout.x(span.upperBound), area: plot)
                 }
                 if let nextFrame {
                     var plotted = layer
@@ -1646,7 +1697,7 @@ struct KeyframeEasePresets: View {
     private var description: String {
         switch targets.count {
         case 0: "No keyframe selected"
-        case 1: "Keyframe \(axis.timelineTime(atKey: targets[0]).timecode(frameRate: timeline.frameRate))"
+        case 1: "Keyframe \(axis.timelineTime(atKey: targets[0]).signedTimecode(frameRate: timeline.frameRate))"
         default: "\(targets.count) keyframes"
         }
     }

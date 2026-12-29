@@ -25,6 +25,13 @@ extension CMTime {
         return String(format: "%02d:%02d:%02d:%02d", hours, mins, secs, frames)
     }
 
+    /// The same, with a minus sign for a time before the start, as a
+    /// keyframe before a clip at the timeline's start has.
+    func signedTimecode(frameRate: Double) -> String {
+        guard isNumeric, seconds * frameRate <= -0.5 else { return timecode(frameRate: frameRate) }
+        return "\u{2212}" + CMTimeSubtract(.zero, self).timecode(frameRate: frameRate)
+    }
+
     /// The same timecode with leading zero-valued fields dropped (always
     /// keeping at least seconds:frames) and the leftmost remaining field's
     /// own leading zero stripped — "00:00:05:00" -> "5:00",

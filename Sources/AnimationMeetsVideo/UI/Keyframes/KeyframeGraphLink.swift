@@ -33,7 +33,9 @@ final class KeyframeGraphLink: Identifiable {
     /// not watched.
     @ObservationIgnored private var boundsCache: (editCount: UInt64, keys: [ParameterKey], bounds: Bounds?)?
 
-    typealias Bounds = (fit: ClosedRange<Double>, span: ClosedRange<Double>, frame: Double)
+    /// The time shown at first, where time may go, the time that fits every
+    /// keyframe, also those outside their clips, and a frame.
+    typealias Bounds = (fit: ClosedRange<Double>, span: ClosedRange<Double>, keyframes: ClosedRange<Double>, frame: Double)
 
     init(_ keys: [ParameterKey]) {
         self.keys = keys
@@ -49,8 +51,9 @@ final class KeyframeGraphLink: Identifiable {
 
     /// Fits the shared time to every graph's keyframes, and each graph's
     /// values to its own.
-    func fit() {
-        viewport.times = nil
+    func fit(in project: EditingProject) {
+        // What shows at first goes on following the keyframes.
+        viewport.times = bounds(in: project).flatMap { $0.keyframes == $0.fit ? nil : $0.keyframes }
         fits += 1
     }
 
@@ -72,7 +75,7 @@ final class KeyframeGraphLink: Identifiable {
     }
 
     private func workOutBounds(in project: EditingProject) -> Bounds? {
-        var fit: ClosedRange<Double>?, span: ClosedRange<Double>?, frame = 1.0 / 24
+        var fit: ClosedRange<Double>?, span: ClosedRange<Double>?, keyframes: ClosedRange<Double>?, frame = 1.0 / 24
         func onTimeline(_ range: ClosedRange<Double>, _ axis: ParameterTimeAxis) -> ClosedRange<Double> {
             let a = axis.timelineTime(atKey: CMTime(seconds: range.lowerBound, preferredTimescale: ParameterTimeAxis.timescale)).seconds
             let b = axis.timelineTime(atKey: CMTime(seconds: range.upperBound, preferredTimescale: ParameterTimeAxis.timescale)).seconds
@@ -82,14 +85,16 @@ final class KeyframeGraphLink: Identifiable {
             a.map { min($0.lowerBound, b.lowerBound)...max($0.upperBound, b.upperBound) } ?? b
         }
         for key in keys {
-            guard let axis = project.timeAxis(of: key), let value = project.components(of: key) else { continue }
+            guard let axis = project.timeAxis(of: key), let value = project.components(of: key),
+                  let timeline = project.timeline(id: key.timelineID) else { continue }
             frame = axis.frameDuration.seconds
-            let padded = axis.shownSpan
-            span = union(span, onTimeline(padded, axis))
-            fit = union(fit, onTimeline(KeyframeGraphLayout.fitTimes(value, span: padded, frame: frame), axis))
+            let whole = axis.shownSpan(holding: value.keyframes, reach: .timeline, in: timeline)
+            span = union(span, onTimeline(whole, axis))
+            fit = union(fit, onTimeline(KeyframeGraphLayout.fitTimes(value, span: axis.shownSpan, frame: frame), axis))
+            keyframes = union(keyframes, onTimeline(KeyframeGraphLayout.fitTimes(value, span: whole, frame: frame), axis))
         }
-        guard let fit, let span else { return nil }
-        return (fit, span, frame)
+        guard let fit, let span, let keyframes else { return nil }
+        return (fit, span, keyframes, frame)
     }
 
     /// The timeline seconds shown across.
