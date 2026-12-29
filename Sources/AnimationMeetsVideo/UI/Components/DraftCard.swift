@@ -41,6 +41,9 @@ struct DraftUndo {
     let canRedo: () -> Bool
     let undo: () -> Void
     let redo: () -> Void
+    /// Told of a step that isn't the draft's own on its stack: the loop
+    /// region's (`LoopUndo`).
+    var stepAdded: () -> Void = {}
 }
 
 /// A draft editor's card while it is open over an editor window, drawn by

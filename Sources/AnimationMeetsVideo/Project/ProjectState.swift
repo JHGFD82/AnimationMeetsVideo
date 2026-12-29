@@ -43,7 +43,8 @@ final class ProjectState {
     private var committed: EditingProject
     /// Each timeline's loop region, kept the same in the players of all
     /// the project's windows (`LoopRegions`). Not part of the project:
-    /// looping is never an edit.
+    /// looping is never an edit, though the region's changes are undone
+    /// with the project's (`LoopUndo`).
     @ObservationIgnored let loopRegions = LoopRegions()
     /// The project with the drag so far, while one is held; nil otherwise.
     private(set) var held: EditingProject?

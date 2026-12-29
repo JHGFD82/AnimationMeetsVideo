@@ -99,4 +99,101 @@ import Testing
         a.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
         #expect(shared.region(of: main) == LoopRegion(start: seconds(4), end: seconds(8)))
     }
+
+    // MARK: Undo
+
+    /// An undo stack that makes a step of each registration.
+    private func stack() -> UndoManager {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        return undo
+    }
+
+    @Test func drawingMovingAndDeletingAreUndoneInEveryWindow() {
+        let shared = LoopRegions(), undo = stack()
+        let a = Player(shared, showing: main), b = Player(shared, showing: main)
+        var steps = 0
+        a.loop.undoPlaces = { [LoopUndo(manager: undo, stepAdded: { steps += 1 })] }
+
+        a.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
+        #expect(undo.undoActionName == "Set Loop Region")
+        a.loop.adjust(to: LoopRegion(start: seconds(5), end: seconds(8)))
+        a.loop.remove()
+        #expect(steps == 3 && b.loop.region == nil)
+
+        undo.undo()
+        #expect(a.loop.region == LoopRegion(start: seconds(5), end: seconds(8)) && b.loop.region == a.loop.region)
+        undo.undo()
+        #expect(b.loop.region?.start == seconds(4))
+        undo.undo()
+        #expect(a.loop.region == nil && b.loop.region == nil && !undo.canUndo)
+        undo.redo()
+        undo.redo()
+        #expect(b.loop.region == LoopRegion(start: seconds(5), end: seconds(8)))
+        undo.redo()
+        #expect(a.loop.region == nil && !undo.canRedo)
+    }
+
+    /// Turning it on or off and its color aren't steps, and stay through an
+    /// undo; but drawn over a region that was off, undone it is off again.
+    @Test func onOffAndColorAreNoSteps() {
+        let shared = LoopRegions(), undo = stack()
+        let a = Player(shared, showing: main)
+        a.loop.undoPlaces = { [LoopUndo(manager: undo)] }
+        a.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
+        a.loop.adjust(to: LoopRegion(start: seconds(5), end: seconds(8)))
+        a.loop.toggle()
+        a.loop.setColor(BarColor(0x112233))
+        undo.undo()
+        #expect(a.loop.region?.start == seconds(4))
+        #expect(a.loop.region?.isOn == false && a.loop.region?.color == BarColor(0x112233))
+
+        a.loop.draw(LoopRegion(start: seconds(10), end: seconds(12)))
+        #expect(a.loop.isOn)
+        undo.undo()
+        #expect(a.loop.region?.start == seconds(4) && a.loop.isOn == false)
+    }
+
+    @Test func undoneWhilePlayingItGoesBackInside() {
+        let shared = LoopRegions(), undo = stack()
+        let a = Player(shared, showing: main)
+        a.loop.undoPlaces = { [LoopUndo(manager: undo)] }
+        a.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
+        a.loop.playingChanged(true)
+        a.now = seconds(10)
+        a.loop.adjust(to: LoopRegion(start: seconds(9), end: seconds(12)))
+        #expect(a.jumps.isEmpty)
+        undo.undo()
+        #expect(a.jumps == [seconds(4)])
+    }
+
+    /// In a designer the steps are the designer's; once it closes, what it
+    /// changed is one step of the editor's.
+    @Test func aDesignersStepsBecomeOneAsItCloses() {
+        let shared = LoopRegions(), editor = stack(), draft = stack()
+        let a = Player(shared, showing: main)
+        var isOpen = true
+        a.loop.undoPlaces = { (isOpen ? [LoopUndo(manager: draft)] : []) + [LoopUndo(manager: editor)] }
+        a.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
+        a.loop.adjust(to: LoopRegion(start: seconds(5), end: seconds(8)))
+        a.loop.undoPlacesChanged()
+        #expect(draft.canUndo && !editor.canUndo)
+        draft.undo()
+        #expect(a.loop.region?.start == seconds(4))
+
+        isOpen = false
+        a.loop.undoPlacesChanged()
+        #expect(editor.canUndo)
+        editor.undo()
+        #expect(a.loop.region == nil && !editor.canUndo)
+
+        // Put back before it closed, there is nothing to undo.
+        isOpen = true
+        a.loop.draw(LoopRegion(start: seconds(4), end: seconds(8)))
+        a.loop.remove()
+        editor.removeAllActions()
+        isOpen = false
+        a.loop.undoPlacesChanged()
+        #expect(!editor.canUndo)
+    }
 }

@@ -53,6 +53,9 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The Pattern Designer, which may have this window on a pattern; absent
     /// where there is none, as on the external display.
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
+    /// The Motion Designer over this window, whose undo the loop region's
+    /// changes go on while it is open.
+    @Environment(MotionDesignController.self) private var motionDesign: MotionDesignController?
     /// Whose edits these are (`ProjectState.subscript(from:)`).
     @Environment(\.editorWindowID) private var windowID
 
@@ -549,6 +552,7 @@ struct TimelineEditorSurface<Library: View>: View {
             }
             trail.start(at: timelineID, in: project)
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
+            playback.loop.undoPlaces = loopUndoPlaces()
             graphs.connect(
                 playback: playback, undoManager: undoManager, projectState: projectState, history: history, windowID: windowID,
                 onSeek: { scrub(to: $0) }
@@ -560,6 +564,9 @@ struct TimelineEditorSurface<Library: View>: View {
         }
         .onChange(of: designing, initial: true) { _, designing in canvas.designing = designing }
         .onChange(of: undoManager) { _, _ in connectGraphsUndo() }
+        .onChange(of: [
+            graphs.designerCard.map(ObjectIdentifier.init), motionDesign?.session.map(ObjectIdentifier.init), patternSession.map(ObjectIdentifier.init),
+        ]) { _, _ in playback.loop.undoPlacesChanged() }
         // The graph windows undo the designer's steps while it is open, and
         // the pattern's last frame shows for as long as it is asked for.
         .onChange(of: patternSession.map(ObjectIdentifier.init)) { _, _ in
@@ -576,6 +583,7 @@ struct TimelineEditorSurface<Library: View>: View {
         }
         .onDisappear {
             canvas.stopFollowing(playhead)
+            playback.loop.undoPlaces = { [] }
             park(timelineID)
             graphs.disconnect()
             // These hold this surface, whose state holds them: kept, they
@@ -783,6 +791,21 @@ struct TimelineEditorSurface<Library: View>: View {
 
     private func connectGraphsUndo() {
         graphs.undoManager = patternSession?.undoManager ?? undoManager
+        playback.loop.undoPlaces = loopUndoPlaces()
+    }
+
+    /// Where the loop region's changes are undone, as asked then: in the
+    /// designer in front, or the window's undo.
+    private func loopUndoPlaces() -> () -> [LoopUndo] {
+        let graphs = graphs, motionDesign = motionDesign, patternDesign = patternDesign, history = history, undoManager = undoManager
+        return { [weak graphs, weak motionDesign, weak patternDesign, weak history, weak undoManager] in
+            let drafts = [graphs?.designerCard?.undo, motionDesign?.card?.undo, patternDesign?.session?.draftUndo]
+            var places = drafts.compactMap { $0.map { LoopUndo(manager: $0.manager, stepAdded: $0.stepAdded) } }
+            if let manager = history?.undoManager ?? undoManager {
+                places.append(LoopUndo(manager: manager, stepAdded: { [weak history] in history?.forgetLastStep() }))
+            }
+            return places
+        }
     }
 
     /// Shows a slipped clip's first and last frames over the viewer, or the

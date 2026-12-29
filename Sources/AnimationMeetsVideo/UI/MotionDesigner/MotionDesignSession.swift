@@ -350,6 +350,10 @@ final class MotionDesignSession: SecondsViewport {
     /// the way back, so ⌘Z from the Edit menu counts too.
     private var undoRevision = 0
 
+    /// The loop region's step went on the undo stack, or came off
+    /// (`DraftUndo.stepAdded`).
+    func noteOtherStep() { undoRevision += 1 }
+
     /// Whether there is a change to undo; not during a drag, whose start
     /// the undo would land under.
     var canUndo: Bool {

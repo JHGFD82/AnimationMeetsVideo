@@ -78,7 +78,8 @@ final class MotionDesignController {
             canUndo: { [weak session] in session?.canUndo ?? false },
             canRedo: { [weak session] in session?.canRedo ?? false },
             undo: { [weak session] in session?.undo() },
-            redo: { [weak session] in session?.redo() }
+            redo: { [weak session] in session?.redo() },
+            stepAdded: { [weak session] in session?.noteOtherStep() }
         )
         let card = DraftCard(
             title: title, name: "Motion Designer", defaultHeight: 480, minimumHeight: 420,

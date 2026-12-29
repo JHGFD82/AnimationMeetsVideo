@@ -108,6 +108,14 @@ final class PatternDesignSession {
         undoRevision += 1
     }
 
+    /// A step that isn't one of its own went on its undo stack, or came off
+    /// (`DraftUndo.stepAdded`): the next change is a step after it.
+    func noteOtherStep() {
+        lastStepAt = nil
+        lastIdentity = nil
+        undoRevision += 1
+    }
+
     // MARK: Undo
 
     /// Whether there is a step to undo; not during a drag, whose start the
@@ -135,7 +143,8 @@ final class PatternDesignSession {
     var draftUndo: DraftUndo {
         DraftUndo(
             manager: undoManager, canUndo: { [weak self] in self?.canUndo ?? false }, canRedo: { [weak self] in self?.canRedo ?? false },
-            undo: { [weak self] in self?.undo() }, redo: { [weak self] in self?.redo() }
+            undo: { [weak self] in self?.undo() }, redo: { [weak self] in self?.redo() },
+            stepAdded: { [weak self] in self?.noteOtherStep() }
         )
     }
 }

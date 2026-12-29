@@ -714,8 +714,9 @@ off.
   at least a quarter second long and within the timeline.
 - Click it to select it, then Delete removes it (also in its
   right-click menu, which turns it on or off too, and gives it a color,
-  in every window that shows it; not undoable, as nothing about the
-  loop is an edit). Escape, or selecting
+  in every window that shows it). Drawing, moving and deleting it can be
+  undone, in a designer too; its color and whether it is on can't, as
+  nothing about the loop is an edit. Escape, or selecting
   anything else, lets go of it.
 - **C** and **Playback > Loop Playback** do the same, and with no
   region make one over the selected clips, else the whole timeline. **Set Loop Start to Playhead** and

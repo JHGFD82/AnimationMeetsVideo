@@ -272,7 +272,7 @@ final class ProjectHistory {
     }
 
     /// So the next change is a step of its own, not merged into the last.
-    private func forgetLastStep() {
+    func forgetLastStep() {
         lastRecordedAt = nil
         lastRecordedIdentity = nil
     }

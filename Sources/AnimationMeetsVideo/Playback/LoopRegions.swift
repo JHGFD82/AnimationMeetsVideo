@@ -35,6 +35,16 @@ final class LoopRegions {
         regions[timelineID]
     }
 
+    /// Gives `timelineID` back a region it had, or none, in every player
+    /// showing it: one playing outside it goes to its start.
+    func restore(_ region: LoopRegion?, in timelineID: UUID) {
+        known.insert(timelineID)
+        regions[timelineID] = region
+        for member in members where member.loop?.timelineID == timelineID {
+            member.loop?.apply(region.map { .adjust($0) } ?? .remove, publishing: false)
+        }
+    }
+
     func join(_ loop: PlaybackLoop) {
         members.removeAll { $0.loop == nil }
         guard !members.contains(where: { $0.loop === loop }) else { return }

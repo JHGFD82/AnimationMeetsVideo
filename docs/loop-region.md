@@ -268,8 +268,8 @@ view. Model them on the section functions in `TimelineSections.swift`
   start on a frame, length kept, held inside the limits.
 
 The region is **not** part of `Timeline` or `EditingProject`. It is view
-state (see [Saving](#saving)): changing it is not an edit, adds no undo
-step and doesn't bump `editCount`.
+state (see [Saving](#saving)): changing it is not an edit and doesn't
+bump `editCount`. It can be undone all the same ([Undo](#undo)).
 
 ## Playback
 
@@ -491,12 +491,30 @@ external display shares the project window's player already).
   acting on one change don't undo each other.
 - Players are held weakly; a closed window's is let go.
 
+## Undo
+
+Drawing the region, moving it or an end of it, and deleting it are steps
+to undo, wherever it is done: the timeline, a timeline window, a graph
+editor or a designer (`PlaybackLoop.changeWithUndo`, `LoopUndo`). Turning
+it on or off, and its color, are not, and stay as they are through an
+undo. The one exception is a region drawn over one that was off: undone,
+that one is back and off again.
+
+- The step goes on the undo stack of the designer in front, with the
+  designer's own steps in the order they were made, or with none open the
+  window's, with the project's (`undoPlaces`).
+- A designer's stack goes as it closes, and the region stays, Cancel or
+  Done: what the designer changed of it becomes one step on the stack
+  under it (`undoPlacesChanged`), as its edits do.
+- Undone, it is undone in every player on the timeline
+  (`LoopRegions.restore`). One that is playing goes to the region's start
+  if it is outside it.
+
 ## Saving
 
 In `view-state.json`, with the playhead and zoom of each timeline
 ([project-package.md](project-package.md), "View state"), so that
-looping is never an edit: no undo step, no unsaved project, nothing in
-backups.
+looping is never an edit: no unsaved project, nothing in backups.
 
 - `ViewState.Timeline` (`Project/ViewStateFile.swift`) gains
   `var loop: LoopRegion?`.
@@ -650,8 +668,9 @@ Built (`MotionDesignLanes`, `MotionDesignLoop.swift`, `MotionDesignView`).
   bound to `showsLoop`, with `TimelineLoopVisibility` behind the panel;
   and `c` in `handleKey` (with no region: over `run.span`, within the
   window).
-- The loop is the timeline's, not the draft's: Cancel doesn't undo it,
-  and the region drawn here is the timeline's region.
+- The loop is the timeline's, not the draft's: Cancel leaves it, and the
+  region drawn here is the timeline's region. ⌘Z in the designer undoes
+  it with the draft's changes ([Undo](#undo)).
 
 ### Graph editors and the Keyframe Designer
 
@@ -760,7 +779,8 @@ build starts.
    edges only; a drag on the body has to do something, and this is
    what Logic does.
 3. **It is view state, not project data**: per timeline, in
-   `view-state.json`, no undo. Logic saves its cycle with the project,
+   `view-state.json`. Its changes were first left out of undo; asked for
+   since, they are undone everywhere ([Undo](#undo)). Logic saves its cycle with the project,
    and so does this, but as where things were left.
 4. **Only turning on jumps to the start.** "If clicked during
    playback, the playhead goes back to the start" is read as the click

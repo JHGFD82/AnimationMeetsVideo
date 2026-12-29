@@ -373,8 +373,8 @@ extension PlaybackLoop {
         if isOn { TimelineAreaLayout.showLoopRow() }
     }
 
-    /// Gives the region a color, or with nil its tone back. View state,
-    /// as the region is: no undo. Every window on the timeline shows it.
+    /// Gives the region a color, or with nil its tone back. Unlike its
+    /// ends, no step to undo. Every window on the timeline shows it.
     func setColor(_ color: BarColor?) {
         guard var colored = region, colored.color != color else { return }
         colored.color = color

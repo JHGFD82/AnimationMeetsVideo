@@ -68,6 +68,14 @@ final class PlaybackLoop {
         }
     }
 
+    /// The undo stacks a change of the person's may go on, the one in front
+    /// first and the editor's last; none for a player on its own. The
+    /// editor says (`LoopUndo`).
+    @ObservationIgnored var undoPlaces: () -> [LoopUndo] = { [] }
+    /// The regions as they were before each open designer changed them, by
+    /// its undo stack (`undoPlacesChanged`).
+    @ObservationIgnored var draftedRegions: [ObjectIdentifier: [UUID: Drafted]] = [:]
+
     /// How far short of the item's end a range running to it is watched:
     /// at the end itself the player pauses, and that pause would take the
     /// watch down before it could jump.
@@ -167,15 +175,16 @@ final class PlaybackLoop {
     }
 
     /// A region drawn, in place of any there was. It is on, and while
-    /// playing the player goes to its start.
-    func draw(_ region: LoopRegion) { apply(.draw(region)) }
+    /// playing the player goes to its start. This, `adjust` and `remove` are
+    /// steps to undo (`changeWithUndo`).
+    func draw(_ region: LoopRegion) { changeWithUndo("Set Loop Region", .draw(region)) }
 
     /// The region resized, moved or recolored. While playing, the player
     /// goes to its start only when it is outside the new range; a change
     /// that leaves the range alone never moves it.
-    func adjust(to region: LoopRegion) { apply(.adjust(region)) }
+    func adjust(to region: LoopRegion) { changeWithUndo("Change Loop Region", .adjust(region)) }
 
-    func remove() { apply(.remove) }
+    func remove() { changeWithUndo("Delete Loop Region", .remove) }
 
     /// Turns the region on or off. Turning it on while playing takes the
     /// player to its start; turning it off lets playing run on.

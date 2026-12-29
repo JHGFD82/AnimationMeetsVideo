@@ -153,5 +153,47 @@ struct DesignerPlayheadEventTests {
         graphs.onSeek(.zero)
         #expect(playback.currentTime == .zero)
     }
+
+    /// A loop region set in a designer is undone there, with ⌘Z, and in the
+    /// editor once the designer has closed.
+    @Test func theLoopRegionIsUndoneInADesignerAndAfterIt() async throws {
+        let (project, clips) = try threeInARow()
+        let main = project.rootTimelineID
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project), undo = UndoManager()
+        history.undoManager = undo
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs()
+        let harness = EventHarness(
+            MaskDesignerMenuTests.SurfaceHost(
+                state: state, history: history, graphs: graphs, shown: .init(timelineID: main), canvas: ViewerCanvasState()
+            ), size: CGSize(width: 1300, height: 900)
+        )
+        try await harness.settle(400)
+        let key = KeyframeDesignerKey(timelineID: main, clipID: clips[1])
+        graphs.openMaskDesigner(key)
+        try await waitUntil("the designer to open") { graphs.maskDesign != nil }
+        try await harness.settle(300)
+        let loop = try #require(graphs.playback).loop
+        // C: a region over the clip.
+        harness.key(code: 8, characters: "c")
+        try await harness.settle(150)
+        #expect(loop.region.map { CMTimeRange(start: $0.start, end: $0.end) } == CMTimeRange(start: seconds(2), end: seconds(4)))
+        #expect(graphs.designerSession?.canUndo == true)
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await harness.settle(150)
+        #expect(loop.region == nil)
+        harness.key(code: 6, characters: "z", flags: [.command, .shift])
+        try await harness.settle(150)
+        #expect(loop.region?.start == seconds(2))
+
+        graphs.discardDesignerChanges()
+        try await harness.settle(300)
+        #expect(loop.region?.start == seconds(2))
+        #expect(undo.undoActionName == "Set Loop Region")
+        undo.undo()
+        #expect(loop.region == nil)
+    }
 }
 }
