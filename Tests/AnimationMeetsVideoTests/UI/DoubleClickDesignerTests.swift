@@ -173,7 +173,9 @@ struct DoubleClickDesignerTests {
         let harness = try await editor(project)
         // On the first tile, and only there: beside it a double-click
         // imports, whose open panel ends the test process.
-        let opened = try await open(at: [CGPoint(x: 68, y: 164)], harness)
+        let tile = CGPoint(x: 68, y: 164)
+        try #require(harness.view(at: tile) is ShapeDragSource.SourceView)
+        let opened = try await open(at: [tile], harness)
         #expect(opened?.hasPrefix("Shape Designer") == true, "\(opened ?? "nothing opened")")
     }
 }

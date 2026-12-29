@@ -92,6 +92,12 @@ final class EventHarness {
     /// were to be found first.
     func hearScrolledTaps() { (window.contentView as? FirstMouseHostingView)?.hearsScrolledTaps = true }
 
+    /// What takes a press at `point`, in the view's top-left coordinates.
+    func view(at point: CGPoint) -> NSView? {
+        guard let content = window.contentView, let frame = content.superview else { return nil }
+        return content.hitTest(content.convert(CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y), to: frame))
+    }
+
     /// Lets the main actor run: SwiftUI handles events and updates in turns.
     func settle(_ milliseconds: Int = 60) async throws {
         try await Task.sleep(for: .milliseconds(milliseconds)) // real time: SwiftUI handles events and updates in turns, with nothing to wait on
@@ -180,13 +186,14 @@ private final class KeyableWindow: NSWindow {
 private final class FirstMouseHostingView: NSHostingView<AnyView> {
     /// The view SwiftUI keeps a `ScrollView`'s content in doesn't take a
     /// first click, and can't be made to: this one takes it in its place,
-    /// and finds what is there itself. AppKit's controls keep theirs.
+    /// and finds what is there itself. AppKit's controls keep theirs, and
+    /// so do the tiles dragged from Assets, which are AppKit's too.
     var hearsScrolledTaps = false
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        return hearsScrolledTaps && hit != nil && !(hit is NSControl) ? self : hit
+        return hearsScrolledTaps && hit != nil && !(hit is NSControl || hit is ShapeDragSource.SourceView) ? self : hit
     }
 }
