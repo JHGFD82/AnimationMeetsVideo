@@ -177,6 +177,8 @@ struct ClipsTab: View {
     @Environment(UsesFinder.self) private var finder: UsesFinder?
     /// The shape or pattern picked after the footage, which has the keys.
     @State private var pickedObject: PickedObject?
+    /// The editor's, which shapes and patterns are skimmed from.
+    @Environment(NestedTimelinePreviews.self) private var nestedPreviews: NestedTimelinePreviews?
     /// The pattern to pick once its tiles are in sight.
     @State private var pickingPattern: UUID?
     /// Removing media the timelines use, waiting to be agreed to.
@@ -469,7 +471,8 @@ struct ClipsTab: View {
         .onPointerLeaving {
             if skimming { skim?.end() }
         }
-        .onChange(of: focused) { _, focused in
+        // A shape or pattern picked in the list has the keys itself.
+        .onChange(of: focused || pickedObject != nil) { _, focused in
             // Lost to the clip bin, whose clip may be playing by now.
             if !focused, !ClipBinDrawer.isPlaying(in: skim) { skim?.end() }
         }
@@ -602,6 +605,7 @@ struct ClipsTab: View {
     /// drawn again keep the same object, so they act on it too.
     private func pointRowActions() {
         skim?.keyboardClip = { [interaction, drawnSnapshot] in
+            if let object = pickedObject { return objectSkimTarget(object).map { ($0, 0) } }
             guard let entry = interaction.keyboardEntry(drawnSnapshot) else { return nil }
             let start = ClipsTabModel.rangePart(of: entry, picked: interaction.picked, snapshot: drawnSnapshot)?.span.start ?? 0
             return (skimTarget(entry), entry.snapped(start))
@@ -1339,7 +1343,30 @@ struct ClipsTab: View {
         guard let skim else { return .none }
         // I and O pressed while it plays mark the frame on screen.
         skim.catchUp()
-        return ClipsTabInteraction.Skim(item: skim.target?.item.base as? BrowserItemID, seconds: skim.seconds, isActive: skim.isActive)
+        // A still has no time for I and O to mark.
+        let item = skim.target?.isStill == true ? nil : skim.target?.item.base as? BrowserItemID
+        return ClipsTabInteraction.Skim(item: item, seconds: skim.seconds, isActive: skim.isActive)
+    }
+
+    /// What skimming a shape or pattern after the footage shows.
+    private func objectSkimTarget(_ object: PickedObject) -> BrowserSkim.Target? {
+        switch object {
+        case .shape(let id):
+            project.placedShapes(activeIn: activeTimelineID).first { $0.id == id }.flatMap { nestedPreviews?.skimTarget(of: $0) }
+        case .pattern(let id):
+            project.timeline(id: id).flatMap { nestedPreviews?.skimTarget(ofPattern: $0) }
+        }
+    }
+
+    /// Option-Left and Option-Right with a shape or pattern picked: a frame
+    /// along it, or ten with Shift, as in a clip.
+    private func stepPickedObject(_ press: KeyPress) -> Bool {
+        guard let pickedObject, let skim, press.key == .leftArrow || press.key == .rightArrow, press.modifiers.contains(.option),
+              let target = objectSkimTarget(pickedObject)
+        else { return false }
+        if skim.target?.item != target.item { skim.skim(target, at: 0) }
+        skim.step(frames: (press.modifiers.contains(.shift) ? 10 : 1) * (press.key == .leftArrow ? -1 : 1))
+        return true
     }
 
     /// Moves `entry`'s skim position by `seconds`, from its start when it
@@ -1363,6 +1390,7 @@ struct ClipsTab: View {
         guard ActivePanel.hasKeys(.browser, activePanel), renamingAsset == nil, infoAsset == nil, keywordTargets == nil,
               !(NSApp.keyWindow?.firstResponder is NSText)
         else { return false }
+        if stepPickedObject(press) { return true }
         if press.key == "k" {
             guard press.modifiers == .command else { return false }
             editKeywords(ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: snapshot))
@@ -1775,7 +1803,7 @@ struct ClipsTab: View {
     private func shapeActions(add: @escaping (PlacedShape) -> Void) -> ShapeAssetActions {
         ShapeAssetActions(
             addName: "Add a Copy at the Playhead", add: add,
-            press: { clipPress.claim() }, pick: { interaction.picked.clear() },
+            press: { clipPress.claim() }, pick: { pick(.shape($0.id)) },
             focus: { shape, focused in noteFocus(.shape(shape.id), focused) },
             design: onDesignShape,
             duplicate: { project.duplicateShapes($0.clipID, in: $0.timelineID) },
@@ -1792,12 +1820,19 @@ struct ClipsTab: View {
             findAll: { id in
                 findAll(UsesFinder.Query(item: .timeline(id), range: nil, name: project.timeline(id: id)?.name ?? ""))
             },
-            press: { clipPress.claim() }, pick: { interaction.picked.clear() },
+            press: { clipPress.claim() }, pick: { pick(.pattern($0)) },
             focus: { id, focused in noteFocus(.pattern(id), focused) },
             design: designedPattern == nil ? onOpenPattern : nil,
             openInNewWindow: designedPattern == nil ? onOpenPatternInNewWindow : nil,
             delete: designedPattern == nil ? { deletePattern($0) } : nil
         )
+    }
+
+    /// Known before the keys go to it, so their leaving the list isn't
+    /// taken for leaving the browser.
+    private func pick(_ object: PickedObject) {
+        interaction.picked.clear()
+        pickedObject = object
     }
 
     /// One lost the keys may be told after another got them.
@@ -1808,7 +1843,10 @@ struct ClipsTab: View {
     /// Deletes a shape and its copies, asking first: it is there because a
     /// timeline or pattern has it.
     private func delete(_ shape: PlacedShape) {
-        pendingRemoval = RemovalRequest.deleting(shape, in: project) { project.deleteShapes(shape.family) }
+        pendingRemoval = RemovalRequest.deleting(shape, in: project) {
+            if skim?.target?.item == AnyHashable(ShapeTileID(clipID: shape.clipID)) { skim?.end() }
+            project.deleteShapes(shape.family)
+        }
     }
 
     /// Deletes a pattern, asking first when timelines or patterns use it.

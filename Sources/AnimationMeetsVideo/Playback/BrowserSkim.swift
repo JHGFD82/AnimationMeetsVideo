@@ -10,7 +10,8 @@ import Observation
 /// shown over the viewer's picture, so the timeline's composition is never
 /// rebuilt and nothing on the timeline changes. A timeline in the browser
 /// is skimmed the same way, from the composition its preview built
-/// (`TimelinePreview`). See docs/browser.md, "Skimming".
+/// (`TimelinePreview`), and so is a shape, from its clip alone. A still is
+/// shown, with no time to move through. See docs/browser.md, "Skimming".
 @MainActor
 @Observable
 final class BrowserSkim {
@@ -36,6 +37,8 @@ final class BrowserSkim {
         var source: Source
         var start: CMTime
         var duration: CMTime
+        /// Skimmed and played without the sound around it.
+        var isSilent = false
 
         init(item: AnyHashable, clip: MediaClip, start: CMTime, duration: CMTime) {
             self.init(item: item, source: .media(clip), start: start, duration: duration)
@@ -54,6 +57,10 @@ final class BrowserSkim {
         var clip: MediaClip? {
             if case .media(let clip) = source { clip } else { nil }
         }
+
+        /// A picture that is the same all along, which has no time to skim
+        /// or play.
+        var isStill: Bool { clip?.kind == .image }
 
         var name: String {
             switch source {
@@ -78,7 +85,8 @@ final class BrowserSkim {
         }
 
         var hasSound: Bool {
-            switch source {
+            if isSilent || isStill { return false }
+            return switch source {
             case .media(let clip): clip.hasAudio || clip.kind == .audio
             case .timeline: true
             }
@@ -105,7 +113,8 @@ final class BrowserSkim {
     @discardableResult
     func skimKeyboardClip() -> Bool {
         if isActive { return true }
-        guard let offer = keyboardClip?() else { return false }
+        // A still has nothing to play.
+        guard let offer = keyboardClip?(), !offer.target.isStill else { return false }
         skim(offer.target, at: offer.seconds, audible: false)
         return isActive
     }
@@ -113,6 +122,12 @@ final class BrowserSkim {
     /// The time shown, in the asset's original time.
     var sourceTime: CMTime {
         CMTimeAdd(target?.start ?? .zero, CMTime(seconds: seconds, preferredTimescale: 600))
+    }
+
+    /// The time the viewer says it shows: the asset's original time, or how
+    /// far into a timeline or a shape.
+    var shownTime: CMTime {
+        target?.clip == nil ? CMTime(seconds: seconds, preferredTimescale: 600) : sourceTime
     }
 
     @ObservationIgnored let player = AVPlayer()
@@ -167,9 +182,10 @@ final class BrowserSkim {
         MediaFile.asset(at: url)
     }
 
-    /// Whether a clip can be skimmed: one with time to move through.
+    /// Whether a clip can be skimmed: a still, or one with time to move
+    /// through.
     static func canSkim(_ clip: MediaClip) -> Bool {
-        clip.kind != .image && clip.url != nil && clip.duration > .zero
+        clip.url != nil && (clip.kind == .image || clip.duration > .zero)
     }
 
     static func canSkim(_ target: Target) -> Bool {
@@ -190,6 +206,7 @@ final class BrowserSkim {
         leaders: ((Target) -> [Target])? = nil
     ) {
         guard Self.canSkim(target) else { return }
+        if target.isStill { return show(still: target) }
         if followers != nil || target != self.target { self.followers = followers }
         if leaders != nil || target != self.target { self.leaders = leaders }
         switch target.source {
@@ -217,6 +234,14 @@ final class BrowserSkim {
         if audible { playGrain() }
     }
 
+    /// Shows a still, which the viewer draws itself: the player is let go of
+    /// what it had.
+    private func show(still: Target) {
+        guard still != target else { return }
+        end()
+        target = still
+    }
+
     /// Moves the skim position `frames` frames, a frame being the clip's own
     /// (or a 30th of a second for sound).
     func step(frames: Int) {
@@ -230,7 +255,7 @@ final class BrowserSkim {
     /// through its followers, which become the target as play reaches them;
     /// or stops it, staying on the frame reached.
     func togglePlay() {
-        guard target != nil else { return }
+        guard let target, !target.isStill else { return }
         if isPlaying {
             pause()
         } else {
@@ -305,7 +330,7 @@ final class BrowserSkim {
         drawing.update(isPlaying: true)
         isBackward = backward
         scrubAudio.stop()
-        player.isMuted = soundOverride == false
+        player.isMuted = soundOverride == false || target.isSilent
         player.rate = rate
         let interval = CMTime(value: 1, timescale: 30)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in

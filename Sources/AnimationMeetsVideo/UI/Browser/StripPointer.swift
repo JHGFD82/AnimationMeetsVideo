@@ -1,6 +1,7 @@
 import AppKit
 
-/// Tells each filmstrip (`FilmstripMouseView`) where the pointer is over it.
+/// Tells each filmstrip (`FilmstripMouseView`), and each tile after them
+/// (`TilePointer`), where the pointer is over it.
 ///
 /// AppKit's tracking areas alone weren't enough: they go quiet when the
 /// window loses the keys, and after a drag over something drawn on top of
@@ -15,15 +16,25 @@ import AppKit
 final class StripPointer {
     static let shared = StripPointer()
 
-    private let strips = NSHashTable<FilmstripMouseView.MouseView>.weakObjects()
+    /// A view told of the pointer over it.
+    @MainActor
+    protocol Hearing: NSView {
+        /// Whether the pointer is over it with `hit` what takes a click
+        /// there.
+        func isHit(by hit: NSView) -> Bool
+        func pointerMoved(_ event: NSEvent)
+        func pointerLeft()
+    }
+
+    private let strips = NSHashTable<NSView>.weakObjects()
     /// The strip the pointer was last over.
-    private weak var hovered: FilmstripMouseView.MouseView?
+    private weak var hovered: (any Hearing)?
     private var monitor: EventMonitor?
     /// The move last heard: it comes from the monitor and again from the
     /// strip's tracking area.
     private var last: NSEvent?
 
-    func add(_ strip: FilmstripMouseView.MouseView) {
+    func add(_ strip: any Hearing) {
         strips.add(strip)
         strip.window?.acceptsMouseMovedEvents = true
         guard monitor == nil else { return }
@@ -34,7 +45,7 @@ final class StripPointer {
         }
     }
 
-    func remove(_ strip: FilmstripMouseView.MouseView) {
+    func remove(_ strip: any Hearing) {
         strips.remove(strip)
         if hovered === strip { hovered = nil }
         guard strips.allObjects.isEmpty else { return }
@@ -53,21 +64,24 @@ final class StripPointer {
     }
 
     /// The pointer left `strip`, said by its tracking area.
-    func left(_ strip: FilmstripMouseView.MouseView) {
+    func left(_ strip: any Hearing) {
         if hovered === strip { hovered = nil }
         strip.pointerLeft()
     }
 
     /// The strip a click at `event` would go to; none where something else
     /// is drawn over it, or while the window is kept from the pointer.
-    private func strip(under event: NSEvent) -> FilmstripMouseView.MouseView? {
+    private func strip(under event: NSEvent) -> (any Hearing)? {
         guard let window = event.window, let content = window.contentView else { return nil }
         let location = event.locationInWindow
         // Only over a strip is the whole window asked.
-        guard let candidate = strips.allObjects.first(where: {
-            $0.window === window && $0.visibleRect.contains($0.convert(location, from: nil))
-        }), !WindowInputBlock.blocks(event, for: candidate) else { return nil }
-        let hit = content.hitTest(content.superview?.convert(location, from: nil) ?? location)
-        return hit as? FilmstripMouseView.MouseView
+        let under = strips.allObjects.filter {
+            // `visibleRect` alone goes past a view that doesn't clip.
+            $0.window === window && $0.visibleRect.intersection($0.bounds).contains($0.convert(location, from: nil))
+        }.compactMap { $0 as? any Hearing }
+        guard let candidate = under.first, !WindowInputBlock.blocks(event, for: candidate),
+              let hit = content.hitTest(content.superview?.convert(location, from: nil) ?? location)
+        else { return nil }
+        return under.first { $0.isHit(by: hit) }
     }
 }

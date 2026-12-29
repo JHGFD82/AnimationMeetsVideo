@@ -120,6 +120,42 @@ extension EditingProject {
         return found
     }
 
+    /// The project with the clip `clipID` drawn by itself, where and when it
+    /// is on its timeline, for skimming a shape; nil without the clip. The
+    /// other layers are left with their sound around it, which the shape can
+    /// follow and a waveform draws.
+    func showingAlone(_ clipID: UUID, in timelineID: UUID) -> EditingProject? {
+        guard let found = clipAndLayer(clipID, in: timelineID) else { return nil }
+        var clip = found.clip
+        clip.enabled = true
+        // They take the next clip's picture, or bring this one in.
+        clip.transitionIn = nil
+        clip.transitionOut = nil
+        let margin = CMTime(value: 2, timescale: 1)
+        let heard = CMTimeRange(start: CMTimeSubtract(clip.startOffset, margin), end: CMTimeAdd(clip.endOffset, margin))
+        var alone = self
+        alone.updateTimeline(timelineID) { timeline in
+            // Its art, not the pattern made of it.
+            timeline.pattern = nil
+            timeline.sections = []
+            for index in timeline.layers.indices {
+                timeline.layers[index].mask = nil
+                if timeline.layers[index].id == found.layer.id {
+                    timeline.layers[index].isHidden = false
+                    timeline.layers[index].clips = [clip]
+                    continue
+                }
+                timeline.layers[index].clips = timeline.layers[index].clips.compactMap { other in
+                    guard playsAudio(other), other.startOffset < heard.end, other.endOffset > heard.start else { return nil }
+                    var other = other
+                    other.streams = .audio
+                    return other
+                }
+            }
+        }
+        return alone
+    }
+
     /// The clips listed as the one shape: the family's, and those alike it
     /// from before clips knew what they were copies of.
     func clips(ofShape family: ShapeFamily) -> Set<UUID> {

@@ -10,7 +10,8 @@ struct SkimLine: View {
     let row: Int
 
     var body: some View {
-        if skim.target?.item == item {
+        // None on a still, where it would mark nothing.
+        if let target = skim.target, target.item == item, !target.isStill {
             let position = layout.position(atSeconds: skim.seconds)
             if position.row == row {
                 Rectangle()

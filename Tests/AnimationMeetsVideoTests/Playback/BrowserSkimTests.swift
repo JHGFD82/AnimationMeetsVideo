@@ -359,7 +359,9 @@ import Testing
         #expect(!skim.isPlaying)
     }
 
-    @Test func stillsAndMissingFilesArentSkimmed() {
+    /// A still is shown, with nothing to play or step through, and leaves
+    /// the player empty; missing files aren't shown.
+    @Test func aStillIsShownAndAMissingFileIsnt() {
         let still = MediaClip(
             name: "Still", kind: .image, url: URL(fileURLWithPath: "/tmp/still.png"), duration: MediaClip.stillLength,
             frameRate: 0, colorSpace: .rec709, codecName: "PNG"
@@ -369,10 +371,23 @@ import Testing
         offline.url = nil
         let skim = BrowserSkim()
 
-        skim.skim(target(still), at: 1)
-        #expect(!skim.isActive)
         skim.skim(target(offline), at: 1)
         #expect(!skim.isActive)
+
+        skim.skim(target(still), at: 1)
+        #expect(skim.isActive && skim.target?.isStill == true && skim.target?.hasSound == false)
+        #expect(skim.seconds == 0 && skim.player.currentItem == nil)
+        skim.step(frames: 1)
+        skim.togglePlay()
+        #expect(skim.seconds == 0 && !skim.isPlaying)
+        #expect(!skim.shuttle(forward: true))
+        skim.end()
+        #expect(!skim.isActive)
+
+        // Picked in the browser, it leaves Space to the timeline.
+        let offered = target(still)
+        skim.keyboardClip = { (offered, 0) }
+        #expect(!skim.skimKeyboardClip() && !skim.isActive)
     }
 
     /// Skimming hears the file's own sound where the pointer is, a mono

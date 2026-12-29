@@ -86,7 +86,7 @@ Resting the pointer on a thumbnail for a fifth of a second plays the clip in
 the viewer from its start, to its end, with its sound unless Skim Audio is
 off. It is the browser's skimmer (`BrowserSkim`), so Space pauses it and
 J, K and L shuttle it. When the pointer leaves, the viewer goes back to the
-timeline. A still has nothing to play.
+timeline. A still is shown, with nothing to play.
 
 ## Keyboard and VoiceOver
 

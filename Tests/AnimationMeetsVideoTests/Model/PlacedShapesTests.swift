@@ -86,6 +86,46 @@ import Testing
         #expect(Set(project.placedShapes(activeIn: main).map(\.clipID)) == [star.clipID, copy.clipID])
     }
 
+    /// What skimming a shape draws: its clip where it is, no other picture,
+    /// and the sound around it.
+    @Test func aShapeIsShownAloneWithTheSoundAroundIt() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        func clip(_ media: MediaClip, at start: Int64) -> TimelineClip {
+            TimelineClip(source: .media(media.id), startOffset: CMTime(value: start, timescale: 1), trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))
+        }
+        var loud = MediaClip(
+            name: "Loud", kind: .video, url: nil, duration: CMTime(value: 4, timescale: 1), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        var silent = loud
+        silent.id = UUID()
+        loud.hasAudio = true
+        silent.hasAudio = false
+        project.addMedia(loud)
+        project.addMedia(silent)
+        let added = project.addShapeLayer(.star, to: main)
+        let star = try #require(added)
+        project.editClip(star.clipID, in: main) { clip in
+            clip.startOffset = CMTime(value: 1, timescale: 1)
+            clip.transitionIn = ClipTransition(kind: .crossDissolve, duration: CMTime(value: 1, timescale: 1))
+            clip.enabled = false
+        }
+        let near = clip(loud, at: 0), quiet = clip(silent, at: 0), far = clip(loud, at: 600)
+        project.updateTimeline(main) { timeline in
+            timeline.layers.append(TimelineLayer(kind: .video, clips: [near, far]))
+            timeline.layers.append(TimelineLayer(kind: .video, clips: [quiet]))
+        }
+
+        let alone = try #require(project.showingAlone(star.clipID, in: main))
+        let clips = try #require(alone.timeline(id: main)).layers.flatMap(\.clips)
+        #expect(Set(clips.map(\.id)) == [star.clipID, near.id])
+        #expect(clips.first { $0.id == near.id }?.streams == .audio)
+        let shown = try #require(clips.first { $0.id == star.clipID })
+        #expect(shown.enabled && shown.transitionIn == nil)
+        #expect(shown.startOffset == CMTime(value: 1, timescale: 1))
+        #expect(project.showingAlone(UUID(), in: main) == nil)
+    }
+
     @Test func aStillOrSoundIsListedAgainAndAVideoIsNot() throws {
         var project = EditingProject.empty
         let still = MediaClip(

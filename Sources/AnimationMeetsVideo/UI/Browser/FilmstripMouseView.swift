@@ -52,7 +52,7 @@ struct FilmstripMouseView: NSViewRepresentable {
         view.configuration = self
     }
 
-    final class MouseView: NSView, NSDraggingSource {
+    final class MouseView: NSView, NSDraggingSource, StripPointer.Hearing {
         var configuration: FilmstripMouseView?
         private var downPoint: CGPoint?
         private var downFlags: NSEvent.ModifierFlags = []
@@ -107,6 +107,8 @@ struct FilmstripMouseView: NSViewRepresentable {
         override func mouseMoved(with event: NSEvent) { StripPointer.shared.moved(event) }
 
         override func mouseExited(with event: NSEvent) { StripPointer.shared.left(self) }
+
+        func isHit(by hit: NSView) -> Bool { hit === self }
 
         /// The pointer moved over the strip, with nothing over it.
         func pointerMoved(_ event: NSEvent) {

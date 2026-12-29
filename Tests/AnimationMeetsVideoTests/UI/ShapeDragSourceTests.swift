@@ -9,11 +9,12 @@ struct ShapeDragSourceTests {
         var presses = 0
         var clicks: [Int] = []
         var dragged: [URL] = []
+        var drags = 0
     }
 
     private func view(_ heard: Heard, _ url: URL) -> ShapeDragSource.SourceView {
         let view = ShapeDragSource.SourceView(frame: CGRect(x: 0, y: 0, width: 90, height: 60))
-        view.configuration = ShapeDragSource(url: url, onPress: { heard.presses += 1 }, onClick: { heard.clicks.append($0) }, image: { nil })
+        view.configuration = ShapeDragSource(url: url, onPress: { heard.presses += 1 }, onClick: { heard.clicks.append($0) }, onDrag: { heard.drags += 1 }, image: { nil })
         view.begin = { items, _ in heard.dragged += items.compactMap { ($0.item as? NSURL).map { $0 as URL } } }
         return view
     }
@@ -35,6 +36,8 @@ struct ShapeDragSourceTests {
         view.mouseDragged(with: try event(.leftMouseDragged, x: 40))
         view.mouseUp(with: try event(.leftMouseUp, x: 40))
         #expect(heard.dragged == [url])
+        // Which returns the viewer to the timeline.
+        #expect(heard.drags == 1)
         #expect(heard.presses == 1)
         #expect(heard.clicks.isEmpty)
     }

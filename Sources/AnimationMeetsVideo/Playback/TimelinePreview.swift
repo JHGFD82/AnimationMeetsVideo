@@ -281,6 +281,14 @@ final class TimelinePreviews {
 final class NestedTimelinePreviews {
     @ObservationIgnored private let previews: TimelinePreviews
     @ObservationIgnored private var project: EditingProject?
+    @ObservationIgnored private var copies: ViewerCopyIndex?
+    /// Goes up with each project given, to tell a shape's preview that may
+    /// be out of date.
+    @ObservationIgnored private var edits = 0
+    /// The shapes last skimmed in the browser, by clip, the latest last.
+    @ObservationIgnored private var shapes: [(clipID: UUID, edits: Int, shape: ShapePreview)] = []
+    /// How many of them are kept, to go back and forth over their tiles.
+    static let shapeLimit = 8
     /// The timelines `project` has, watched so that what asked for a new
     /// one before it was here asks again.
     private var timelineIDs: Set<UUID> = []
@@ -296,8 +304,44 @@ final class NestedTimelinePreviews {
         return previews.preview(of: timelineID, in: project)
     }
 
+    /// A clip of shapes by itself.
+    struct ShapePreview {
+        let preview: TimelinePreview
+        /// Where the clip is in it.
+        let range: CMTimeRange
+        let frameRate: Double
+    }
+
+    /// The clip of shapes `clipID` drawn alone, as it is now: made the first
+    /// time it is asked for, and again after an edit to what it draws. Nil
+    /// before the first project or when it has no such clip.
+    func preview(ofShape clipID: UUID, in timelineID: UUID) -> ShapePreview? {
+        let known = shapes.firstIndex { $0.clipID == clipID }
+        if let known, shapes[known].edits == edits { return shapes[known].shape }
+        guard let alone = project?.showingAlone(clipID, in: timelineID), let timeline = alone.timeline(id: timelineID),
+              let clip = alone.clipAndLayer(clipID, in: timelineID)?.clip
+        else { return nil }
+        let key = TimelinePreview.key(of: timelineID, in: alone)
+        if let known {
+            let kept = shapes.remove(at: known)
+            if kept.shape.preview.key == key, kept.shape.preview.timelineID == timelineID {
+                shapes.append((clipID, edits, kept.shape))
+                return kept.shape
+            }
+        }
+        let made = ShapePreview(
+            preview: TimelinePreview(timelineID: timelineID, project: alone, key: key, copies: copies ?? ViewerCopyIndex()),
+            range: CMTimeRange(start: clip.startOffset, end: clip.endOffset), frameRate: timeline.frameRate
+        )
+        shapes.append((clipID, edits, made))
+        if shapes.count > Self.shapeLimit { shapes.removeFirst().shape.preview.cancel() }
+        return made
+    }
+
     func projectChanged(_ project: EditingProject, copies: ViewerCopyIndex? = nil) {
         self.project = project
+        self.copies = copies
+        edits += 1
         let ids = Set(project.timelines.map(\.id))
         if ids != timelineIDs { timelineIDs = ids }
         previews.projectChanged(project, copies: copies)

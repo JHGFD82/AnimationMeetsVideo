@@ -57,7 +57,9 @@ struct BrowserHoverEventTests {
         }.filter { $0.width > 20 && $0.height > 4 }
     }
 
-    private func editor(_ movie: URL) async throws -> (EventHarness, BrowserSkim, PlaybackModel, ProjectState) {
+    private func editor(
+        _ movie: URL, adding: (inout EditingProject) throws -> Void = { _ in }
+    ) async throws -> (EventHarness, BrowserSkim, PlaybackModel, ProjectState) {
         try await writeMovie(to: movie, segments: [(luma: 60, frames: 48), (luma: 200, frames: 48)])
         let footage = MediaClip(
             name: "Hover.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
@@ -68,6 +70,7 @@ struct BrowserHoverEventTests {
         project.timelines[0].layers = [TimelineLayer(customName: nil, kind: .video, clips: [
             TimelineClip(source: .media(footage.id), startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1)),
         ])]
+        try adding(&project)
         let state = ProjectState(project)
         let history = ProjectHistory(project: project)
         history.current = { state.value }
@@ -179,6 +182,145 @@ struct BrowserHoverEventTests {
         #expect(skim.isActive, "moving between clips ended the skim")
         harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
         #expect(!skim.isActive, "the clip is still shown with the pointer over the viewer")
+    }
+
+    /// `view`, in the harness's coordinates.
+    private func place(of view: NSView, in harness: EventHarness) -> CGRect {
+        let rect = view.convert(view.bounds, to: nil)
+        return CGRect(x: rect.minX, y: harness.window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// The editor with a movie, a still, a star, text and a pattern, and
+    /// where the pointer goes for each after the movie.
+    private func editorWithAssets(
+        in folder: URL
+    ) async throws -> (harness: EventHarness, skim: BrowserSkim, playback: PlaybackModel, still: CGRect, tiles: [CGRect]) {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let png = folder.appending(path: "still.png")
+        let context = try #require(CGContext(
+            data: nil, width: 64, height: 36, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(srgbRed: 1, green: 0.5, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 64, height: 36))
+        let picture = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+        try #require(picture.representation(using: .png, properties: [:])).write(to: png)
+        let (harness, skim, playback, _) = try await editor(folder.appending(path: "movie.mov")) { project in
+            project.addMedia(MediaClip(
+                name: "Still", kind: .image, url: png, duration: MediaClip.stillLength, frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+            ))
+            let main = project.rootTimelineID
+            let added = project.addShapeLayer(.star, to: main)
+            let star = try #require(added)
+            project.addShapeLayer(.text, to: main)
+            let made = project.addNewPattern(like: main)
+            let pattern = try #require(made)
+            _ = project.addCopy(ofShapes: star.clipID, in: main, to: pattern, from: .zero, beside: nil)
+        }
+        try await waitUntil("the editor's player") { playback.player.currentItem != nil }
+        let views = all(try #require(harness.window.contentView)).filter { $0.window != nil }
+        let strips = views.filter { $0 is FilmstripMouseView.MouseView }.map { place(of: $0, in: harness) }
+        let tiles = views.filter { $0 is TilePointer.PointerView }.map { place(of: $0, in: harness) }
+        try #require(strips.count == 2 && tiles.count == 3, "\(strips.count) strips and \(tiles.count) tiles")
+        // In the browser's order: the still after the movie.
+        let still = try #require(strips.max { ($0.minY, $0.minX) < ($1.minY, $1.minX) })
+        return (harness, skim, playback, still, tiles)
+    }
+
+    private func across(_ rect: CGRect, _ fraction: CGFloat) -> CGPoint { CGPoint(x: rect.minX + rect.width * fraction, y: rect.midY) }
+
+    /// Everything else in the Assets tab is shown by the pointer as clips
+    /// are: moving across it is time in it, and leaving it for the viewer or
+    /// the timeline ends it.
+    @Test func everyAssetIsSkimmedByThePointer() async throws {
+        InactiveMouse.install(isActive: { true }, comeForward: { _ in })
+        defer { InactiveMouse.uninstall() }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-assets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (harness, skim, playback, still, tiles) = try await editorWithAssets(in: folder)
+
+        harness.mouse(.mouseMoved, at: across(still, 0.5))
+        #expect(skim.target?.isStill == true && skim.target?.name == "Still")
+        try await waitUntil("the still read for the viewer") { FrameThumbnails.keptStill(folder.appending(path: "still.png")) != nil }
+        let host = try #require(harness.window.contentView)
+        // The middle of the viewer, which nothing but the still colors.
+        try await waitUntil("the still drawn in the viewer") {
+            guard let drawn = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+            host.cacheDisplay(in: host.bounds, to: drawn)
+            let scale = drawn.pixelsWide / Int(host.bounds.width)
+            guard let color = drawn.colorAt(x: 510 * scale, y: 300 * scale)?.usingColorSpace(.sRGB) else { return false }
+            return color.redComponent > 0.8 && color.blueComponent < 0.3
+        }
+        harness.keepPicture("still-skimmed")
+
+        var seen: Set<AnyHashable> = []
+        for tile in tiles {
+            harness.mouse(.mouseMoved, at: across(tile, 0.25))
+            let target = try #require(skim.target, "a tile isn't skimmed")
+            #expect(!target.isStill)
+            seen.insert(target.item)
+            let early = skim.seconds
+            harness.mouse(.mouseMoved, at: across(tile, 0.75))
+            #expect(skim.target?.item == target.item)
+            // A pattern with nothing moving is one frame.
+            if target.item.base is TimelineStripID {
+                #expect(target.seconds * target.frameRate < 1.5 && skim.seconds == 0)
+            } else {
+                #expect(skim.seconds > early && skim.seconds < target.seconds)
+            }
+            try await waitUntil("\(target.name) drawn for the viewer") { skim.player.currentItem?.videoComposition != nil }
+        }
+        #expect(seen.count == 3)
+        #expect(seen.count { $0.base is ShapeTileID } == 2 && seen.count { $0.base is TimelineStripID } == 1)
+
+        harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
+        #expect(!skim.isActive, "a tile is still shown with the pointer over the viewer")
+        harness.mouse(.mouseMoved, at: across(tiles[0], 0.5))
+        #expect(skim.isActive)
+        harness.mouse(.mouseMoved, at: try tracksPoint(in: harness))
+        #expect(!skim.isActive && playback.skimTime != nil)
+    }
+
+    /// A tile clicked keeps its picture in the viewer though the keys go
+    /// from the list to it, the Option-arrows step through it, and with
+    /// skimming off a click shows the frame clicked, which stays.
+    @Test func aTileClickedStaysShownAndIsSteppedThrough() async throws {
+        InactiveMouse.install(isActive: { true }, comeForward: { _ in })
+        defer { InactiveMouse.uninstall() }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-assets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (harness, skim, _, _, tiles) = try await editorWithAssets(in: folder)
+        let right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let defaults = UserDefaults.standard, remembered = defaults.object(forKey: Preferences.browserSkimming)
+        defer { defaults.set(remembered, forKey: Preferences.browserSkimming) }
+
+        for skimming in [true, false] {
+            defaults.set(skimming, forKey: Preferences.browserSkimming)
+            try await harness.settle()
+            for tile in tiles {
+                // From the list, which has the keys before each click.
+                try await harness.click(at: CGPoint(x: tile.midX, y: tiles.map(\.maxY).max()! + 60))
+                skim.end()
+                harness.mouse(.mouseMoved, at: across(tile, 0.5))
+                #expect(skim.isActive == skimming)
+                try await harness.click(at: across(tile, 0.5))
+                try await harness.settle(Int(NSEvent.doubleClickInterval * 1000) + 100)
+                let target = try #require(skim.target, "the click ended the skim, with skimming \(skimming)")
+                #expect(skim.seconds > 0 || target.item.base is TimelineStripID)
+
+                let before = skim.seconds
+                harness.key(code: 124, characters: right, flags: [.option, .function, .numericPad])
+                try await harness.settle()
+                #expect(abs(skim.seconds - before - 1 / target.frameRate) < 1e-6, "\(target.name) from \(before) to \(skim.seconds)")
+                if !skimming {
+                    harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
+                    #expect(skim.isActive, "the frame clicked didn't stay as the pointer left")
+                }
+                harness.escape()
+                try await harness.settle()
+                #expect(!skim.isActive, "Escape didn't stop skimming")
+            }
+        }
     }
 
     /// With the browser active the arrows are its, in the whole editor:

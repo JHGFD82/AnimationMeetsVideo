@@ -226,6 +226,7 @@ something else is apart.
   as it lasts; nothing else moves. Stills and sounds have Duplicate as well:
   the same file listed twice, each with its own name, info and keywords
   (`duplicateMedia`).
+- Its picture is skimmed as a clip is (see "Skimming").
 - **Find All** and **Delete** in its menu are for it and its copies (see
   "Finding uses" and "Removing"); Delete also deletes the one picked.
   While a pattern is designed there is no Delete.
@@ -252,8 +253,7 @@ Generators) makes one. Underneath it is a timeline, and it is used as one:
 - **Double-clicked**, it opens in the Pattern Designer. The pattern being
   designed isn't listed meanwhile, and the others can't be opened or
   deleted.
-- With skimming on, moving across its picture skims it in the viewer; with
-  it off a click shows its first frame.
+- Its picture is skimmed as a clip is (see "Skimming").
 - Its menu has **Open in New Window**, **Rename Pattern** (or a click on the
   name of the one picked), **Duplicate Pattern**, **Find All** and **Delete
   Pattern** (or Delete), which asks first when anything uses it.
@@ -406,7 +406,7 @@ from SwiftUI's hover (`onPointerLeaving`), which could miss it. Skimming
 the timeline ends the browser's skim whatever the browser heard, so the
 viewer never shows a clip over the timeline being skimmed.
 
-A strip is told of the pointer from the moves the app gets
+A strip, or a tile, is told of the pointer from the moves the app gets
 (`StripPointer`), not by AppKit's tracking areas alone: those could stay
 quiet after a drag over the scene splitter, or once the window had lost
 the keys and got them back. Only the strip a click there would go to
@@ -468,7 +468,27 @@ brings the app forward (`InactiveMouse`).
   shows the timeline opened at its playhead. A timeline opened by
   double-clicking its strip isn't skimmed again until the pointer leaves
   that strip, though it is still under the pointer.
-- Stills aren't skimmed: they have no time to move through.
+- A **still** under the pointer is shown too, by the same rules
+  (`StillPreview`). It has no time to move through, so no line or time is
+  shown and there is nothing to play; picked and not pointed at, it leaves
+  Space to the timeline.
+- The **tiles** after the footage are skimmed across their pictures by the
+  same rules (`TileSkimmer`): shapes, text, waveforms, drawings and
+  patterns. The pointer's way across is time in the clip; a click with
+  Skimming off shows the frame clicked; Space, J, K and L play it;
+  Option-Left and Option-Right step the one picked; Escape, a drag or
+  opening it ends it, and one opened isn't skimmed again until the pointer
+  leaves it. They have no ranges, so I and O do nothing. A pattern with
+  nothing moving is one frame, without a line.
+- A shape is shown as its clip is on its timeline, in place and moving, with
+  the pictures of the other layers left out
+  (`EditingProject.showingAlone`). The sound around it is kept for effects
+  that follow it, but isn't heard, except with a waveform, which draws it.
+  It is built the first time the pointer reaches the tile and again after
+  an edit to what it draws; the last eight are kept
+  (`NestedTimelinePreviews.preview(ofShape:in:)`).
+- While the Shape Designer is open its shapes aren't skimmed: the viewer is
+  showing the design.
 
 ## Selecting
 
@@ -802,7 +822,8 @@ Following [accessibility.md](accessibility.md):
 - Each clip is one accessibility element, read as its name, duration, how
   much of it is used, and its range when it has one, with actions for Add
   to Timeline (its range when it has one, else the selection it is in, as
-  its menu does), Skim Forward and Skim Back (a second at a time), and Set
+  its menu does), Skim Forward and Skim Back (a second at a time; shapes and
+  patterns have these too), and Set
   Range Start and Set Range End at the skim position. The viewer reads as
   skimming the clip, with the time as its value.
 - A clip and a heading have Remove from Project and Find All actions

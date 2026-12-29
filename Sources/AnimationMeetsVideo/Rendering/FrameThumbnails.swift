@@ -18,6 +18,11 @@ enum FrameThumbnails {
     /// (`PictureCache`), not thrown away at `NSCache`'s whim: about 128
     /// megabytes' worth, some two thousand filmstrip pictures across files.
     private static let cache = PictureCache(pixelLimit: 32_000_000)
+    /// Stills as large as the viewer shows them, apart from the thumbnails,
+    /// which a few of these would push out: some eight of them.
+    private static let viewed = PictureCache(pixelLimit: 16_000_000)
+    /// How tall those are, in pixels.
+    private static let viewedHeight = 1080
     private static var generators: [String: AVAssetImageGenerator] = [:]
     /// Which generators were used, the least recently first.
     private static var generatorUses: [String] = []
@@ -46,6 +51,7 @@ enum FrameThumbnails {
     static func invalidate() {
         swaps.count += 1
         cache.removeAllObjects()
+        viewed.removeAllObjects()
         letGoOfGenerators()
         madeTimes = [:]
     }
@@ -85,6 +91,23 @@ enum FrameThumbnails {
             if off < distance { (nearest, distance) = ((kept.picture, kept.time), off) }
         }
         return nearest
+    }
+
+    /// The picture `viewedStill` made, if it is still kept.
+    static func keptStill(_ url: URL) -> NSImage? { viewed.object(forKey: url.path as NSString) }
+
+    /// A still as large as the viewer shows one, for the browser's skimming.
+    static func viewedStill(_ url: URL) async -> NSImage? {
+        if let kept = keptStill(url) { return kept }
+        let started = generation
+        guard await limiter.acquire() else { return nil }
+        let made = await still(url: url, pixels: viewedHeight)
+        await limiter.release()
+        guard let made else { return nil }
+        let image = NSImage(cgImage: made, size: NSSize(width: made.width, height: made.height))
+        // Not one of the file as it was before an `invalidate`.
+        if started == generation { viewed.setObject(image, forKey: url.path as NSString) }
+        return image
     }
 
     private static func halfPoints(_ height: CGFloat) -> Int { Int((height * 2).rounded(.up)) }

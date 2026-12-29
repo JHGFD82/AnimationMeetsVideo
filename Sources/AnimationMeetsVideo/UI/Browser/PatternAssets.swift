@@ -54,7 +54,7 @@ struct PatternAssets: View {
     }
 
     private func pick(_ id: UUID) {
-        actions.pick()
+        actions.pick(id)
         focused = id
     }
 }
@@ -71,7 +71,7 @@ struct PatternAssetActions {
     /// click to them.
     var press: () -> Void = {}
     /// One was picked, in place of what is picked elsewhere.
-    var pick: () -> Void = {}
+    var pick: (UUID) -> Void = { _ in }
     /// One got the keys, or lost them.
     var focus: (UUID, Bool) -> Void = { _, _ in }
     /// Opens one in the Pattern Designer.
@@ -98,12 +98,15 @@ private struct PatternAssetTile: View {
     let pick: () -> Void
 
     @State private var isHovering = false
+    @State private var skimmer = TileSkimmer()
     @AppStorage(Preferences.browserSkimming) private var skimming = true
     @Environment(\.isEnabled) private var isEnabled
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// The editor's, which the clips of a pattern on the timeline show too.
     @Environment(NestedTimelinePreviews.self) private var previews: NestedTimelinePreviews?
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
+
+    private var skimTarget: BrowserSkim.Target? { previews?.skimTarget(ofPattern: pattern) }
 
     private var isPicked: Bool { focused.wrappedValue == pattern.id }
 
@@ -130,8 +133,9 @@ private struct PatternAssetTile: View {
             pick()
             if clicks == 2, actions.design != nil {
                 open()
-            } else if !skimming, let preview {
-                show(preview, at: 0)
+            } else if !skimming {
+                // A click shows the frame clicked.
+                skimmer.show(in: skim) { skimTarget }
             }
         }
         .onHover { isHovering = $0 }
@@ -173,6 +177,8 @@ private struct PatternAssetTile: View {
         .accessibilityActions {
             if actions.design != nil { Button("Edit in pattern designer", action: open) }
             Button("Rename pattern") { isRenaming = true }
+            Button("Skim Forward") { skim?.skim(skimTarget, by: 1) }
+            Button("Skim Back") { skim?.skim(skimTarget, by: -1) }
             Button("Duplicate pattern") { actions.duplicate(pattern.id) }
             Button("Find All") { actions.findAll(pattern.id) }
             if let delete = actions.delete { Button("Delete pattern") { delete(pattern.id) } }
@@ -187,53 +193,20 @@ private struct PatternAssetTile: View {
         TimelineFrame(preview: preview, time: .zero, height: AssetTiles.height)
             .frame(maxWidth: .infinity)
             .frame(height: AssetTiles.height)
-            .overlay { skimLine }
+            // Skimmed across, as a strip is.
+            .skimmedAcross(TimelineStripID(timelineID: pattern.id), in: skim) { across in
+                skimmer.moved(to: across, skims: skimming && isEnabled, in: skim) { skimTarget }
+            }
             .clipShape(RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
                     .strokeBorder(isPicked ? Design.accent : isHovering ? Design.textTertiary : .clear, lineWidth: isPicked ? 2 : 1)
             }
-            .overlay {
-                // Skimmed across, as a strip is.
-                GeometryReader { proxy in
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onContinuousHover { phase in
-                            guard case .active(let point) = phase, isEnabled, skimming, let preview else { return }
-                            show(preview, at: point.x / max(proxy.size.width, 1))
-                        }
-                }
-            }
-    }
-
-    private var skimLine: some View {
-        GeometryReader { proxy in
-            if let skim, skim.target?.item == AnyHashable(TimelineStripID(timelineID: pattern.id)), pattern.duration.seconds > 0 {
-                Rectangle()
-                    .fill(Design.skim)
-                    .frame(width: 2)
-                    .offset(x: skim.seconds / pattern.duration.seconds * proxy.size.width - 1)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    /// Shows it in the viewer, `fraction` of the way through.
-    private func show(_ preview: TimelinePreview, at fraction: Double) {
-        let seconds = pattern.duration.seconds, rate = max(pattern.frameRate, 1)
-        let last = max(0, seconds - 1 / rate)
-        let at = min(last, (max(0, fraction) * seconds * rate).rounded(.down) / rate)
-        let target = BrowserSkim.Target(
-            item: TimelineStripID(timelineID: pattern.id),
-            source: .timeline(preview, name: pattern.name, frameRate: pattern.frameRate),
-            start: .zero, duration: pattern.duration
-        )
-        skim?.skim(target, at: at)
     }
 
     private func open() {
         isRenaming = false
-        skim?.end()
+        skimmer.opened(in: skim)
         actions.design?(pattern.id)
     }
 }

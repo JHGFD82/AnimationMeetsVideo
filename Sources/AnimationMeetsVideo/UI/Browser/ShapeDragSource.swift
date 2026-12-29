@@ -12,6 +12,8 @@ struct ShapeDragSource: NSViewRepresentable {
     /// The button went down.
     var onPress: () -> Void = {}
     let onClick: (_ clickCount: Int) -> Void
+    /// The press became a drag.
+    var onDrag: () -> Void = {}
     /// The picture that follows the pointer.
     let image: () -> NSImage?
 
@@ -47,6 +49,7 @@ struct ShapeDragSource: NSViewRepresentable {
             let point = convert(event.locationInWindow, from: nil)
             guard !dragging, let downPoint, let configuration, hypot(point.x - downPoint.x, point.y - downPoint.y) >= 3 else { return }
             dragging = true
+            configuration.onDrag()
             let item = NSDraggingItem(pasteboardWriter: configuration.url as NSURL)
             let image = configuration.image() ?? NSImage(size: CGSize(width: 1, height: 1))
             item.setDraggingFrame(

@@ -100,6 +100,100 @@ import Testing
         #expect(nested.preview(of: other) === second)
     }
 
+    /// A shape's preview draws its clip and not the footage under it, is
+    /// kept while nothing it draws changes, and is made again when it does.
+    @Test func aShapeIsPreviewedAlone() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let main = fixture.timelineID
+        _ = try await fixture.addClip(luma: 180, to: main)
+        let added = fixture.project.addShapeLayer(.ellipse, to: main)
+        let ellipse = try #require(added)
+        let footageOver = fixture.project
+
+        let nested = NestedTimelinePreviews(settleDelay: .milliseconds(40))
+        #expect(nested.preview(ofShape: ellipse.clipID, in: main) == nil)
+        nested.projectChanged(footageOver)
+        let first = try #require(nested.preview(ofShape: ellipse.clipID, in: main))
+        #expect(first.range.duration > .zero)
+        #expect(nested.preview(ofShape: UUID(), in: main) == nil)
+
+        let image = try #require(await first.preview.image(at: first.range.start, height: 36))
+        let bitmap = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init))
+        func brightness(_ x: Int, _ y: Int) throws -> Double { Double(try #require(bitmap.colorAt(x: x, y: y)).brightnessComponent) }
+        #expect(try brightness(bitmap.pixelsWide / 2, bitmap.pixelsHigh / 2) > 0.2, "the shape isn't drawn")
+        #expect(try brightness(1, 1) < 0.05, "the footage under it is drawn")
+
+        // An edit to nothing it draws, then one to the shape.
+        fixture.project.renameTimeline(main, to: "Renamed")
+        nested.projectChanged(fixture.project)
+        #expect(nested.preview(ofShape: ellipse.clipID, in: main)?.preview === first.preview)
+        fixture.setTransform([(.opacity, [50])], ofClip: ellipse.clipID, in: main)
+        nested.projectChanged(fixture.project)
+        #expect(nested.preview(ofShape: ellipse.clipID, in: main)?.preview !== first.preview)
+    }
+
+    /// Text and shapes are skimmed silently, a waveform with the sound it
+    /// draws, and each from the start of its clip.
+    @Test func aShapeIsSkimmedOverItsClip() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        project.addShapeLayer(.waveform, to: main)
+        let added = project.addShapeLayer(.star, to: main)
+        let star = try #require(added)
+        project.editClip(star.clipID, in: main) { $0.startOffset = CMTime(value: 3, timescale: 1) }
+        let nested = NestedTimelinePreviews()
+        nested.projectChanged(project)
+
+        let shapes = project.placedShapes(activeIn: main)
+        let shape = try #require(shapes.first { $0.type == .shapes }), wave = try #require(shapes.first { $0.type == .waveforms })
+        let target = try #require(nested.skimTarget(of: shape))
+        #expect(target.start == CMTime(value: 3, timescale: 1))
+        #expect(!target.hasSound && target.hasPictures && !target.isStill)
+        #expect(try #require(nested.skimTarget(of: wave)).hasSound)
+
+        // Across its tile is time in it, on its frames, the last included.
+        let rate = target.frameRate
+        #expect(TileSkimmer.seconds(across: 0, of: target) == 0)
+        #expect(abs(TileSkimmer.seconds(across: 1, of: target) - (target.seconds - 1 / rate)) < 1e-6)
+        let middle = TileSkimmer.seconds(across: 0.5, of: target) * rate
+        #expect(abs(middle - middle.rounded()) < 1e-6)
+
+        let skim = BrowserSkim()
+        defer { skim.end() }
+        skim.skim(target, by: 1)
+        #expect(skim.seconds == 1 && skim.shownTime.seconds == 1)
+        #expect(skim.sourceTime.seconds == 4)
+        skim.skim(target, by: 1)
+        #expect(skim.seconds == 2)
+    }
+
+    /// A tile opened by a double-click isn't skimmed again until the pointer
+    /// leaves it, though it is still under the pointer.
+    @Test func aTileOpenedIsntSkimmedUntilThePointerLeaves() throws {
+        var project = EditingProject.empty
+        project.addShapeLayer(.star, to: project.rootTimelineID)
+        let nested = NestedTimelinePreviews()
+        nested.projectChanged(project)
+        let shape = try #require(project.placedShapes(activeIn: project.rootTimelineID).first)
+        let skim = BrowserSkim(), skimmer = TileSkimmer()
+        defer { skim.end() }
+        func move(to across: Double?, skims: Bool = true) {
+            skimmer.moved(to: across, skims: skims, in: skim) { nested.skimTarget(of: shape) }
+        }
+        move(to: 0.2, skims: false)
+        #expect(!skim.isActive)
+        move(to: 0.4)
+        #expect(skim.isActive)
+        skimmer.opened(in: skim)
+        #expect(!skim.isActive)
+        move(to: 0.5)
+        #expect(!skim.isActive)
+        move(to: nil)
+        move(to: 0.5)
+        #expect(skim.isActive)
+    }
+
     @Test func framesComeFromTheTimeline() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }

@@ -165,10 +165,13 @@ private struct SkimPicture: View {
     var body: some View {
         let target = skim.target
         let rate = target?.frameRate ?? 0
-        let time = rate > 0 ? skim.sourceTime.timecode(frameRate: rate) : skim.sourceTime.formatted
+        let shown = skim.shownTime
+        let time = target?.isStill == true ? "" : rate > 0 ? shown.timecode(frameRate: rate) : shown.formatted
         ZStack(alignment: .bottom) {
             Color.black
-            if target?.hasPictures == true {
+            if let still = target?.clip, still.kind == .image {
+                StillPreview(url: still.url)
+            } else if target?.hasPictures == true {
                 PlayerLayerView(player: skim.player)
             } else {
                 Image(systemName: MediaKind.audio.systemImage)
@@ -181,9 +184,11 @@ private struct SkimPicture: View {
                     .font(Design.Typeface.label)
                     .foregroundStyle(Design.textPrimary)
                     .lineLimit(1)
-                Text(time)
-                    .font(Design.Typeface.numericSmall)
-                    .foregroundStyle(Design.textPrimary)
+                if !time.isEmpty {
+                    Text(time)
+                        .font(Design.Typeface.numericSmall)
+                        .foregroundStyle(Design.textPrimary)
+                }
             }
             .padding(.horizontal, Design.Space.step)
             .padding(.vertical, Design.Space.tight)

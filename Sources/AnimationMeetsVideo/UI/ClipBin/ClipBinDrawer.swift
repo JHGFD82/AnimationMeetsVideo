@@ -254,8 +254,8 @@ struct ClipBinDrawer: View {
         skim.soundOverride = nil
     }
 
-    /// Shows the clip's first frame in the viewer; false for a still, or a
-    /// clip whose file is gone.
+    /// Shows the clip's first frame, or the still, in the viewer; false for
+    /// one whose file is gone.
     @discardableResult
     private func show(_ item: ClipBinItem) -> Bool {
         guard let skim, BrowserSkim.canSkim(item.media) else { return false }

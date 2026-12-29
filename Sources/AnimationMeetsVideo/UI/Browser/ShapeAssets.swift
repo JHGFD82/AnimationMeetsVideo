@@ -50,7 +50,7 @@ struct ShapeAssetActions {
     /// click to them.
     var press: () -> Void = {}
     /// A click on one, which takes the place of what is picked elsewhere.
-    var pick: () -> Void = {}
+    var pick: (PlacedShape) -> Void = { _ in }
     /// One got the keys, or lost them.
     var focus: (PlacedShape, Bool) -> Void = { _, _ in }
     /// Opens one in its designer, for a double-click. Without it that adds
@@ -155,9 +155,20 @@ private struct ShapeAssetTile: View, Equatable {
     let isDraggable: Bool
 
     @State private var isHovering = false
+    @State private var skimmer = TileSkimmer()
+    @AppStorage(Preferences.browserSkimming) private var skimming = true
+    @Environment(\.isEnabled) private var isEnabled
     /// Picked: what Return adds, and Delete deletes.
     @FocusState private var isFocused: Bool
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
+    @Environment(BrowserSkim.self) private var editorSkim: BrowserSkim?
+    /// The editor's, which make its picture for the viewer.
+    @Environment(NestedTimelinePreviews.self) private var previews: NestedTimelinePreviews?
+
+    /// The viewer's; nil beside a design, which the viewer is showing.
+    private var skim: BrowserSkim? { isDraggable ? editorSkim : nil }
+
+    private var skimTarget: BrowserSkim.Target? { previews?.skimTarget(of: shape) }
 
     nonisolated static func == (lhs: ShapeAssetTile, rhs: ShapeAssetTile) -> Bool {
         MainActor.assumeIsolated {
@@ -169,15 +180,15 @@ private struct ShapeAssetTile: View, Equatable {
     var body: some View {
         Group {
             if isDraggable {
-                face.overlay {
+                face(isSkimmed: true).overlay {
                     ShapeDragSource(
                         url: ShapeDragPayload(timelineID: shape.timelineID, clipID: shape.clipID).url, onPress: actions.press,
-                        onClick: { clicks in if clicks == 2 { actions.design?(shape) } else { pick() } },
-                        image: { ImageRenderer(content: face.frame(width: 90)).nsImage }
+                        onClick: clicked, onDrag: { skim?.end() },
+                        image: { ImageRenderer(content: face().frame(width: 90)).nsImage }
                     )
                 }
             } else {
-                face
+                face()
                     .onTapGesture(count: 2) { (actions.design ?? actions.add)(shape) }
                     .onTapGesture(perform: pick)
             }
@@ -199,7 +210,7 @@ private struct ShapeAssetTile: View, Equatable {
         .onChange(of: isFocused) { _, focused in actions.focus(shape, focused) }
         .onHover { isHovering = $0 }
         .contextMenu {
-            if let design = actions.design { Button("\(designer.name)…") { design(shape) } }
+            if actions.design != nil { Button("\(designer.name)…", action: open) }
             Button(actions.addName) { actions.add(shape) }
             if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
             if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
@@ -215,7 +226,11 @@ private struct ShapeAssetTile: View, Equatable {
         .accessibilityHint("\(actions.addName).")
         .accessibilityAction { actions.add(shape) }
         .accessibilityActions {
-            if let design = actions.design { Button(designer.openAction) { design(shape) } }
+            if actions.design != nil { Button(designer.openAction, action: open) }
+            if skim != nil {
+                Button("Skim Forward") { skim?.skim(skimTarget, by: 1) }
+                Button("Skim Back") { skim?.skim(skimTarget, by: -1) }
+            }
             if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
             if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
             if let delete = actions.delete { Button("Delete \(shape.type.noun)") { delete(shape) } }
@@ -228,16 +243,29 @@ private struct ShapeAssetTile: View, Equatable {
     }
 
     private func pick() {
-        actions.pick()
+        actions.pick(shape)
         isFocused = true
+    }
+
+    private func clicked(_ clicks: Int) {
+        if clicks == 2 { return open() }
+        pick()
+        // With skimming off, a click shows the frame clicked.
+        if !skimming { skimmer.show(in: skim) { skimTarget } }
+    }
+
+    private func open() {
+        guard let design = actions.design else { return }
+        skimmer.opened(in: skim)
+        design(shape)
     }
 
     private var designer: EffectDesignerKind { .main(ofDrawing: shape.effects) }
 
-    private var face: some View {
+    /// `isSkimmed`, its picture hears the pointer: not in the image dragged.
+    private func face(isSkimmed: Bool = false) -> some View {
         VStack(spacing: Design.Space.close) {
-            Canvas { context, size in Self.draw(shape, size, in: &context) }
-                .frame(height: AssetTiles.height)
+            picture(isSkimmed: isSkimmed)
                 .beveledChip(fill: isHovering ? Design.Surface.floating.color : Design.Surface.well.color, radius: Design.Radius.control)
                 .overlay {
                     if isFocused {
@@ -251,6 +279,19 @@ private struct ShapeAssetTile: View, Equatable {
                 .truncationMode(.tail)
         }
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func picture(isSkimmed: Bool) -> some View {
+        let canvas = Canvas { context, size in Self.draw(shape, size, in: &context) }
+            .frame(height: AssetTiles.height)
+        if isSkimmed {
+            canvas.skimmedAcross(ShapeTileID(clipID: shape.clipID), in: skim) { across in
+                skimmer.moved(to: across, skims: skimming && isEnabled, in: skim) { skimTarget }
+            }
+        } else {
+            canvas
+        }
     }
 
     /// Its shapes in their own colors, fitted to the tile, without the
