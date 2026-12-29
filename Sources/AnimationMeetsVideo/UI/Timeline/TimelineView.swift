@@ -171,18 +171,8 @@ struct TimelineView: View {
     /// Where the clips picked together are being dragged, for the rows
     /// to draw them there; nil when no group is being dragged.
     @State var groupMove: GroupMovePreview?
-    /// The lasso being dragged across the tracks.
-    @State var lasso: LassoDrag?
-    /// Escape during the lasso, which puts the selection back.
-    @State var lassoEscape = EscapableDrag()
-    /// A press in the tracks, in window coordinates, which moves the
-    /// playhead there if it comes up as a click rather than a drag.
-    @State var playheadClick: CGPoint?
-    /// A press in empty space with no lasso to begin, which lets go of what
-    /// is selected if it comes up as a click.
-    @State var emptyClick: CGPoint?
-    /// Whether the lasso, let go, is fading out.
-    @State var lassoFading = false
+    /// The press in the empty part of the tracks, and its lasso.
+    @State var lasso = LassoState()
     @State var tool: TimelineTool = .arrow
     /// A tool's key while it is down, which may only borrow the tool.
     @State var toolHold: ToolHold?

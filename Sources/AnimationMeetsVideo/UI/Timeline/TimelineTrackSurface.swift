@@ -201,7 +201,7 @@ extension TimelineView {
             )
         )
         .background(lassoMonitor(viewport: viewport))
-        .overlay { lassoOverlay }
+        .overlay { LassoOverlay(lasso: lasso) }
         .onChange(of: geometry.size.width - labelColumnWidth, initial: true) { _, width in viewportModel.trackAreaWidth = width }
         // The names column widens while a volume or parameter row shows.
         // Scrolled by as much, the tracks stay where they were in the
