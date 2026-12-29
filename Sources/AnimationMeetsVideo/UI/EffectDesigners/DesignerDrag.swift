@@ -12,7 +12,11 @@ import SwiftUI
 ///     .onEnded { _ in drag.end(hud) }
 /// ```
 ///
-/// Each step's edit is worked out from the project as the drag found it.
+/// Each step's edit is worked out from the project as the drag found it,
+/// and must come to the same made after the steps before it: once the drag
+/// is let go to the project (`ProjectState.letGo`, as when it changes what
+/// the viewer is built from, or while playing), that is what it is made to.
+/// So it sets what it changes, rather than moving it by so much.
 @MainActor @Observable
 final class DesignerDrag {
     /// The project with the drag so far, for the drawing to follow while

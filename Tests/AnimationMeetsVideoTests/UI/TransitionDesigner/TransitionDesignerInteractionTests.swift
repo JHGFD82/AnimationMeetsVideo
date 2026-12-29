@@ -93,7 +93,9 @@ struct TransitionDesignerInteractionTests {
     }
 
     /// A plain drag of an end moves that end of the transition, by as much
-    /// as the pointer, and leaves the curve alone.
+    /// as the pointer, and leaves the curve alone. Each step is written to
+    /// the project here, as in the app once the drag is let go
+    /// (`ProjectState.letGo`), where they added up.
     @Test func anEndDraggedMovesTheTransitionsEnd() async throws {
         let rig = try Rig()
         let harness = EventHarness(TransitionCurveChart(hud: rig.hud, key: rig.key, edge: .leading), size: Self.size)

@@ -29,8 +29,8 @@ struct TransitionCurveChart: View {
     private enum Press {
         /// Moving part of the curve, from where it was on the chart.
         case moving(TransitionCurve, TransitionCurveGrip, from: CGPoint)
-        /// Moving the transition's own start or end.
-        case resizing(TransitionEdge)
+        /// Moving the transition's own start or end, from as it was.
+        case resizing(TransitionEdge, of: ClipTransition)
         /// With Option on a point, from where it was on the chart: a drag
         /// pulls a handle out of it, and a click makes it a corner or not.
         case pulling(TransitionCurve, TransitionCurveGrip, from: CGPoint)
@@ -246,10 +246,10 @@ struct TransitionCurveChart: View {
                     guard drag.isActive || hypot(value.translation.width, value.translation.height) >= Self.clickReach else { return }
                     let to = plot.curve(CGPoint(x: from.x + value.translation.width, y: from.y))
                     move(found.pulled(by: grip, toward: to), of: found, from: from, by: value.translation, plot)
-                case .resizing(let end):
+                case .resizing(let end, let found):
                     guard moved else { return }
                     if heldWindow == nil { heldWindow = viewport.visibleSeconds }
-                    drag.step(hud, key, resize(end, by: CMTime(seconds: Double(value.translation.width / viewport.pixelsPerSecond), preferredTimescale: 600)))
+                    drag.step(hud, key, resize(end, of: found, by: CMTime(seconds: Double(value.translation.width / viewport.pixelsPerSecond), preferredTimescale: 600)))
                 case .scrubbing:
                     hud.onSeek(DesignerRuler.time(atX: value.location.x, in: viewport, of: timeline))
                 case .straighten, nil:
@@ -290,9 +290,17 @@ struct TransitionCurveChart: View {
         return index == 0 ? .leading : index == curve.points.count - 1 ? .trailing : nil
     }
 
-    private func resize(_ end: TransitionEdge, by delta: CMTime) -> (inout EditingProject) -> Void {
+    /// Moves `end` by `delta` from where `found`, the transition as the
+    /// drag took hold of it, has it; without it, from where it is, as a key
+    /// does. The project a drag's step is given may have the steps
+    /// before this one in it, and moving on from those, the end ran away
+    /// from the pointer.
+    private func resize(_ end: TransitionEdge, of found: ClipTransition? = nil, by delta: CMTime) -> (inout EditingProject) -> Void {
         let key = key, edge = edge, tracks = sceneTracks()
-        return { $0.moveTransitionEnd(end, by: delta, ofTransitionAt: edge, of: key.clipID, in: key.timelineID, sceneTracks: tracks) }
+        return { project in
+            if let found { project.editClip(key.clipID, in: key.timelineID) { $0.setTransition(found, at: edge) } }
+            project.moveTransitionEnd(end, by: delta, ofTransitionAt: edge, of: key.clipID, in: key.timelineID, sceneTracks: tracks)
+        }
     }
 
     /// What a press at `point` takes hold of: the nearest part of the
@@ -309,7 +317,11 @@ struct TransitionCurveChart: View {
         if let near {
             picked = near.grip
             if option { return .pulling(curve, near.grip, from: near.at) }
-            return end(at: near.grip, of: curve).map { .resizing($0) } ?? .moving(curve, near.grip, from: near.at)
+            if let end = end(at: near.grip, of: curve),
+               let found = hud.project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge) {
+                return .resizing(end, of: found)
+            }
+            return .moving(curve, near.grip, from: near.at)
         }
         let time = Double(plot.curve(point).x)
         guard (0...1).contains(time), plot.path(of: curve).strokedPath(StrokeStyle(lineWidth: 14)).contains(point) else { return .scrubbing }
