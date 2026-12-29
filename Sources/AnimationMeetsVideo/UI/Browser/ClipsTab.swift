@@ -464,10 +464,10 @@ struct ClipsTab: View {
         // leaving it from the keyboard. Without skimming, a frame clicked
         // stays shown until the browser loses the keyboard, so the pointer
         // can go to look at it, or until another panel is clicked or the
-        // timeline plays (`BrowserSkimEnding`): the timeline never takes
-        // the keyboard. Another tab shown in its place ends it too.
-        .onHover { inside in
-            if !inside, skimming { skim?.end() }
+        // timeline plays (`BrowserSkimEnding`) or is skimmed: the timeline
+        // never takes the keyboard. Another tab shown in its place ends it too.
+        .onPointerLeaving {
+            if skimming { skim?.end() }
         }
         .onChange(of: focused) { _, focused in
             // Lost to the clip bin, whose clip may be playing by now.

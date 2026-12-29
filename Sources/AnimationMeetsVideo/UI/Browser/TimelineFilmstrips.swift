@@ -179,8 +179,8 @@ struct TimelineFilmstrips: View {
         }
         // As in the Assets tab: leaving the browser, or its keyboard, gives
         // the viewer back to the timeline being edited.
-        .onHover { inside in
-            if !inside, skimming { skim?.end() }
+        .onPointerLeaving {
+            if skimming { skim?.end() }
         }
         .onChange(of: focused) { _, focused in
             if !focused, !ClipBinDrawer.isPlaying(in: skim) { skim?.end() }

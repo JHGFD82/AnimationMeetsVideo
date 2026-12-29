@@ -397,8 +397,14 @@ Browser tab) turns following the pointer off. A click then shows the
 frame clicked, and the arrow keys step from it; it stays shown when the
 pointer leaves the browser, so it can be looked at, until the browser
 loses the keyboard, another panel than the browser or viewer is clicked
-(the timeline never takes the keyboard), the timeline starts playing, or
-the browser shows another tab (`BrowserSkimEnding`).
+(the timeline never takes the keyboard), the timeline starts playing
+(`BrowserSkimEnding`), the timeline is skimmed, or the browser shows
+another tab.
+
+The browser hears the pointer leave from the window's moves as well as
+from SwiftUI's hover (`onPointerLeaving`), which could miss it. Skimming
+the timeline ends the browser's skim whatever the browser heard, so the
+viewer never shows a clip over the timeline being skimmed.
 
 A strip is told of the pointer from the moves the app gets
 (`StripPointer`), not by AppKit's tracking areas alone: those could stay

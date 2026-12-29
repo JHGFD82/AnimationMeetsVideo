@@ -210,6 +210,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F249 | An export whose sound read AVFoundation never ended went on for good, and Stop couldn't end it; seen with a sped-up clip changing pitch at the timeline's very end, whose read had 40 ms to drain in | 9 | export | 2 | reproduced (`ExportSoundStallProbe`, 56 of 60 reads) | fixed | this entry's commit · `StalledExportReadTests`, `RetimedSoundFlushTests`, `ExportSoundStallProbe` | blocking |
 | F250 | A movie export stalled in AVFoundation's export session, on a clip played backwards at -37.5% | 9 | export | 2 | seen once (a whole-suite run of `main`, 2026-12-28) | open | | blocking |
 | F251 | A loop's waiting player that never got ready was waited for as long as the loop played, every turn a seek with its pause | 9 | playback | 4 | seen once (`aTurnItIsntReadyForIsASeeks`, alone); why it wasn't ready isn't known | fixed (residual: the cause) | this entry's commit · `LoopTurnerTests` | nonblocking |
+| F253 | After skimming a clip in the browser, skimming the timeline showed nothing until a clip was skimmed in the clip bin | 9 | usability | 3 | reproduced in a test; why the hover's end went missing in the app isn't known | fixed (residual: the cause) | this entry's commit · `BrowserHoverEventTests` | nonblocking |
 | F252 | Media reading, writing and compositing calls deprecated in macOS 27 | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -5570,6 +5571,19 @@ on a seek or preroll that never completes; nothing tried again. Which it
 was isn't known. *Fixed:* a player not ready within 3 s is let go and
 another made, given twice as long, and so on. The log says what the first
 was waiting on, for when it is seen again.
+
+**F253 — *(fixed, why the hover's end is missed open)* Skimming the
+timeline showed nothing after a clip was skimmed in the browser.**
+*Observed (the owner, 2026-12-29):* it worked again once a clip was
+skimmed in the clip bin. *Cause:* a strip hears the pointer from the
+window's moves (`StripPointer`), but the browser heard it leave only from
+SwiftUI's `onHover`. Where that didn't come, the browser's clip stayed
+over the timeline's picture, which was skimmed unseen behind it; the clip
+bin's strips take the same skimmer over and end it themselves. That it
+didn't come in the app is inferred from the bin's cure, and why isn't
+known: in the test's window, which is never key, it never does. *Fixed:* the browser hears the pointer leave from the
+moves too (`onPointerLeaving`), and skimming the timeline ends a clip's
+skim however it was left.
 
 ### Fixed early in the review: detail
 

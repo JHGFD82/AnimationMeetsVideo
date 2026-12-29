@@ -108,6 +108,79 @@ struct BrowserHoverEventTests {
         #expect(skim.isActive, "moving over the clip didn't skim it")
     }
 
+    /// The browser's first strip, in the harness's coordinates: its own
+    /// bounds, which `visibleRect` goes past.
+    private func firstStrip(in harness: EventHarness) throws -> CGRect {
+        let root = try #require(harness.window.contentView)
+        let strip = try #require(all(root).first { $0 is FilmstripMouseView.MouseView && $0.window != nil })
+        let rect = strip.convert(strip.bounds, to: nil)
+        return CGRect(x: rect.minX, y: harness.window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// Moves the pointer onto the browser's first strip, and skims its clip.
+    private func skimFirstStrip(in harness: EventHarness, _ skim: BrowserSkim) throws {
+        let strip = try firstStrip(in: harness)
+        harness.mouse(.mouseMoved, at: CGPoint(x: strip.minX + strip.width * 0.4, y: strip.midY))
+        try #require(skim.isActive, "moving over the clip didn't skim it")
+    }
+
+    /// A place over the timeline's tracks, in the harness's coordinates.
+    private func tracksPoint(in harness: EventHarness) throws -> CGPoint {
+        let root = try #require(harness.window.contentView)
+        let monitor = try #require(all(root).first { $0 is TimelineInputMonitor.MonitorView && $0.window != nil })
+        let rect = monitor.convert(monitor.bounds, to: nil)
+        return CGPoint(x: rect.minX + 500, y: harness.window.frame.height - rect.midY)
+    }
+
+    /// Skimming a clip and then the timeline shows the timeline: the
+    /// browser's clip stayed over it, so the timeline seemed not to skim,
+    /// whenever SwiftUI didn't say the pointer had left the browser (F253).
+    @Test func skimmingTheTimelineAfterAClipShowsTheTimeline() async throws {
+        InactiveMouse.install(isActive: { true }, comeForward: { _ in })
+        defer { InactiveMouse.uninstall() }
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-hover-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let (harness, skim, playback, _) = try await editor(movie)
+        try await waitUntil("the editor's player") { playback.player.currentItem != nil }
+
+        for _ in 0..<2 {
+            try skimFirstStrip(in: harness, skim)
+            harness.mouse(.mouseMoved, at: try tracksPoint(in: harness))
+            #expect(playback.skimTime != nil, "moving over the tracks didn't skim them")
+            #expect(!skim.isActive, "the browser's clip is still over the timeline's picture")
+        }
+
+        // With the browser's skimming off, a frame clicked is kept as the
+        // pointer leaves, until the timeline is skimmed.
+        let defaults = UserDefaults.standard, remembered = defaults.object(forKey: Preferences.browserSkimming)
+        try skimFirstStrip(in: harness, skim)
+        defaults.set(false, forKey: Preferences.browserSkimming)
+        defer { defaults.set(remembered, forKey: Preferences.browserSkimming) }
+        try await harness.settle()
+        harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
+        #expect(skim.isActive, "the frame clicked didn't stay as the pointer left")
+        harness.mouse(.mouseMoved, at: try tracksPoint(in: harness))
+        #expect(!skim.isActive, "the browser's clip is still over the timeline's picture")
+    }
+
+    /// Leaving the browser for anywhere else in the window ends its skim,
+    /// heard from the moves themselves.
+    @Test func leavingTheBrowserEndsItsSkim() async throws {
+        InactiveMouse.install(isActive: { true }, comeForward: { _ in })
+        defer { InactiveMouse.uninstall() }
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-hover-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let (harness, skim, _, _) = try await editor(movie)
+
+        try skimFirstStrip(in: harness, skim)
+        let strip = try firstStrip(in: harness)
+        // Beside the strip, in the browser still: kept.
+        harness.mouse(.mouseMoved, at: CGPoint(x: strip.midX, y: strip.minY - 6))
+        #expect(skim.isActive, "moving between clips ended the skim")
+        harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
+        #expect(!skim.isActive, "the clip is still shown with the pointer over the viewer")
+    }
+
     /// With the browser active the arrows are its, in the whole editor:
     /// the timeline's playhead stays where it is.
     @Test func theArrowsLeaveThePlayheadWithTheBrowserActive() async throws {

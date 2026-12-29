@@ -237,13 +237,16 @@ struct TimelineView: View {
 
     /// Shows the frame under the pointer, at `x` in the timeline (the
     /// tracks start after the names column), without moving the playhead;
-    /// ends the skim off the tracks, or with skimming off. See
-    /// docs/audio.md, "Scrubbing".
+    /// ends the skim off the tracks, or with skimming off. A clip still
+    /// skimmed in the browser gives way: the viewer shows it over the
+    /// timeline, whose skim would go unseen. See docs/audio.md,
+    /// "Scrubbing".
     func skim(atX x: CGFloat?, viewport: TimelineViewport) {
         guard skimming, let x, x >= labelColumnWidth else {
             playback.endSkim()
             return
         }
+        if let skim, skim.isActive { skim.end() }
         let seconds = viewport.seconds(atX: x - labelColumnWidth).clamped(between: 0, and: timeline.duration.seconds)
         playback.skim(to: timeline.snappedToFrame(CMTime(seconds: seconds, preferredTimescale: 600_000)))
     }
