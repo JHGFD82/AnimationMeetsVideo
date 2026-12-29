@@ -37,20 +37,10 @@ struct TimelineView: View {
     /// A clip to zoom to and light up, from Find All (`TimelineClipFocus`).
     var focus: TimelineClipFocus? = nil
 
-    /// Records takes onto the timeline from the header's record button.
-    @State var recorder = AudioRecorder()
-    @State var showingRecord = false
-    @State var recordError: String?
+    /// The take recorded from the header's record button.
+    @State var takeRecording = TakeRecording()
     /// Why the last Add Freeze Frame failed, shown in an alert.
     @State var freezeFrameError: String?
-    /// The timeline the take in progress was started in, which it lands
-    /// in wherever the view has gone since.
-    @State var recordingTimelineID: UUID?
-    /// A stopped take is being kept and imported: no new one starts yet.
-    @State var isSavingTake = false
-    /// The take recording now, as closing and quitting find it
-    /// (`TakesUnderWay`).
-    @State var takeUnderWay: TakesUnderWay.Take?
     /// The window this timeline is in, for closing it to find its take.
     @State var hostWindow = WeakWindow()
 
@@ -454,23 +444,7 @@ struct TimelineView: View {
                 .toggleStyle(.icon)
                 Groove(axis: .vertical).frame(height: 16)
                 HStack(spacing: 2) {
-                    // A pattern has no Sound layers for a take to go on; one
-                    // begun on another timeline can still be stopped.
-                    if !timeline.isPattern || recorder.isRecording || isSavingTake || showingRecord {
-                        Button {
-                            showingRecord = true
-                        } label: {
-                            Image(systemName: recorder.isRecording ? "record.circle.fill" : Design.Symbol.record)
-                                .foregroundStyle(recorder.isRecording ? Design.statusDanger : Design.textSecondary)
-                        }
-                        .help(recorder.isRecording ? "Recording: open to stop" : "Record a take from a microphone or an app onto a new Sound layer")
-                        .accessibilityLabel(recorder.isRecording ? "Recording" : "Record")
-                        .popover(isPresented: $showingRecord) {
-                            RecordPopover(
-                                recorder: recorder, isSaving: isSavingTake, onRecord: startRecording, onStop: stopRecording, error: recordError
-                            )
-                        }
-                    }
+                    recordButton
                     Toggle(isOn: $snapping) {
                         Image(systemName: Design.Symbol.snap)
                     }

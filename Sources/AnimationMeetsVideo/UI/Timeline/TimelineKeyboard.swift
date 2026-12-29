@@ -295,7 +295,7 @@ extension TimelineView {
             addGenerator: { addShapeLayer($0) },
             chooseSVG: { chooseSVG() },
             addAdjustmentLayer: { addAdjustmentLayer() },
-            record: timeline.isPattern ? nil : { showingRecord = true },
+            record: timeline.isPattern ? nil : { takeRecording.isShown = true },
             toggleVolumeRows: { _ = toggleVolumeRows() },
             parameterFilter: parameterFilter,
             setParameterFilter: { parameterFilter = $0 }

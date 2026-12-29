@@ -616,8 +616,7 @@ Differences from `SectionLane`:
   `Timeline.loopSettingStart(of:to:)` and `loopSettingEnd(of:to:)`, so
   the menu state and the actions agree. `TimelineMenuStatePublisher`
   reads the loop, so the menu follows it without the timeline's body.
-- `TimelineRecording.startRecording(_:playing:)` sets
-  `playback.loop.isSuspended` while a take records with the timeline
+- `TakeRecording` sets `playback.loop.isSuspended` while a take records with the timeline
   playing, and clears it when the take stops.
 
 ### Motion Designer
@@ -804,7 +803,7 @@ it on screen by hand remains.
 4. Built: saving in the view state and the surface's park and show,
    with `ViewStateFileTests`.
 5. Built: `Design.loop`, `LoopBar`, and the main timeline's row,
-   button, key and menu items; `TimelineRecording` suspending the loop
+   button, key and menu items; `TakeRecording` suspending the loop
    while a take records; the `loopBar` snapshot case and
    `LoopBarInteractionTests`.
 6. Built: the Motion Designer's bar, button and key, with
