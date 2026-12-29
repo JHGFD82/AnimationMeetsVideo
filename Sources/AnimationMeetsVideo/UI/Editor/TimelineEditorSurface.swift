@@ -354,140 +354,6 @@ struct TimelineEditorSurface<Library: View>: View {
         )
     }
 
-    /// The Mask Designer on a clip, selected so the viewer's tools draw on
-    /// it, with its mask picked so what they draw is a part of it.
-    private func openMaskDesigner(onClip clipID: UUID, mask maskID: UUID?) {
-        guard let found = project.clipAndLayer(clipID, in: timelineID), project.hasEffectStack(found.clip) else { return }
-        guard projectState?.lockedClipIDs.contains(clipID) != true else {
-            projectState?.onRefused(.lockedClip)
-            return
-        }
-        graphs.update(project: project)
-        effectsState.showUpTo = nil
-        let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
-        if selection != selected { selection = selected }
-        let stored = liveShown
-        let shows = graphs.showMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), mask: maskID) { design, _ in
-            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effectsState, playhead: playhead) {
-                EffectsPanel(
-                    // Read through the graphs' project, which says when it
-                    // changed: the card's content isn't this view's.
-                    project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
-                    timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
-                    onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyEffect: design.maskID,
-                    sceneTracks: { [analysis] in analysis.tracks }
-                )
-            }
-            .environment(graphs)
-            .environment(activePanel)
-        }
-        guard shows, let mask = graphs.maskDesign?.maskID else { return }
-        graphs.designerCard?.liveFrame = viewerFrame
-        activePanel.current = .viewer
-        let picked = effectsState.selectedEffectID
-        let isPart = picked.flatMap { project.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: $0) }?.part?.mask == mask
-        // The selection's change clears what is picked, in its own turn.
-        Task { @MainActor in if !isPart || effectsState.selectedEffectID == nil { effectsState.select(effect: isPart ? picked : mask) } }
-        // Inside the clip, or there is nothing to draw on.
-        let frame = timeline?.frameDuration ?? .zero
-        if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
-            scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))
-        }
-    }
-
-    /// The Text Designer, or another that works on one effect of a clip, on
-    /// the one named or that it finds, the clip selected for the handles.
-    private func openEffectDesigner(_ kind: EffectDesignerKind, onClip clipID: UUID, effect named: UUID?) {
-        // What is picked as it opens, which selecting the clip clears.
-        let picked = named ?? effectsState.selectedEffectID
-        guard let found = project.clipAndLayer(clipID, in: timelineID), project.hasEffectStack(found.clip) else { return }
-        let worked = kind.effect(in: found.clip, picked: picked)
-        guard worked != nil || kind.adds != nil else { return }
-        guard projectState?.lockedClipIDs.contains(clipID) != true else {
-            projectState?.onRefused(.lockedClip)
-            return
-        }
-        // The Shape Designer has all of its clip's shapes, and the Color
-        // Designer its corrections: open already, they only go to the one
-        // named.
-        if kind == .shape || kind == .color, let open = graphs.effectDesign, open.kind == kind, open.clipID == clipID {
-            effectsState.select(effect: kind.firstPick(in: found.clip, designing: worked ?? open.effectID, picked: picked))
-            graphs.designerCard?.focus()
-            return
-        }
-        graphs.update(project: project)
-        effectsState.showUpTo = nil
-        let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID)
-        let selects = selection != selected
-        if selects { selection = selected }
-        let stored = liveShown, key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
-        func settings(of shown: UUID) -> EffectsPanel {
-            EffectsPanel(
-                project: Binding(get: { [graphs] in _ = graphs.project; return stored.read() }, set: { stored.write($0) }),
-                timelineID: timelineID, selection: selected, playhead: playhead, state: effectsState,
-                onSeek: { time in scrub(to: time) }, onSelectTransition: { _ in }, playback: playback, onlyEffect: shown,
-                controlWidth: kind == .shape ? ShapeDesigner<EffectsPanel>.controlWidth : EffectsPanelMetrics.labelWidth,
-                sceneTracks: { [analysis] in analysis.tracks }
-            )
-        }
-        let shows = graphs.showEffectDesigner(kind, key, effect: worked) { effectID, _ in
-            Group {
-                switch kind {
-                case .text:
-                    TextDesigner(hud: graphs, key: key, textID: effectID, effects: effectsState, playhead: playhead, settings: settings)
-                case .shape:
-                    ShapeDesigner(hud: graphs, key: key, effects: effectsState, canvas: canvas, playhead: playhead, settings: settings)
-                case .waveform:
-                    WaveformDesigner(hud: graphs, key: key, waveID: effectID, effects: effectsState, settings: settings)
-                case .color:
-                    ColorDesigner(hud: graphs, key: key, colorID: effectID, effects: effectsState, canvas: canvas, settings: settings)
-                }
-            }
-            .environment(graphs)
-            .environment(activePanel)
-        }
-        guard shows, let effectID = graphs.effectDesign?.effectID else { return }
-        graphs.designerCard?.liveFrame = viewerFrame
-        graphs.designerCard?.assetsFrame = kind == .shape ? browserFrame : .null
-        activePanel.current = .viewer
-        let first = kind.firstPick(in: found.clip, designing: effectID, picked: picked)
-        if selects { effectsState.open(effect: first, on: selected) } else { effectsState.select(effect: first) }
-        if kind == .shape { canvas.shapePicks.click(first) } else { canvas.shapePicks.clear() }
-        let frame = timeline?.frameDuration ?? .zero
-        if playhead.time < found.clip.startOffset || playhead.time >= found.clip.endOffset {
-            scrub(to: playhead.time < found.clip.startOffset ? found.clip.startOffset : CMTimeSubtract(found.clip.endOffset, frame))
-        }
-    }
-
-    /// The Transition Designer on the transition at an end of a clip: the
-    /// one named, or picked on the timeline, or the one there is. Open on
-    /// the clip already, it only turns to that one.
-    private func openTransitionDesigner(onClip clipID: UUID, edge named: TransitionEdge?) {
-        let picked = named ?? (selection?.timelineClipID == clipID ? selection?.transitionEdge : nil)
-        guard let found = project.clipAndLayer(clipID, in: timelineID), let edge = found.clip.designedTransition(picked: picked) else { return }
-        guard projectState?.lockedClipIDs.contains(clipID) != true else {
-            projectState?.onRefused(.lockedClip)
-            return
-        }
-        graphs.update(project: project)
-        effectsState.showUpTo = nil
-        let selected = TimelineSelection(timelineID: timelineID, layerID: found.layer.id, timelineClipID: clipID, transitionEdge: edge)
-        if selection != selected { selection = selected }
-        let key = KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)
-        let shows = graphs.showTransitionDesigner(key, edge: edge) { _ in
-            TransitionDesigner(hud: graphs, key: key, canvas: canvas, sceneTracks: { [analysis] in analysis.tracks })
-                .environment(graphs)
-                .environment(activePanel)
-        }
-        guard shows else { return }
-        graphs.designerCard?.liveFrame = viewerFrame
-        activePanel.current = .viewer
-        // Where there is something of it to see.
-        if let span = project.transitionSpan(at: edge, of: clipID, in: timelineID), playhead.time < span.start || playhead.time >= span.end {
-            scrub(to: timeline?.snappedToFrame(span.middle) ?? span.middle)
-        }
-    }
-
     // MARK: - Clip bin
 
     /// What the open clip bin takes at least of the window's height, which
@@ -876,17 +742,11 @@ struct TimelineEditorSurface<Library: View>: View {
                 canvas?.drawWithPen(effectID, kind: effect.kind, onClip: clipID)
             }
         }
-        .onChange(of: graphs.maskDesignRequest) { _, request in
-            if let request, request.key.timelineID == timelineID { openMaskDesigner(onClip: request.key.clipID, mask: request.mask) }
-        }
-        .onChange(of: graphs.effectDesignRequest) { _, request in
-            if let request, request.key.timelineID == timelineID {
-                openEffectDesigner(request.kind, onClip: request.key.clipID, effect: request.effect)
-            }
-        }
-        .onChange(of: graphs.transitionDesignRequest) { _, request in
-            if let request, request.key.timelineID == timelineID { openTransitionDesigner(onClip: request.key.clipID, edge: request.edge) }
-        }
+        .modifier(DesignerRequests(
+            project: shown, stored: liveShown, timelineID: timelineID, selection: $selection, graphs: graphs, effects: effectsState,
+            canvas: canvas, playhead: playhead, playback: playback, analysis: analysis, activePanel: activePanel,
+            projectState: projectState, viewerFrame: viewerFrame, browserFrame: browserFrame, scrub: { scrub(to: $0) }
+        ))
         .onChange(of: timelineID) { oldValue, newValue in
             let arrival = trail.arrive(
                 at: newValue, from: oldValue, in: project, forDesigner: patternDesign?.mode.timelineID == newValue

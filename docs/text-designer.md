@@ -112,7 +112,7 @@ over the clip's first second, or its first half when that is shorter.
   work on one effect with the viewer: what each opens on, its card and its
   tone. The Design menu, clips' menus and VoiceOver actions and the effects
   panel list them from it. `KeyframeGraphHUDs.showEffectDesigner` opens
-  one with a session of its own, and `TimelineEditorSurface` answers what
+  one with a session of its own, and `DesignerRequests` answers what
   the menus ask for, so the clip is looked up in the project shown now.
 - `EffectDesignerBar` and `DesignerDrag` are its top bar and its drags,
   for the designers after it too.
