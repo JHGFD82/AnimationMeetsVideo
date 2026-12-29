@@ -1065,72 +1065,19 @@ struct TimelineEditorSurface<Library: View>: View {
         return true
     }
 
-    /// What the timeline asks for, as its closures did one by one.
+    /// What the timeline asks for: its edit, then what is selected after
+    /// it, then what it asks of the viewer and the panels.
     fileprivate func handle(_ action: TimelineAction) {
+        if let edit = action.edit(in: timelineID, sceneTracks: analysis.tracks) {
+            if edit.placesClips { placeClips(edit.apply) } else { edit.apply(&project) }
+        }
+        let selected = action.selection(after: selection, on: timelineID, in: project)
+        if selection != selected { selection = selected }
         switch action {
         case .scrub(let time):
             scrub(to: time)
-        case .selectClip(let layerID, let clip):
-            selection = TimelineSelection(timelineID: timelineID, layerID: layerID, timelineClipID: clip.id)
-        case .renameLayer(let layerID, let name):
-            project.renameLayer(layerID, in: timelineID, to: name)
-        case .moveLayer(let layerID, let offset):
-            project.moveLayer(layerID, in: timelineID, by: offset)
-        case .moveLayerTo(let layerID, let position):
-            project.moveLayer(layerID, in: timelineID, toPositionInKind: position)
-        case .moveClip(let layerID, let clipID, let targetLayerID, let newStart):
-            placeClips { $0.moveClip(clipID, in: timelineID, layer: layerID, onto: targetLayerID, to: newStart) }
-            if let targetLayerID, selection?.timelineClipID == clipID,
-               project.timeline(id: timelineID)?.layer(id: targetLayerID)?.clips.contains(where: { $0.id == clipID }) == true {
-                selection?.layerID = targetLayerID
-            }
-        case .moveClipToNewLayer(let layerID, let clipID, let place, let start):
-            if let newLayer = placeClips({ $0.moveClipToNewLayer(clipID, in: timelineID, layer: layerID, kind: place.kind, end: place.end, at: start) }),
-               selection?.timelineClipID == clipID {
-                selection?.layerID = newLayer
-            }
-        case .applyJointEdit(let layerID, let clipID, let edit):
-            project.applyJointEdit(edit, at: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
-        case .trimClipStart(let layerID, let clipID, let newTrimStart):
-            placeClips { $0.trimClipStart(clipID, in: timelineID, layer: layerID, to: newTrimStart, sceneTracks: analysis.tracks) }
-        case .trimClipEnd(let layerID, let clipID, let newTrimEnd):
-            placeClips { $0.trimClipEnd(clipID, in: timelineID, layer: layerID, to: newTrimEnd, sceneTracks: analysis.tracks) }
-        case .retimeClip(let layerID, let clipID, let edge, let time):
-            placeClips { $0.retimeClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time) }
-        case .loopClip(let layerID, let clipID, let edge, let time):
-            placeClips { $0.loopClip(clipID, in: timelineID, layer: layerID, edge: edge, to: time) }
-        case .setIteration(let layerID, let clipID, let length):
-            placeClips { $0.setIteration(of: clipID, in: timelineID, layer: layerID, lasting: length, sceneTracks: analysis.tracks) }
-        case .editVolume(let layerID, let change):
-            project.editVolume(of: layerID, in: timelineID, change)
-        case .setTransition(let layerID, let clipID, let kind, let edge):
-            project.setTransition(kind, at: edge, of: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
-        case .removeTransition(let layerID, let clipID, let edge):
-            project.removeTransition(at: edge, of: clipID, in: timelineID, layer: layerID)
-        case .selectTransition(let layerID, let clip, let edge):
-            selection = TimelineSelection(timelineID: timelineID, layerID: layerID, timelineClipID: clip.id, transitionEdge: edge)
-        case .setTransitionCurve(let layerID, let clipID, let edge, let curve):
-            project.setTransitionCurve(curve, at: edge, of: clipID, in: timelineID, layer: layerID)
-        case .setTransitionDuration(let layerID, let clipID, let edge, let duration):
-            project.setTransitionDuration(duration, at: edge, of: clipID, in: timelineID, layer: layerID, sceneTracks: analysis.tracks)
-        case .detachAudio(let layerID, let clipIDs):
-            project.detachAudio(of: clipIDs, in: timelineID, layer: layerID)
-        case .selectLayer:
-            selection = nil
         case .openTimeline(let id, let clipID):
             enterTimeline(id, from: clipID)
-        case .deleteClip(let layerID, let clipID):
-            project.deleteClip(clipID, in: timelineID, layer: layerID)
-            selection = nil
-        case .deleteLayer(let layerID):
-            project.deleteLayer(layerID, in: timelineID)
-            if selection?.layerID == layerID { selection = nil }
-        case .bladeClip(let layerID, let clipID, let time):
-            project.split(clipID, in: timelineID, layer: layerID, atTimelineTime: time)
-        case .slipClip(let layerID, let clipID, let delta):
-            placeClips { $0.slipClip(clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks) }
-        case .trimEdit(let layerID, let clipID, let edit, let delta):
-            placeClips { $0.applyTrimEdit(edit, of: clipID, in: timelineID, layer: layerID, by: delta, sceneTracks: analysis.tracks) }
         case .trimPreview(let clip, let frames):
             showTrimPreview(of: clip, frames: frames)
         case .cutPreview(let outgoing, let incoming):
@@ -1138,10 +1085,10 @@ struct TimelineEditorSurface<Library: View>: View {
             trimPreview.showCut(
                 outgoing: outgoing.flatMap { clips?.ends(of: $0)?.last }, incoming: incoming.flatMap { clips?.ends(of: $0)?.first }
             )
-        case .editProject(let change):
-            placeClips(change)
         case .setShowsEffects(let on):
             if on { showsSidePanel = true; sideTab = .effects } else { sideTab = .inspector }
+        default:
+            break
         }
     }
 
