@@ -543,17 +543,93 @@ struct Drawing {
         let under = backdrop(of: clip, over: output, beneath: beneath)
         // Which moment a nested timeline's pictures are drawn at is the
         // drawing's own time; so a group is drawn through `at`.
-        guard let picture = keptOrFinished(clip, at: time, frame: frameSize, over: under, outer: outer) else { return output }
+        if under !== output, let mixed = passingThroughJoint(clip, frame: frameSize, over: under, replacing: output, outer: outer) { return mixed }
+        guard let picture = keptOrFinished(clip, at: time, frame: frameSize, over: under, replacing: output, outer: outer) else { return output }
         return placed(picture, of: clip, frame: frameSize, over: under, replacing: output, outer: outer)
     }
 
-    /// What `clip` is drawn over. A transition drawn from two whole pictures
-    /// goes from one clip to the other, so neither shows through the other's
-    /// picture, however see-through that is: the clip is drawn over what is
-    /// beneath both. Apart from `draw`, as `placed` is.
+    /// What `clip` is drawn over. A transition goes from one clip to the
+    /// other, so neither shows through the other's picture, however
+    /// see-through that is: the clip is drawn over what is beneath both.
+    /// Apart from `draw`, as `placed` is.
     @inline(never)
     private func backdrop(of clip: DrawClip, over output: CIImage, beneath: CIImage) -> CIImage {
-        clip.stack.playsTwoPictures(atRoot: time) ? beneath : output
+        clip.stack.playsTwoPictures(atRoot: time) || clip.stack.playsOnPicture(atRoot: time) ? beneath : output
+    }
+
+    /// A nested timeline that passes through, at a joined cut with a
+    /// transition on its own picture: its layers over `output`, without the
+    /// clip it joins, mixed with `whole`, which has it, by how far the
+    /// transition has got. Nil for anything else. Its picture holds what is
+    /// under it, so how much of that is its own can't be told afterwards.
+    @inline(never)
+    private func passingThroughJoint(
+        _ clip: DrawClip, frame frameSize: CGSize, over output: CIImage, replacing whole: CIImage, outer: OuterPlacement
+    ) -> CIImage? {
+        guard case .group(let group) = clip.content, group.passThrough, !group.isPattern, !clip.stack.playsTwoPictures(atRoot: time),
+              let effect = clip.stack.resolve(atRoot: time).transition
+        else { return nil }
+        let layers = draw(
+            group.children, frame: frameSize, over: output, outer: Self.placement(of: group, in: clip, at: time, outer: outer, fading: false)
+        )
+        // Wipes and film dissolves do nothing to it, here as elsewhere.
+        let moved = EdgeTransitions.Effect(opacity: effect.opacity, transform: effect.transform)
+        guard let covered = cover(of: layers, clip, moved, frame: frameSize, over: whole, outer: outer) else { return nil }
+        return JointMix.mix(.empty(), cover: covered, beneath: layers, whole: whole)
+    }
+
+    /// Where the layers of `group`, which passes through, are placed: as
+    /// the group is, its transition's move included, and its fade when
+    /// `fading`.
+    @inline(never)
+    private static func placement(of group: GroupDraw, in clip: DrawClip, at time: CMTime, outer: OuterPlacement, fading: Bool) -> OuterPlacement {
+        let resolved = clip.stack.resolve(atRoot: time)
+        let placement = resolved.placement
+        return OuterPlacement(
+            matrix: group.toOuter
+                .concatenating(placement.matrix)
+                .concatenating(resolved.transition?.transform ?? .identity)
+                .concatenating(outer.matrix),
+            opacity: placement.opacity * (fading ? resolved.transition?.opacity ?? 1 : 1) * outer.opacity,
+            passesThrough: true
+        )
+    }
+
+    /// How far each pixel has gone over to `clip`, in alpha: a white frame
+    /// put through its transition's `effect`. `picture` is the clip so far,
+    /// which a film dissolve keys on; `whole` has the clip it joins.
+    @inline(never)
+    private func cover(
+        of picture: CIImage, _ clip: DrawClip, _ effect: EdgeTransitions.Effect?, frame frameSize: CGSize, over whole: CIImage, outer: OuterPlacement
+    ) -> CIImage? {
+        guard let edges = clip.stack.edges else { return nil }
+        let effect = effect ?? EdgeTransitions.Effect()
+        let toOutput = Self.flip(height: frameSize.height).concatenating(CGAffineTransform(scaleX: scale.width, y: scale.height))
+        var cover = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: effect.opacity))
+            .cropped(to: CGRect(origin: .zero, size: edges.frameSize))
+            .transformed(by: effect.transform.concatenating(outer.matrix).concatenating(toOutput))
+        if let visible = effect.visibleRect { cover = cover.cropped(to: outputRect(visible, frame: frameSize, outer: outer)) }
+        if let reveal = effect.lumaReveal {
+            // The picture's colors are the same through the mask it has, and
+            // where that leaves nothing, black keys as nothing too.
+            let keyed = (reveal.keysIncoming ? picture : whole).composited(over: CIImage(color: .clear))
+            let share = LayeredCompositor.revealMask(of: keyed, reveal).applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: reveal.keysIncoming ? 1 : -1, y: 0, z: 0, w: 0),
+                "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: reveal.keysIncoming ? 0 : 1),
+            ])
+            cover = cover.applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: share])
+        }
+        return cover
+    }
+
+    /// A rectangle of a clip's own frame, which a pass-through nested
+    /// timeline places in the frame it passes to, in output pixels.
+    private func outputRect(_ rect: CGRect, frame frameSize: CGSize, outer: OuterPlacement) -> CGRect {
+        let rect = rect.applying(outer.matrix)
+        return CGRect(
+            x: rect.minX * scale.width, y: (frameSize.height - rect.maxY) * scale.height,
+            width: rect.width * scale.width, height: rect.height * scale.height
+        )
     }
 
     /// A clip's finished picture over `output`, with its motion blur, trails
@@ -566,6 +642,12 @@ struct Drawing {
     ) -> CIImage {
         var picture = finished
         let shutter = clip.stack.shutter
+        // At a joined cut, with a transition on the clip's own picture.
+        let mixes = whole !== output && !clip.stack.playsTwoPictures(atRoot: time)
+        func coverNow(of picture: CIImage, at moment: CMTime) -> CIImage? {
+            cover(of: picture, clip, clip.stack.resolve(atRoot: moment).transition, frame: frameSize, over: whole, outer: outer)
+        }
+        var covered = mixes ? coverNow(of: finished, at: time) : nil
 
         // Motion blur: the finished clip drawn at moments across the shutter
         // and averaged. The viewer draws fewer while playing.
@@ -575,16 +657,22 @@ struct Drawing {
             let shutterSeconds = open * blur.angle / 360
             if samples > 1, shutterSeconds > 0 {
                 let weight = CGFloat(1) / CGFloat(samples)
-                var sum: CIImage?
-                for index in 0..<samples {
-                    let moment = CMTimeAdd(time, CMTime(seconds: shutterSeconds * ((Double(index) + 0.5) / Double(samples) - 0.5), preferredTimescale: 240_000))
-                    guard let sample = keptOrFinished(clip, at: moment, frame: frameSize, over: output, outer: outer) else { continue }
+                var sum: CIImage?, coveredSum: CIImage?
+                func added(_ picture: CIImage, to sum: CIImage?) -> CIImage {
                     // The matrix works on colors before they are multiplied by
                     // alpha, so scaling alpha alone scales the picture.
-                    let scaled = sample.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: weight)])
-                    sum = sum.map { scaled.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? scaled
+                    let scaled = picture.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: weight)])
+                    return sum.map { scaled.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? scaled
+                }
+                for index in 0..<samples {
+                    let moment = CMTimeAdd(time, CMTime(seconds: shutterSeconds * ((Double(index) + 0.5) / Double(samples) - 0.5), preferredTimescale: 240_000))
+                    guard let sample = keptOrFinished(clip, at: moment, frame: frameSize, over: output, replacing: whole, outer: outer) else { continue }
+                    sum = added(sample, to: sum)
+                    // Blurred as the clip is, so that its edges stay the clip's.
+                    if mixes, let share = coverNow(of: sample, at: moment) { coveredSum = added(share, to: coveredSum) }
                 }
                 if let sum { picture = sum }
+                if let coveredSum { covered = coveredSum }
             }
         }
 
@@ -594,7 +682,7 @@ struct Drawing {
             var under: CIImage?
             for trail in media.trails.reversed() {
                 let moment = clip.stack.moment(trail.delay, before: time)
-                guard let copy = keptOrFinished(clip, at: moment, frame: frameSize, over: output, outer: outer, trail: trail) else { continue }
+                guard let copy = keptOrFinished(clip, at: moment, frame: frameSize, over: output, replacing: whole, outer: outer, trail: trail) else { continue }
                 let faded = trail.strength == 1 ? copy : copy.applyingFilter("CIColorMatrix", parameters: [
                     "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(trail.strength)),
                 ])
@@ -602,6 +690,7 @@ struct Drawing {
             }
             if let under { picture = picture.composited(over: under) }
         }
+        if let covered { return JointMix.mix(picture, cover: covered, beneath: output, whole: whole) }
         let together = picture.composited(over: output)
         guard let transition = clip.stack.transitionFrame(atRoot: time) else { return together }
         return TransitionRenderer.draw(
@@ -638,10 +727,11 @@ struct Drawing {
         at time: CMTime,
         frame frameSize: CGSize,
         over output: CIImage,
+        replacing whole: CIImage,
         outer: OuterPlacement,
         trail: TrackCopy? = nil
     ) -> CIImage? {
-        func drawn() -> CIImage? { finishedPicture(clip, at: time, frame: frameSize, over: output, outer: outer, trail: trail) }
+        func drawn() -> CIImage? { finishedPicture(clip, at: time, frame: frameSize, over: output, replacing: whole, outer: outer, trail: trail) }
         guard let pictures, let recipe = recipe(for: clip, at: time, frame: frameSize, outer: outer, trail: trail) else { return drawn() }
         if let kept = pictures.picture(for: recipe) { return kept }
         guard let picture = drawn() else { return nil }
@@ -731,12 +821,14 @@ struct Drawing {
 
     /// The clip as it finishes, at root time `time`: its picture put into the
     /// frame, run through its stack and its transitions, before it is drawn
-    /// over what is below. With `trail` the footage is that copy's.
+    /// over what is below. With `trail` the footage is that copy's. `whole`
+    /// is `output`, or at a joined cut that with the clip it joins over it.
     private func finishedPicture(
         _ clip: DrawClip,
         at time: CMTime,
         frame frameSize: CGSize,
         over output: CIImage,
+        replacing whole: CIImage,
         outer: OuterPlacement,
         trail: TrackCopy? = nil
     ) -> CIImage? {
@@ -791,22 +883,14 @@ struct Drawing {
             steps.removeFirst(drawn.stepsTaken)
             transitionPushed = drawn.tookTransition
         case .group(let group):
-            let placement = resolved.placement
             if group.passThrough {
                 // The nested layers go straight into this timeline, each
                 // placed as the group is. Only what works layer by layer
                 // applies: wipes and the film dissolve need one picture.
-                let combined = OuterPlacement(
-                    matrix: group.toOuter
-                        .concatenating(placement.matrix)
-                        .concatenating(transition?.transform ?? .identity)
-                        .concatenating(outer.matrix),
-                    opacity: placement.opacity * (transition?.opacity ?? 1) * outer.opacity,
-                    passesThrough: true
-                )
+                let combined = Self.placement(of: group, in: clip, at: time, outer: outer, fading: true)
                 return at(time).draw(group.children, frame: frameSize, over: output, outer: combined)
             }
-            if group.pushesTransforms, placement.matrix.isInvertibleMatrix {
+            if group.pushesTransforms, resolved.placement.matrix.isInvertibleMatrix {
                 // The nested layers are drawn at the size they end up, with
                 // the group's move applied to each of them over
                 // transparency, rather than drawn at the nested frame's size
@@ -906,21 +990,13 @@ struct Drawing {
         if start == .identity, outer.matrix != .identity { picture = picture.transformed(by: inOutput(outer.matrix)) }
         opacity *= outer.opacity
 
-        if var visible = transition?.visibleRect {
-            // In the clip's own frame; a pass-through group places it in
-            // the frame it passes to.
-            visible = visible.applying(outer.matrix)
-            picture = picture.cropped(to: CGRect(
-                x: visible.minX * scale.width, y: (frameSize.height - visible.maxY) * scale.height,
-                width: visible.width * scale.width, height: visible.height * scale.height
-            ))
-        }
+        if let visible = transition?.visibleRect { picture = picture.cropped(to: outputRect(visible, frame: frameSize, outer: outer)) }
         settleOpacity()
         if let reveal = transition?.lumaReveal {
             // On the way in the clip is the following picture; on the way
             // out it is what's underneath, and the clip stays where that
             // hasn't come through yet.
-            var mask = LayeredCompositor.revealMask(of: reveal.keysIncoming ? picture : output, reveal)
+            var mask = LayeredCompositor.revealMask(of: reveal.keysIncoming ? picture : whole, reveal)
             if !reveal.keysIncoming { mask = mask.applyingFilter("CIColorInvert") }
             picture = picture.applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: CIImage.empty(),

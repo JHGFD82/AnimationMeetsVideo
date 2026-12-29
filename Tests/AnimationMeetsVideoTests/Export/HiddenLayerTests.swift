@@ -107,6 +107,30 @@ import Testing
         #expect(offFrame == 1)
     }
 
+    /// Of a clip meeting a solid one on its layer, and a layer under them:
+    /// once the solid clip has gone, that layer shows through one that may
+    /// be see-through.
+    @Test func aPictureLetGoAtACutHidesNothingThatMayShowAfterIt() {
+        let size = CGSize(width: 1920, height: 1080)
+        func count(opaque: Bool, _ kind: TransitionKind?) -> Int {
+            var above = picture(size, .identity, opaque: opaque), below = picture(size, .identity)
+            let layer = UUID()
+            above.layerID = layer
+            below.layerID = layer
+            if let kind {
+                let second = CMTime(value: 1, timescale: 1)
+                var timed = TimelineClip(source: .graphic, startOffset: .zero, trimStart: .zero, trimEnd: second)
+                timed.setTransition(ClipTransition(kind: kind, duration: second), at: .leading)
+                above.stack.edges = EdgeTransitions(clip: timed, frameSize: size)
+            }
+            return kept([above, below, picture(size, .identity)])
+        }
+        #expect(count(opaque: false, .crossDissolve) == 3)
+        #expect(count(opaque: false, .crossZoom) == 3)
+        #expect(count(opaque: false, nil) == 2)
+        #expect(count(opaque: true, .crossDissolve) == 2)
+    }
+
     @Test func anEnlargedPictureHidesNothingButAShrunkOneDoes() async throws {
         // Enlarged, its edge pixels are mixed with transparency.
         var large = try DrawingFixture(frame: CGSize(width: 256, height: 144))

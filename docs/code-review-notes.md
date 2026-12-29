@@ -212,6 +212,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F251 | A loop's waiting player that never got ready was waited for as long as the loop played, every turn a seek with its pause | 9 | playback | 4 | seen once (`aTurnItIsntReadyForIsASeeks`, alone); why it wasn't ready isn't known | fixed (residual: the cause) | this entry's commit · `LoopTurnerTests` | nonblocking |
 | F253 | After skimming a clip in the browser, skimming the timeline showed nothing until a clip was skimmed in the clip bin | 9 | usability | 3 | reproduced in a test; why the hover's end went missing in the app isn't known | fixed (residual: the cause) | this entry's commit · `BrowserHoverEventTests` | nonblocking |
 | F254 | At a joined cut to a see-through clip, transitions drawn from two pictures (Cross Zoom and 18 more) showed the clip before through it until they ended | 9 | rendering | 2 | reported by the owner; found by reading, tested on drawn pictures | fixed | this entry's commit · `JoinedTransitionDrawingTests` | nonblocking |
+| F255 | At a joined cut to a see-through clip, Cross Dissolve, Film Dissolve, Wipe, Slide, Zoom and Spin showed the clip before through it until they ended, and what is under both could be missing | 9 | rendering | 2 | found in fixing F254; tested on drawn pictures | fixed | this entry's commit · `JoinedTransitionDrawingTests`, `HiddenLayerTests` | nonblocking |
 | F252 | Media reading, writing and compositing calls deprecated in macOS 27 | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -5598,9 +5599,24 @@ a joint is drawn over what is beneath their layer (`Drawing.draw`). Only
 stretches with such a joint are rendered again (`joinsPictures`). The
 stack each level of nesting takes was kept as it was: a first try used
 more, and timelines nested to the limit ran out in a debug build.
-*Left:* Cross Dissolve and the other kinds that act on the clip alone fade
-or move it over the clip before, which a see-through clip shows through to
-the end as well.
+*Left then:* the kinds that act on the clip alone (F255).
+
+**F255 — *(fixed)* A see-through clip showed the clip before it through a
+dissolve.** Cross Dissolve, Film Dissolve, Wipe, Slide, Zoom and Spin fade,
+cut or move the clip over the clip it joins, which a see-through clip
+showed to the transition's end, then dropped at once. *Fixed:* as much of
+the other clip is let go as the transition has covered (`JointMix`), so
+half way through a dissolve half of each picture is there. Solid clips are
+drawn as before, to within 0.012 a channel, also reaching past the frame
+and motion blurred. A solid clip that doesn't fill the frame now fades the
+other out around it too. *With it, for F254's kinds too:* the solid clip
+before hid the layers under it from the whole stretch (`withoutHidden`),
+so where it was let go nothing showed; it hides them now only where the
+clip after would. Stretches with such a joint are rendered again once.
+*Left:* clips in patterns and adjustment layers. *Seen beside it, not
+fixed:* Core Image draws an enlarged picture a tenth see-through in the
+frame's outermost column where it is moved by some exact amounts (1.25×
+and half the frame), with or without a transition.
 
 ### Fixed early in the review: detail
 

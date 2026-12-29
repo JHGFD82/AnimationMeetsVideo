@@ -829,7 +829,7 @@ struct EdgeTransitions: Sendable {
     /// the others are drawn from two pictures, or are sound alone.
     private let leadingChangesPicture: Bool
     private let trailingChangesPicture: Bool
-    private let changesPicture: Bool
+    let changesPicture: Bool
     private let leadingDrawsTwoPictures: Bool
     private let trailingDrawsTwoPictures: Bool
     private let frameRect: CGRect
@@ -930,6 +930,12 @@ struct EdgeTransitions: Sendable {
     /// how far it has got.
     func playsTwoPictures(at time: CMTime) -> Bool {
         (leadingDrawsTwoPictures && time < leadingEnd) || (trailingDrawsTwoPictures && time > trailingStart)
+    }
+
+    /// Whether a transition that changes the clip's own picture (`effect`)
+    /// plays at `time`.
+    func playsOnPicture(at time: CMTime) -> Bool {
+        (leadingChangesPicture && time < leadingEnd) || (trailingChangesPicture && time > trailingStart)
     }
 
     /// Each transition's curve maps the fraction of its length that has

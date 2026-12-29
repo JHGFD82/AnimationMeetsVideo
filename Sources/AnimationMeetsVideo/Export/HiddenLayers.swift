@@ -50,6 +50,16 @@ extension DrawClip {
             && stack.shutter.motionBlur == nil && stack.isNoOp(over: range, frame: frame)
             && stack.resolve(atRoot: range.start).transition == nil && stack.transitionFrame(atRoot: range.start) == nil
     }
+
+    /// Whether a transition of `above`, the clip it meets on its layer,
+    /// lets it go where `above` may be see-through, so that what it covers,
+    /// `solid`, is seen after all.
+    fileprivate func isLetGo(by above: DrawClip, from solid: CGRect, in frameSize: CGSize, over range: CMTimeRange, frame: CMTime) -> Bool {
+        guard above.layerID == layerID, let edges = above.stack.edges, edges.changesPicture || edges.drawsTwoPictures else { return false }
+        var settled = above
+        settled.stack.edges = nil
+        return settled.solidRect(in: frameSize, over: range, frame: frame)?.contains(solid) != true
+    }
 }
 
 extension Array where Element == DrawClip {
@@ -65,8 +75,10 @@ extension Array where Element == DrawClip {
                drawn.isEmpty || covers.contains(where: { $0.contains(drawn) }) {
                 continue
             }
+            let above = kept.last
             kept.append(clip)
-            if let solid = clip.solidRect(in: frameSize, over: range, frame: frame) {
+            if let solid = clip.solidRect(in: frameSize, over: range, frame: frame),
+               above.map({ clip.isLetGo(by: $0, from: solid, in: frameSize, over: range, frame: frame) }) != true {
                 covers.append(solid)
             }
         }

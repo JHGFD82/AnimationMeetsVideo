@@ -785,7 +785,9 @@ what is held before and after a critical warning.
   enlarged: an enlarged picture's edge pixels are mixed with the
   transparency past them, so what is under it shows faintly there. Only
   the pixels it covers whole count, so an edge between pixels leaves that
-  row to show what is under it. A layer below is left out only when it
+  row to show what is under it. A picture that a transition lets go for
+  another on its layer hides nothing, unless that one would cover the
+  same pixels: what is under both shows through it (F255). A layer below is left out only when it
   is drawn plainly the same way, so where it lands is known. Stills never
   cover anything yet, and only a timeline's own layers are looked at, not
   those inside nested timelines or reached by adjustment layers.

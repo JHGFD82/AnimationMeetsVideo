@@ -389,7 +389,8 @@ extension CompositionExporter {
         clips.forEach(describe)
         // Once drawn with the clip going showing through the one coming.
         // Only where there are two, so other stretches keep their renders.
-        if DrawClip.joinsPictures(clips) { text += "joint\n" }
+        if DrawClip.joinsPictures(clips, where: \.drawsTwoPictures) { text += "joint\n" }
+        if DrawClip.joinsPictures(clips, where: \.changesPicture) { text += "mixed joint\n" }
         return SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 

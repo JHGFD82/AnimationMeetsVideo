@@ -473,19 +473,19 @@ extension DrawClip {
         }
     }
 
-    /// Whether a transition drawn from two whole pictures goes between two
-    /// clips of one layer anywhere in `clips` (one timeline's, top first).
-    static func joinsPictures(_ clips: [DrawClip]) -> Bool {
+    /// Whether a transition that `isMeant` goes between two clips of one
+    /// layer anywhere in `clips` (one timeline's, top first).
+    static func joinsPictures(_ clips: [DrawClip], where isMeant: (EdgeTransitions) -> Bool) -> Bool {
         for (clip, below) in zip(clips, clips.dropFirst())
-        where clip.layerID == below.layerID && clip.stack.edges?.drawsTwoPictures == true { return true }
+        where clip.layerID == below.layerID && clip.stack.edges.map(isMeant) == true { return true }
         return clips.contains { clip in
             let inside = switch clip.content {
             case .media, .graphic: false
-            case .group(let group): joinsPictures(group.children)
-            case .adjustment(let adjustment): joinsPictures(adjustment.reached)
-            case .masked(let masked): joinsPictures(masked.clips) || joinsPictures(masked.mask) || joinsPictures(masked.under)
+            case .group(let group): joinsPictures(group.children, where: isMeant)
+            case .adjustment(let adjustment): joinsPictures(adjustment.reached, where: isMeant)
+            case .masked(let masked): [masked.clips, masked.mask, masked.under].contains { joinsPictures($0, where: isMeant) }
             }
-            return inside || clip.inputs.values.contains { if case .group(let group) = $0 { joinsPictures(group.children) } else { false } }
+            return inside || clip.inputs.values.contains { if case .group(let group) = $0 { joinsPictures(group.children, where: isMeant) } else { false } }
         }
     }
 

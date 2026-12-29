@@ -121,6 +121,12 @@ struct ClipStack: @unchecked Sendable {
         edges.map { $0.playsTwoPictures(at: localTime(atRoot: time)) } ?? false
     }
 
+    /// Whether a transition on the clip's own picture plays at root time
+    /// `time`.
+    func playsOnPicture(atRoot time: CMTime) -> Bool {
+        edges.map { $0.playsOnPicture(at: localTime(atRoot: time)) } ?? false
+    }
+
     /// The moment of the clip's source shown at `local` in its timeline,
     /// which its picture, its keyframes and Blend all take
     /// (`TimelineClip.shownSourceTime(atTimelineTime:frame:)`).

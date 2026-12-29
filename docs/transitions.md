@@ -104,6 +104,14 @@ Cross Dissolve, Wipe, Slide, Zoom and Spin set the opacity, transform and
 crop of the clip's finished picture (`EdgeTransitions.effect`). The film
 dissolve keys it on brightness (`LumaReveal`).
 
+At a joined cut the clip is on the same layer as the one it joins, and a
+see-through clip drawn over that would let it show until the transition
+ended. So `JointMix` lets as much of the other clip go as the transition
+has covered: what an opaque clip filling the frame would cover, put
+through the same transition. What shows there instead is what is beneath
+the layer, which a Blending step reads alone too. Solid clips come out as
+if one were drawn over the other (F255).
+
 ### Two pictures
 
 The other kinds need the picture before as well as the clip
@@ -195,6 +203,8 @@ leave it as it is.
 
 ### Limits
 
+- A clip in a pattern, or an adjustment layer, is drawn over the clip it
+  joins, so where it is see-through that shows until the transition ends.
 - A transition drawn from two pictures acts on the whole frame of the
   timeline the clip is in, even on a clip its stack has scaled down.
 - It is drawn after the clip's Shutter, so motion blur covers the clip's
