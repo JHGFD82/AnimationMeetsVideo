@@ -7,7 +7,8 @@ import Foundation
 /// An edit that changes a cut, or the clips on both sides of one.
 enum TrimEdit: Hashable, Sendable {
     /// Trims one edge of the clip, and every later clip on its layer
-    /// follows, so no gap opens and nothing is covered. At the leading edge
+    /// follows, so no gap opens and nothing is covered, up to one tied to
+    /// the music, which holds still. At the leading edge
     /// the clip still starts where it did, on another frame of its source.
     case ripple(ClipEdge)
     /// Moves the cut at one edge of the clip: one of the two clips that
@@ -30,9 +31,10 @@ struct TrimEditResult {
     var layer: TimelineLayer
     /// The clips it changes, other than those that only follow a ripple.
     var changed: [TimelineClip]
-    /// The clips following a ripple: all that started at or after `after`
+    /// The clips following a ripple: all that started at or after `after`,
+    /// and before `before`, where a clip tied to the music holds still,
     /// start `by` later (or earlier, when negative).
-    var following: (after: CMTime, by: CMTime)?
+    var following: (after: CMTime, before: CMTime, by: CMTime)?
     /// How far the edge, the cut or the clip got.
     var moved: CMTime
     /// The edges that have come to the end of their footage.
@@ -105,9 +107,10 @@ extension EditingProject {
 
         let layer = result.timeline.layers[layerIndex]
         let was = timeline.layers[layerIndex].clips
-        var following: (after: CMTime, by: CMTime)?
+        var following: (after: CMTime, before: CMTime, by: CMTime)?
         if case .ripple = edit, let now = layer.clips.first(id: id) {
-            following = (clip.endOffset, CMTimeSubtract(now.endOffset, clip.endOffset))
+            let held = rippleRoom(after: clip, among: was, in: timeline)?.held ?? .positiveInfinity
+            following = (clip.endOffset, held, CMTimeSubtract(now.endOffset, clip.endOffset))
         }
         // By their place in the layer, which no edit here changes.
         let changed = zip(was, layer.clips).compactMap { old, new -> TimelineClip? in
@@ -202,10 +205,17 @@ extension EditingProject {
             let room = trailing(clip)
             span = TrimSpan(origin: clip.endOffset, lowest: room.lowest, highest: room.highest, isFrameLocked: isFrameLocked(clip))
             span.footage[ClipEdgeID(clipID: clip.id, edge: .trailing)] = room.footage
+            if let ripple = rippleRoom(after: clip, among: others, in: timeline) {
+                span.highest = CMTimeMinimum(span.highest, CMTimeAdd(clip.endOffset, ripple.room))
+            }
         case .ripple(.leading):
             let room = leading(clip)
             span = TrimSpan(origin: clip.startOffset, lowest: room.lowest, highest: room.highest, isFrameLocked: isFrameLocked(clip))
             span.footage[ClipEdgeID(clipID: clip.id, edge: .leading)] = room.footage
+            // Drawn out, its end goes as far later as its start does earlier.
+            if let ripple = rippleRoom(after: clip, among: others, in: timeline) {
+                span.lowest = CMTimeMaximum(span.lowest, CMTimeSubtract(clip.startOffset, ripple.room))
+            }
         case .roll(let edge):
             guard let other = neighbour(of: clip, at: edge, among: others) else { return nil }
             let (before, after) = edge == .leading ? (other, clip) : (clip, other)

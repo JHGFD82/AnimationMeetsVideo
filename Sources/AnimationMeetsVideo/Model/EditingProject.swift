@@ -453,7 +453,7 @@ struct EditingProject: Identifiable, Equatable {
 
     /// Slips a clip's footage (see `resolvedSlip`). When that shortens the
     /// clip, every later clip on its layer moves in by as much, so no gap
-    /// opens after it.
+    /// opens after it, up to one tied to the music (`rippleRoom`).
     mutating func slipClip(
         _ id: UUID, in timelineID: UUID, layer layerID: UUID, by delta: CMTime,
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
@@ -462,8 +462,24 @@ struct EditingProject: Identifiable, Equatable {
         applyRipple(slipped, in: timelineID, layer: layerID)
     }
 
-    /// Replaces a clip and moves every clip after it on the layer by as
-    /// much as its end moved.
+    /// What moves with the end of `clip` on its layer, and how far it can
+    /// go later: a clip tied to the music holds still, and with it all that
+    /// comes after, so a ripple reaches only the clips before that one and
+    /// the gap in front of it (docs/timeline.md, "Clips tied to the music
+    /// hold still"). Nil without one, when all of them move and there is no
+    /// end to the room.
+    func rippleRoom(after clip: TimelineClip, among clips: [TimelineClip], in timeline: Timeline) -> (held: CMTime, room: CMTime)? {
+        let after = clips.filter { $0.id != clip.id && $0.startOffset > clip.startOffset }
+        guard let held = after.filter(\.isHeldByMusic).map(\.startOffset).min() else { return nil }
+        // A retimed end can be a hair off its frame.
+        let end = timeline.placementTime(clip.endOffset, .nearest, frameLocked: isFrameLocked(clip))
+        let last = after.filter { $0.startOffset < held }.map(\.endOffset).reduce(end, CMTimeMaximum)
+        return (held, CMTimeMaximum(.zero, CMTimeSubtract(held, last)))
+    }
+
+    /// Replaces a clip and moves the clips after it on the layer by as much
+    /// as its end moved, but for one tied to the music and what comes after
+    /// that. A clip getting longer is held to `rippleRoom` by the edit.
     mutating func applyRipple(_ trimmed: TimelineClip, in timelineID: UUID, layer layerID: UUID) {
         guard let timeline = timeline(id: timelineID),
               let clips = timeline.layer(id: layerID)?.clips,
@@ -473,8 +489,9 @@ struct EditingProject: Identifiable, Equatable {
         }
         let originalEnd = original.endOffset
         let shift = CMTimeSubtract(trimmed.endOffset, originalEnd)
+        let held = rippleRoom(after: original, among: clips, in: timeline)?.held ?? .positiveInfinity
         var newStarts: [UUID: CMTime] = [:]
-        for follower in clips where follower.id != trimmed.id && follower.startOffset >= originalEnd {
+        for follower in clips where follower.id != trimmed.id && follower.startOffset >= originalEnd && follower.startOffset < held {
             // A clip that met this one's end (give or take the rounding
             // of a retimed end) still meets it, on the frame the end
             // is at: a retimed end can be a few microseconds off its

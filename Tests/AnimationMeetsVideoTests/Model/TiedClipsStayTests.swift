@@ -216,6 +216,68 @@ private struct Edit {
         #expect(edit.spans(bottom) == ["3-7", "7-11"])
     }
 
+    @Test func aSpeedSetSlowerIsTrimmedAtTheNextTiedClip() throws {
+        var edit = Edit()
+        let t = edit.timelineID, layer = edit.bottom
+        let slowed = edit.add(0, 4, to: layer)
+        edit.add(4, 8, to: layer)
+        edit.add(8, 12, to: layer)
+        edit.apply { $0.editTime(ofClip: slowed, in: t, layer: layer) { $0.speed = AnimatedValue(50) } }
+        #expect(edit.spans(layer) == ["0-4", "4-8", "8-12"])
+        // Half as fast in the same room is half the footage.
+        let clip = try #require(edit.project.clipAndLayer(slowed, in: t)?.clip)
+        #expect(clip.trimStart == .zero && abs(clip.trimEnd.seconds - 2) < 0.001)
+    }
+
+    @Test func aSpeedSetFasterLeavesTheTiedClipsAfterIt() {
+        var edit = Edit()
+        let t = edit.timelineID, layer = edit.bottom
+        let faster = edit.add(0, 4, to: layer)
+        edit.add(4, 8, to: layer)
+        edit.apply { $0.editTime(ofClip: faster, in: t, layer: layer) { $0.speed = AnimatedValue(200) } }
+        #expect(edit.spans(layer) == ["0-2", "4-8"])
+        // And back again in the room it left, all of it.
+        edit.apply { $0.editTime(ofClip: faster, in: t, layer: layer) { $0.speed = AnimatedValue(100) } }
+        #expect(edit.spans(layer) == ["0-4", "4-8"])
+    }
+
+    /// Clips not tied make room as before, as far as one that is.
+    @Test func aRippleReachesTheFirstTiedClip() throws {
+        var edit = Edit()
+        let t = edit.timelineID, layer = edit.bottom
+        let first = edit.add(0, 4, to: layer)
+        edit.add(4, 6, to: layer, follows: false)
+        edit.add(8, 12, to: layer)
+        edit.add(13, 15, to: layer, follows: false)
+        edit.apply { $0.applyTrimEdit(.ripple(.trailing), of: first, in: t, layer: layer, by: seconds(1)) }
+        #expect(edit.spans(layer) == ["0-5", "5-7", "8-12", "13-15"])
+        let result = try #require(edit.project.resolvedTrimEdit(.ripple(.trailing), of: first, in: t, layer: layer, by: seconds(5)))
+        #expect(result.moved == seconds(1) && result.following?.before == seconds(8))
+        edit.apply { $0.applyTrimEdit(.ripple(.trailing), of: first, in: t, layer: layer, by: seconds(-3)) }
+        #expect(edit.spans(layer) == ["0-2", "2-4", "8-12", "13-15"])
+    }
+
+    @Test func aStartRippledOutStopsWithItsEndAtTheTiedClip() throws {
+        var edit = Edit()
+        let t = edit.timelineID, layer = edit.bottom
+        let first = edit.add(0, 4, to: layer)
+        edit.add(5, 8, to: layer)
+        edit.apply { $0.editClip(first, in: t) { $0.trimStart = seconds(10); $0.trimEnd = seconds(14) } }
+        edit.apply { $0.applyTrimEdit(.ripple(.leading), of: first, in: t, layer: layer, by: seconds(-3)) }
+        #expect(edit.spans(layer) == ["0-5", "5-8"])
+        #expect(edit.project.clipAndLayer(first, in: t)?.clip.trimStart == seconds(9))
+    }
+
+    @Test func aSlipOutOfFootageLeavesTheTiedClipsAfterIt() {
+        var edit = Edit()
+        let t = edit.timelineID, layer = edit.bottom
+        let slipped = edit.add(0, 4, to: layer)
+        edit.add(4, 8, to: layer)
+        // Thirty seconds of footage, slipped to its last three.
+        edit.apply { $0.slipClip(slipped, in: t, layer: layer, by: seconds(27)) }
+        #expect(edit.spans(layer) == ["0-3", "4-8"])
+    }
+
     /// Edits of every sort, at random: none moves a clip tied to the music
     /// that it isn't of, and none lands one clip on another.
     @Test(arguments: 0..<8) func nothingPutDownMovesOne(seed: Int) throws {
@@ -240,7 +302,7 @@ private struct Edit {
             let before = edit.project
             let held = footage.flatMap(\.clips).filter(\.isHeldByMusic)
             var moved: Set<UUID> = []
-            let kind = Int.random(in: 0..<5, using: &random)
+            let kind = Int.random(in: 0..<8, using: &random)
             let piece = edit.piece(Double.random(in: 0.5...5, using: &random))
             edit.apply { project in
                 switch kind {
@@ -252,6 +314,17 @@ private struct Edit {
                     let shift = project.timelines[0].layerShift(of: moved, with: from.id, by: Int.random(in: -1...1, using: &random))
                     project.moveClips(moved, in: t, by: CMTimeSubtract(time, seconds(27)), across: shift)
                 case 2: _ = project.addPieces([piece], intoLayer: onto, in: t, at: time)
+                case 5:
+                    moved = [clip.id]
+                    let speed = Double.random(in: 20...400, using: &random)
+                    project.editTime(ofClip: clip.id, in: t, layer: from.id) { $0.speed = AnimatedValue(speed) }
+                case 6:
+                    moved = [clip.id]
+                    let edge: ClipEdge = Bool.random(using: &random) ? .leading : .trailing
+                    project.applyTrimEdit(.ripple(edge), of: clip.id, in: t, layer: from.id, by: CMTimeSubtract(time, seconds(27)))
+                case 7:
+                    moved = [clip.id]
+                    project.slipClip(clip.id, in: t, layer: from.id, by: CMTimeSubtract(time, seconds(27)))
                 case 3: _ = project.clipBundle(clip.id, in: t).flatMap { project.paste($0, in: t, onto: onto, at: time) }
                 default:
                     let ids = Set(footage.flatMap(\.clips).map(\.id).shuffled(using: &random).prefix(2))

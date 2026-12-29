@@ -1138,7 +1138,8 @@ In order, each step usable on its own:
    speed). Trimming, splitting, moving, slipping, waveforms, beat markers
    and the panel's keyframe lanes all go through them. Retiming a clip
    (`editTime`) keeps its end on a frame and moves the clips after it by as
-   much as its end moved. Retimed clips join transitions at a cut, their
+   much as its end moved, but for those tied to the music, which it is
+   trimmed to fit before ([timeline.md](timeline.md)). Retimed clips join transitions at a cut, their
    footage past their ends playing on at their speed there (F165). In the
    composition a retimed clip's footage is a piece scaled to its length on
    the track (`scaleTimeRange`), or for a ramp a piece every four frames,

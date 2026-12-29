@@ -702,6 +702,9 @@ extension EditingProject {
     /// Applies `change` to a clip's time settings. Retiming changes how long
     /// the clip lasts, so its end is put back on a frame and the clips after
     /// it on its layer move by as much as its end did, as when it is trimmed.
+    /// One that gets too long for the room before a clip tied to the music,
+    /// which holds still, plays less of its footage: its end is trimmed
+    /// there (`rippleRoom`).
     mutating func editTime(
         ofClip clipID: UUID,
         in timelineID: UUID,
@@ -736,6 +739,13 @@ extension EditingProject {
         } else {
             clip.time = settings
             clip = coveringWholeFrames(clip, in: timeline)
+        }
+        if let room = rippleRoom(after: old, among: timeline.layer(id: layerID)?.clips ?? [], in: timeline)?.room {
+            let locked = isFrameLocked(clip)
+            let end = CMTimeAdd(timeline.placementTime(old.endOffset, .nearest, frameLocked: locked), room)
+            if CMTimeSubtract(clip.endOffset, end) > SourceFold.tolerance {
+                clip.setTrailingEdge(at: timeline.placementTime(end, .down, frameLocked: locked))
+            }
         }
         clip.keepPatternPlacement(where: old, frame: timeline.frameDuration)
         applyRipple(clip, in: timelineID, layer: layerID)

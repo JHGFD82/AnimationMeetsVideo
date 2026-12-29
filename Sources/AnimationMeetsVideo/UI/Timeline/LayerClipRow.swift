@@ -231,7 +231,11 @@ struct LayerClipRow: View {
     private struct FollowerShift: Equatable {
         var clipID: UUID
         var after: CMTime
+        /// Where a clip tied to the music holds still.
+        var before: CMTime
         var shift: CMTime
+
+        func moves(_ clip: TimelineClip) -> Bool { clip.startOffset >= after && clip.startOffset < before }
     }
 
     /// Whether the row is in or near its area's view, which scrolls up and
@@ -291,10 +295,10 @@ struct LayerClipRow: View {
             return groupMove.seconds * pixelsPerSecond
         }
         if let following = trimDraft?.following {
-            guard clip.id != liftedClipID, clip.startOffset >= following.after, trimDraftStarts[clip.id] == clip.startOffset else { return 0 }
+            guard clip.id != liftedClipID, clip.startOffset >= following.after, clip.startOffset < following.before, trimDraftStarts[clip.id] == clip.startOffset else { return 0 }
             return following.by.seconds * pixelsPerSecond
         }
-        guard let followerShift, clip.id != followerShift.clipID, clip.startOffset >= followerShift.after else { return 0 }
+        guard let followerShift, clip.id != followerShift.clipID, followerShift.moves(clip) else { return 0 }
         return followerShift.shift.seconds * pixelsPerSecond
     }
 
@@ -309,7 +313,10 @@ struct LayerClipRow: View {
     /// the edit arrives.
     private func slipDraft(of clip: TimelineClip, _ draft: TimelineClip?, committing: Bool) {
         if let draft {
-            followerShift = FollowerShift(clipID: clip.id, after: clip.endOffset, shift: CMTimeSubtract(draft.endOffset, clip.endOffset))
+            let held = project.timeline(id: timelineID).flatMap { project.rippleRoom(after: clip, among: layer.clips, in: $0)?.held }
+            followerShift = FollowerShift(
+                clipID: clip.id, after: clip.endOffset, before: held ?? .positiveInfinity, shift: CMTimeSubtract(draft.endOffset, clip.endOffset)
+            )
             onTrimPreview(draft, .both)
         } else {
             onTrimPreview(nil, .both)
@@ -389,8 +396,8 @@ struct LayerClipRow: View {
             (rowShows && Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX)) || clip.id == liftedClipID || clip.id == edgeRelay.pressedClipID || clip.id == expandedJoint || clip.id == selected
                 || pushed[clip.id] != nil || browser[clip.id] != nil
                 || (groupMove != nil && groupSelected.contains(clip.id))
-                || followerShift.map { clip.startOffset >= $0.after } == true
-                || trimDraft.map { $0.clip(clip.id) != nil || $0.following.map { clip.startOffset >= $0.after } == true } == true
+                || followerShift?.moves(clip) == true
+                || trimDraft.map { $0.clip(clip.id) != nil || $0.following.map { clip.startOffset >= $0.after && clip.startOffset < $0.before } == true } == true
         }
     }
 

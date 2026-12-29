@@ -767,7 +767,7 @@ S, R and T showed layer transforms, which moved onto clips; see
 | Pressed | Edit | What changes |
 | --- | --- | --- |
 | The cut between two clips (5 points either side) | **Roll** | The cut moves; one clip gets longer by what the other loses. Nothing else moves |
-| Just inside an edge (up to 12 points), or an edge that meets no clip | **Ripple** | That clip is trimmed, and every later clip on its layer moves with its end, so no gap opens. At its start, the clip stays where it is and begins on another frame |
+| Just inside an edge (up to 12 points), or an edge that meets no clip | **Ripple** | That clip is trimmed, and every later clip on its layer moves with its end, so no gap opens, up to one tied to the music. At its start, the clip stays where it is and begins on another frame |
 | The middle | **Slip** | Which part of its footage the clip plays, between the same start and end |
 | The middle, with Option | **Slide** | The clip moves with its footage, and the clips that meet it get longer and shorter to go on meeting it. Beside a gap it moves into the gap |
 
@@ -793,7 +793,7 @@ comes to, for the drag, and `applyTrimEdit` makes it. The slip is
   frames in, to the left later ones. When the footage runs out at the
   file's start or end, it stops there and the clip gets shorter from its
   end instead (never below a frame), and every later clip on its layer
-  moves in by as much, so no gap opens. It stops where it would take
+  moves in by as much, so no gap opens, up to one tied to the music. It stops where it would take
   footage a joint at either end of the clip plays: its lead before a cut
   the clip comes in at, the rest of it after a cut it goes out at
   (`jointSlipLimits`). The pictures along the clip slide with the footage.
@@ -979,9 +979,12 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   together stop beside those tied that aren't among them
   (`groupMoveDelta(_:in:toward:across:)`), and stay on their layers when
   the one they are over has no room. Clips with **Follow Music** off, and
-  those with no song under them, make room as above. The exceptions are
-  edits meant to move what follows: the Trim tool's ripple, a slip out of
-  footage, and a speed set in the inspector.
+  those with no song under them, make room as above. Edits that move what
+  follows reach only as far as the first tied clip, which holds still with
+  all that comes after it (`rippleRoom`): the Trim tool's ripple and a slip
+  out of footage leave a gap in front of it, and a ripple outward stops
+  there; so does a clip slowed down, which plays less of its footage, its
+  end trimmed there. Sped up, it leaves a gap.
 - **A layer holds any number of clips.** Dragging a clip up or down onto
   another layer moves it there under the same rules. A layer left empty
   stays, so other clips can be moved into it.
@@ -1341,7 +1344,7 @@ arrow between two different speeds across a hold. Badges (effects,
 sound, time, shutter, and an infinity sign with how many times a looped
 clip plays) sit at the end of the name line. Dragging its end trims the source, never stretching the
 clip; changing the speed moves the clips after it on the layer by as much as
-its end moved, as trimming does. Speed, frame blending, echo and the sound
+its end moved, as trimming does, up to one tied to the music. Speed, frame blending, echo and the sound
 choice are in the clip's menu and the effects panel's Time rows (a nested
 timeline's, its speed and sound); motion blur
 and trails (a camera aperture mark) are under Shutter. See
