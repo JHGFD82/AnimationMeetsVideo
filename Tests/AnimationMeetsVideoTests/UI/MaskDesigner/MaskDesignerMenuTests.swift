@@ -414,13 +414,13 @@ struct MaskDesignerMenuTests {
     }
 
     @MainActor @Observable
-    fileprivate final class Shown {
+    final class Shown {
         var timelineID: UUID
         var selection: TimelineSelection?
         init(timelineID: UUID) { self.timelineID = timelineID }
     }
 
-    fileprivate struct SurfaceHost: View {
+    struct SurfaceHost: View {
         @Bindable var state: ProjectState
         let history: ProjectHistory
         let graphs: KeyframeGraphHUDs

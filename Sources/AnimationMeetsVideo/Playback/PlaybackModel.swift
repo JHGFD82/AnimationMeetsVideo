@@ -28,6 +28,9 @@ final class PlaybackModel {
     /// the scrub sound) are there, and the playhead stays at `currentTime`.
     /// Nil when the timeline isn't skimmed. See docs/audio.md, "Scrubbing".
     private(set) var skimTime: CMTime?
+    /// What a designer holds the playhead to, or nil for the whole
+    /// timeline.
+    @ObservationIgnored private(set) var hold: PlayheadHold?
     /// How many times the player's item was swapped for a new build while
     /// playing, after its seek and play. The playhead that follows the
     /// player binds as the item is replaced, before the seek, and binds
@@ -191,6 +194,7 @@ final class PlaybackModel {
                 // Stopping is told here too, at the player's own time,
                 // after the playhead has gone to the start of that frame.
                 if !self.isPlaying, !self.isTapeScrubbing, self.isInPlayheadsFrame(time) { return }
+                if self.isPlaying, self.stopAtHold() { return }
                 self.currentTime = time
             }
         }
@@ -863,10 +867,41 @@ final class PlaybackModel {
     /// The playhead is the master: moving it pauses playback, and what
     /// was playing doesn't start again from where it lands.
     func seek(to time: CMTime) {
+        let time = held(time)
         if isTapeScrubbing { stopTape() }
         if isPlaying || player.rate != 0 { player.pause() }
         tapeScrub.cue(time.seconds)
         move(to: time)
+    }
+
+    // MARK: Held to a stretch
+
+    /// Holds the playhead to a stretch of the timeline, and playing and its
+    /// loop with it; nil gives the whole timeline back. The playhead stays
+    /// where it is until it is next moved: who holds it sends it inside.
+    func hold(playheadTo hold: PlayheadHold?) {
+        guard hold != self.hold else { return }
+        self.hold = hold
+        loop.narrow(to: hold?.range)
+    }
+
+    /// `time`, or the nearest the playhead may be to it.
+    func held(_ time: CMTime) -> CMTime { hold?.held(time) ?? time }
+
+    /// Stops playing that has come to an end of what the playhead is held
+    /// to, on its last frame. A loop turns back there instead, but only
+    /// playing forward (see `shuttle`). Not on the way somewhere: play from
+    /// the last frame starts over, and the player says it is still there
+    /// until it has gone.
+    private func stopAtHold() -> Bool {
+        let forward = player.rate >= 0
+        guard let hold, !isSeeking, let end = hold.stop(at: player.currentTime(), forward: forward), !forward || loop.activeRange == nil else {
+            return false
+        }
+        player.pause()
+        tapeScrub.cue(end.seconds)
+        move(to: end, playsGrain: false, exact: true)
+        return true
     }
 
     /// Another timeline is shown, from `time`: playing and tape scrubbing
@@ -879,6 +914,7 @@ final class PlaybackModel {
         if isPlaying || player.rate != 0 { player.pause() }
         pendingSeek = nil
         lastTarget = nil
+        hold(playheadTo: nil)
         forgetRoughSeeks()
         skimTime = nil
         playerIsSkimmed = false
@@ -890,6 +926,7 @@ final class PlaybackModel {
     /// mix there unless the tape scrubber is playing it already. `exact`
     /// seeks exactly however fast the moves go, for play to start from.
     private func move(to time: CMTime, playsGrain: Bool = true, exact: Bool = false) {
+        let time = held(time)
         if playsGrain { playGrain(at: time) }
         // Moving the playhead takes the viewer back from a skim.
         skimTime = nil
@@ -1123,12 +1160,15 @@ final class PlaybackModel {
 
     /// Readies play forward from where it is: from the frame skimmed to, as
     /// the viewer shows it; inside the loop region when one is on; and from
-    /// the start when at the end.
+    /// the start when at the end, the timeline's or what a designer holds
+    /// the playhead to.
     private func cueForwardPlay() {
         landBeforePlaying()
         if let start = loop.playStart(from: currentTime) {
             // A loop on: from the playhead inside it, else from its start.
             if start != currentTime { move(to: start, playsGrain: false, exact: true) }
+        } else if let hold, hold.startsOver(from: currentTime) {
+            move(to: hold.range.start, playsGrain: false, exact: true)
         } else if let item = player.currentItem, item.duration.isNumeric,
                   CMTimeCompare(player.currentTime(), item.duration) >= 0 {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -1182,7 +1222,7 @@ final class PlaybackModel {
                 cueForwardPlay()
             } else {
                 landBeforePlaying()
-                guard CMTimeCompare(currentTime, .zero) > 0 else { return false }
+                guard CMTimeCompare(currentTime, hold?.range.start ?? .zero) > 0 else { return false }
             }
         }
         let rate = speed * sign
@@ -1273,9 +1313,9 @@ final class PlaybackModel {
     /// start of the frame it stopped in, where the tape is put too.
     private func followTape() async {
         while !Task.isCancelled {
-            let time = CMTime(seconds: tapeScrub.position, preferredTimescale: 600_000)
+            let time = held(CMTime(seconds: tapeScrub.position, preferredTimescale: 600_000))
             if !isHoldingTape, tapeScrub.isStopped {
-                let frame = Self.frameRest(atSeconds: tapeScrub.position, frameRate: frameRate)
+                let frame = held(Self.frameRest(atSeconds: tapeScrub.position, frameRate: frameRate))
                 tapeScrub.cue(frame.seconds)
                 move(to: frame, playsGrain: false, exact: true)
                 tapeFollower = nil

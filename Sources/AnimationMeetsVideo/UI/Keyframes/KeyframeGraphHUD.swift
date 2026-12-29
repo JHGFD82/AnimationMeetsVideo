@@ -111,7 +111,9 @@ final class KeyframeGraphHUDs {
     /// The Keyframe Designer's card while it is open, which the surface
     /// draws, and the clip it shows.
     private(set) var designerCard: DraftCard?
-    @ObservationIgnored private var designerKey: KeyframeDesignerKey?
+    @ObservationIgnored private(set) var designerKey: KeyframeDesignerKey?
+    /// What it holds the playhead to, as last worked out (`holdPlayhead`).
+    @ObservationIgnored var playheadHold: PlayheadHold?
     /// Which designer the card is.
     @ObservationIgnored private var designerTone = Design.ToolTone.keyframeDesigner
     /// The Mask Designer's mask and how the viewer shows it, while it is
@@ -278,6 +280,7 @@ final class KeyframeGraphHUDs {
         designerKey = session.key
         designerSession = session
         designerCard = card
+        holdPlayhead(bringing: true)
     }
 
     /// Opens the Mask Designer (docs/mask-designer.md) on a clip's Combined
@@ -352,6 +355,7 @@ final class KeyframeGraphHUDs {
     ) -> Bool {
         if let transitionDesign, transitionDesign.clipID == key.clipID, designerKey == key {
             self.transitionDesign?.edge = edge
+            holdPlayhead(bringing: true)
             designerCard?.focus()
             return true
         }
@@ -392,6 +396,7 @@ final class KeyframeGraphHUDs {
         maskDesign = nil
         effectDesign = nil
         transitionDesign = nil
+        holdPlayhead()
         return true
     }
 
@@ -521,6 +526,7 @@ final class KeyframeGraphHUDs {
             } else {
                 let title = title(of: .designer(designerKey))
                 if designerCard.title != title { designerCard.title = title }
+                holdPlayhead()
             }
         }
     }

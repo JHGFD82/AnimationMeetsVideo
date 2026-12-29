@@ -807,6 +807,8 @@ struct TimelineEditorSurface<Library: View>: View {
     /// translation is needed here.
     private func scrub(to time: CMTime) {
         renderer?.noteActivity()
+        // Held to a designer's clip, while one holds it.
+        let time = playback.held(time)
         playheadTime = time
         playback.seek(to: time)
     }

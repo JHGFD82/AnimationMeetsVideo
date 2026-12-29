@@ -54,7 +54,8 @@ private struct DesignerKeys: ViewModifier {
     private func step(by frames: Int) {
         guard let timeline = hud.project.timeline(id: key.timelineID) else { return }
         let now = hud.timelineTime(over: key, followingPlay: false)
-        seek(CMTimeAdd(now, CMTimeMultiply(timeline.frameDuration, multiplier: Int32(frames))), in: timeline)
+        // The player holds it to what the designer works on.
+        hud.onSeek(timeline.snappedToFrame(CMTimeAdd(now, CMTimeMultiply(timeline.frameDuration, multiplier: Int32(frames)))))
     }
 
     private func go(toEnd: Bool) {

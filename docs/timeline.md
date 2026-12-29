@@ -666,6 +666,27 @@ A click or a drag along the ruler moves the playhead. With it clicked, the
 left and right arrows move it a frame, ten with Shift, and VoiceOver
 adjusts it as the playhead.
 
+The playhead **stays inside the clip** while a designer works on one,
+however it is moved: the ruler, the arrows, Home and End, the viewer's own
+controls, VoiceOver, or playing, which stops on the clip's last frame and
+starts over from its first. Opening a designer brings it inside. Past the
+clip there is nothing of what the designer changes to see. The player
+holds it (`PlayheadHold`, `PlaybackModel.hold(playheadTo:)`), so no way of
+moving it has to know, and a loop region that runs on past the clip turns
+back at its end.
+
+| Designer | Where the playhead may be |
+|---|---|
+| Mask, Text, Shape, Waveform, Color | The clip's frames |
+| Keyframe | The clip's frames and the first one after, which its graph shows for a move that goes on into the next clip |
+| Transition | The clip's frames and all the curve's chart shows, since a transition runs over two clips |
+| Motion | The designer's window, past the clips, which can be made longer there |
+| Pattern | The whole pattern, which is the timeline worked on |
+| Beat Match | The whole song |
+
+A graph editor in its own window isn't a designer and goes anywhere on
+the timeline.
+
 The beats are those of the music the timeline is cut to: at each moment,
 of the song playing then (`EditingProject.musicBeats`), whatever layer's
 beats the timeline shows. The Beats button turns them on or off in every

@@ -60,8 +60,9 @@ struct TransitionCurveChart: View {
         return (start - room)...(end + room)
     }
 
-    /// Where a loop region may be drawn: over what shows of the timeline.
-    private static func loopLimits(of span: TransitionSpan, in timeline: Timeline) -> CMTimeRange {
+    /// What shows of the timeline: where a loop region may be drawn, and,
+    /// with the clip, the playhead may go.
+    static func shownRange(of span: TransitionSpan, in timeline: Timeline) -> CMTimeRange {
         let window = window(of: span)
         return CMTimeRangeGetIntersection(
             CMTimeRange(start: .zero, end: timeline.duration),
@@ -77,7 +78,7 @@ struct TransitionCurveChart: View {
             if let transition = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip.transition(at: edge),
                let span = project.transitionSpan(at: edge, of: key.clipID, in: key.timelineID), let timeline = project.timeline(id: key.timelineID) {
                 DesignerTimeRail(
-                    hud: hud, timeline: timeline, window: heldWindow ?? Self.window(of: span), limits: Self.loopLimits(of: span, in: timeline), markedClips: [key.clipID]
+                    hud: hud, timeline: timeline, window: heldWindow ?? Self.window(of: span), limits: Self.shownRange(of: span, in: timeline), markedClips: [key.clipID]
                 ) { viewport in
                     chart(transition.curve, span, timeline, viewport)
                 }
