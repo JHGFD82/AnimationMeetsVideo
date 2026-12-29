@@ -49,13 +49,17 @@ extension SecondsViewport {
     /// back (`scrollBand`).
     func scroll(byPoints points: CGFloat, phase: ScrollInputPhase = .wheel) {
         var band = scrollBand
-        band.scroll(by: points, phase: phase) { points in
-            let before = visibleStart
-            visibleStart += Double(points) * secondsPerPoint
-            clampView()
-            return CGFloat((visibleStart - before) / secondsPerPoint)
-        }
+        band.scroll(by: points, phase: phase) { scrollWithin($0) }
         scrollBand = band
+    }
+
+    /// Scrolls no further than what there is to show, for a drag at an edge
+    /// (`EdgeStepper`), and returns how many points it went.
+    func scrollWithin(_ points: CGFloat) -> CGFloat {
+        let before = visibleStart
+        visibleStart += Double(points) * secondsPerPoint
+        clampView()
+        return CGFloat((visibleStart - before) / secondsPerPoint)
     }
 
     /// The start of what there is to show sits at the left edge at most,

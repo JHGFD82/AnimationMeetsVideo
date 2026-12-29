@@ -60,6 +60,10 @@ struct KeyframeGraphView: View {
     @State private var ownSelected = SelectionSet<CMTime>()
     /// The lasso being dragged across the plot.
     @State private var lassoRect: CGRect?
+    /// Scroll the graph across, and up and down, with a drag held at an
+    /// edge of it.
+    @State private var acrossEdges = EdgeStepper()
+    @State private var valueEdges = EdgeStepper()
     @State private var viewport = KeyframeGraphViewport()
     /// The pinch's magnification when it last changed the zoom.
     @State private var lastMagnification: CGFloat?
@@ -126,6 +130,10 @@ struct KeyframeGraphView: View {
         var selectedBefore: SelectionSet<CMTime>
         /// What the press meant with the keys held as it began.
         var click: SelectClick
+        /// Where it began, scrolled along with the graph.
+        var start: CGPoint
+        /// How far across it has scrolled since, in the keys' seconds.
+        var scrolledSeconds = 0.0
     }
 
     private static let palette: [Color] = [Design.statusDanger, Design.statusDone, Design.accent, Design.keyframe]
@@ -414,6 +422,7 @@ struct KeyframeGraphView: View {
             draft = nil
             drag = nil
             lassoRect = nil
+            endEdges()
             dragCancelled = true
             picked = current.selectedBefore
             return .handled
@@ -582,27 +591,27 @@ struct KeyframeGraphView: View {
         let axis = scrollAxis(of: scroll)
         let dx = axis == .vertical ? 0 : scroll.dx
         let dy = axis == .horizontal ? 0 : scroll.dy
-        let padded = c.padded
         // Also without movement across, so a lift lets go of the edge.
+        // Toward later times is against the scroll's dx.
         if dx != 0 || scroll.phase == .lifted, let link = shared {
-            let project = hud.project
             var band = link.timeScrollBand
-            band.scroll(by: -dx, phase: scroll.phase) { points in
-                link.panTimes(byPoints: points, across: layout.plot.width, in: project)
-            }
+            band.scroll(by: -dx, phase: scroll.phase) { panTimes(byPoints: $0, c, layout: layout) }
             link.timeScrollBand = band
         } else if dx != 0 || scroll.phase == .lifted {
-            let fit = c.fit
-            // Toward later times is against the scroll's dx.
-            timeScrollBand.scroll(by: -dx, phase: scroll.phase) { points in
-                let before = viewport.shownTimes(fit: fit, span: padded).lowerBound
-                viewport.panTimes(by: Double(points) * layout.secondsPerPoint, fit: fit, span: padded)
-                return CGFloat((viewport.shownTimes(fit: fit, span: padded).lowerBound - before) / layout.secondsPerPoint)
-            }
+            timeScrollBand.scroll(by: -dx, phase: scroll.phase) { panTimes(byPoints: $0, c, layout: layout) }
         }
         if dy != 0 {
             viewport.valuePan += Double(dy / layout.plot.height) / viewport.valueZoom
         }
+    }
+
+    /// Scrolls time by `points` of the plot, with the graphs linked to this
+    /// one, and returns how many it moved, which is fewer at either end.
+    private func panTimes(byPoints points: CGFloat, _ c: Context, layout: KeyframeGraphLayout) -> CGFloat {
+        if let link = shared { return link.panTimes(byPoints: points, across: layout.plot.width, in: hud.project) }
+        let before = viewport.shownTimes(fit: c.fit, span: c.padded).lowerBound
+        viewport.panTimes(by: Double(points) * layout.secondsPerPoint, fit: c.fit, span: c.padded)
+        return CGFloat((viewport.shownTimes(fit: c.fit, span: c.padded).lowerBound - before) / layout.secondsPerPoint)
     }
 
     /// The one way a trackpad swipe scrolls: the way it first moves most,
@@ -942,7 +951,10 @@ struct KeyframeGraphView: View {
                     hud.skim(to: nil)
                     let target = target(at: gesture.startLocation, c, layout: layout)
                     let click = SelectClick.current
-                    drag = Drag(target: target, layout: layout, original: c.value, segments: c.segments, selectedBefore: picked, click: click)
+                    drag = Drag(
+                        target: target, layout: layout, original: c.value, segments: c.segments, selectedBefore: picked, click: click,
+                        start: gesture.startLocation
+                    )
                     switch target {
                     // A plain press on a keyframe not picked picks it alone,
                     // so a drag moves it; one picked keeps the rest.
@@ -958,26 +970,15 @@ struct KeyframeGraphView: View {
                 switch current.target {
                 case .scrub:
                     guard Self.moved(gesture.translation) else { return }
-                    let rect = CGRect(
-                        x: min(gesture.startLocation.x, gesture.location.x), y: min(gesture.startLocation.y, gesture.location.y),
-                        width: abs(gesture.translation.width), height: abs(gesture.translation.height)
-                    )
-                    lassoRect = rect
-                    let kept = SelectClick.lassoAdds(NSEvent.modifierFlags) || current.click != .only ? current.selectedBefore.items : []
-                    picked.lasso(lassoHits(rect, c, layout: current.layout), keeping: kept)
+                    lasso(to: gesture.location, c)
+                    followEdges(at: gesture.location, isLasso: true, c) { lasso(to: gesture.location, c) }
                 case .keyframe(let time, let component):
                     guard Self.moved(gesture.translation) else { return }
                     // A keyframe Command- or Shift-dragged joins those picked.
                     if !picked.contains(time) { picked.press(time, current.click) }
-                    let (dx, dy) = constrained(gesture.translation)
-                    let toward = dx == 0 ? time : GraphMarkerLines.snapped(
-                        time.seconds + Double(dx) * current.layout.secondsPerPoint, axis: c.axis, timeline: c.timeline, layout: current.layout
-                    )
-                    let moved = movedKeyframes(
-                        picked.items, dragged: time, component: component, toward: toward, dy: dy, in: current.original, layout: current.layout, c
-                    )
-                    draft = moved.value
-                    drag?.moved = moved.moves
+                    let place = { moveKeyframes(dragging: time, component: component, by: gesture.translation, c) }
+                    place()
+                    followEdges(at: gesture.location, isLasso: false, c, place)
                 case .handle(let segment, let outgoing):
                     guard Self.moved(gesture.translation) else { return }
                     let alone = NSEvent.modifierFlags.contains(.option)
@@ -994,6 +995,7 @@ struct KeyframeGraphView: View {
                 }
             }
             .onEnded { gesture in
+                endEdges()
                 defer {
                     draft = nil
                     drag = nil
@@ -1025,6 +1027,102 @@ struct KeyframeGraphView: View {
                     }
                 }
             }
+    }
+
+    /// The lasso reaches to `pointer`, no further than the plot shows.
+    private func lasso(to pointer: CGPoint, _ c: Context) {
+        guard let current = drag else { return }
+        // Points at the plot's edges are drawn a little past them.
+        let shown = current.layout.plot.insetBy(dx: -Self.reach, dy: -Self.reach)
+        let end = CGPoint(x: pointer.x.clamped(between: shown.minX, and: shown.maxX), y: pointer.y.clamped(between: shown.minY, and: shown.maxY))
+        let rect = CGRect(
+            x: min(current.start.x, end.x), y: min(current.start.y, end.y), width: abs(end.x - current.start.x), height: abs(end.y - current.start.y)
+        )
+        lassoRect = rect.intersection(shown)
+        let kept = SelectClick.lassoAdds(NSEvent.modifierFlags) || current.click != .only ? current.selectedBefore.items : []
+        picked.lasso(lassoHits(rect, c, layout: current.layout), keeping: kept)
+    }
+
+    /// The keyframes picked, moved as the one at `time` is dragged by
+    /// `translation`, and what has been scrolled under it.
+    private func moveKeyframes(dragging time: CMTime, component: Int, by translation: CGSize, _ c: Context) {
+        guard let current = drag else { return }
+        let (dx, dy) = constrained(translation)
+        let toward = dx == 0 ? time : GraphMarkerLines.snapped(
+            time.seconds + Double(dx) * current.layout.secondsPerPoint + current.scrolledSeconds,
+            axis: c.axis, timeline: c.timeline, layout: current.layout
+        )
+        let moved = movedKeyframes(
+            picked.items, dragged: time, component: component, toward: toward, dy: dy, in: current.original, layout: current.layout, c
+        )
+        draft = moved.value
+        drag?.moved = moved.moves
+    }
+
+    /// Scrolls the graph while the drag holds the pointer at an edge of the
+    /// plot, placing what is dragged again after each step: across, and for
+    /// a lasso up and down too, while there are keyframes past that edge.
+    private func followEdges(at pointer: CGPoint, isLasso: Bool, _ c: Context, _ place: @escaping () -> Void) {
+        guard let plot = drag?.layout.plot else { return }
+        // Shift keeps keyframes to going up and down.
+        if !isLasso, drag?.lockedAxis == .vertical { return acrossEdges.end() }
+        acrossEdges.track(
+            pointer.x, from: isLasso ? { drag?.start.x ?? pointer.x } : nil, in: { plot.minX...plot.maxX },
+            by: { scrollTimes(byPoints: $0, c) }, onScroll: place
+        )
+        guard isLasso else { return }
+        valueEdges.track(
+            pointer.y, from: { drag?.start.y ?? pointer.y }, in: { plot.minY...plot.maxY },
+            by: { scrollValues(byPoints: $0, c) }, onScroll: place
+        )
+    }
+
+    private func endEdges() {
+        acrossEdges.end()
+        valueEdges.end()
+    }
+
+    /// Lays the graph out again where a drag scrolled it, taking the drag's
+    /// start along.
+    private func relayDrag(_ c: Context) {
+        guard var current = drag else { return }
+        var c = c
+        c.sharedTimes = shared?.keyTimes(for: c.axis, in: hud.project)
+        let before = current.layout, plot = before.plot, insets = KeyframeGraphLayout.insets
+        let after = layout(c, size: CGSize(
+            width: plot.width + insets.leading + insets.trailing, height: plot.height + insets.top + insets.bottom
+        ))
+        current.start.x = after.x(before.seconds(atX: current.start.x))
+        current.start.y = after.y(before.value(atY: current.start.y, component: 0), component: 0)
+        current.scrolledSeconds += after.times.lowerBound - before.times.lowerBound
+        current.layout = after
+        drag = current
+    }
+
+    /// Scrolls time under a drag, and returns how many points it went.
+    private func scrollTimes(byPoints points: CGFloat, _ c: Context) -> CGFloat {
+        guard let before = drag?.layout else { return 0 }
+        let moved = panTimes(byPoints: points, c, layout: before)
+        guard abs(moved) > 0.01 else { return 0 }
+        relayDrag(c)
+        return moved
+    }
+
+    /// Scrolls the values under a lasso, down when positive, as far as there
+    /// are keyframes, and returns how many points it went.
+    private func scrollValues(byPoints points: CGFloat, _ c: Context) -> CGFloat {
+        guard let layout = drag?.layout else { return 0 }
+        let components = visible(c.value.value.values.count)
+        let ys = c.value.keyframes.flatMap { keyframe in
+            components.map { layout.y(keyframe.value.values[$0] + c.offset[$0], component: $0) }
+        }
+        let past = points < 0 ? layout.plot.minY - (ys.min() ?? .infinity) : (ys.max() ?? -.infinity) - layout.plot.maxY
+        guard past > 0.5 else { return 0 }
+        // And a little room past the last of them.
+        let moved = min(abs(points), past + Self.reach) * (points < 0 ? -1 : 1)
+        viewport.valuePan -= Double(moved / layout.plot.height) / viewport.valueZoom
+        relayDrag(c)
+        return moved
     }
 
     /// The keyframes with a point inside `rect`, on any component shown.

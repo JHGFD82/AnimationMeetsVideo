@@ -59,6 +59,11 @@ final class LaneKeyframePicks {
     @ObservationIgnored var copy: (([ParameterKey: [CMTime]]) -> Void)?
     @ObservationIgnored var paste: ((ParameterKey) -> Void)?
 
+    /// Called once the lanes have moved in the window, for a lasso held at
+    /// an edge of them to take in what scrolled under it.
+    @ObservationIgnored var onMoved: (() -> Void)?
+    @ObservationIgnored private var isTellingMoved = false
+
     var isEmpty: Bool { picked.isEmpty }
 
     func contains(_ lane: ParameterKey, _ time: CMTime) -> Bool { picked.contains(Key(lane: lane, time: time)) }
@@ -71,6 +76,13 @@ final class LaneKeyframePicks {
 
     func place(_ lane: ParameterKey, at frame: CGRect) {
         lanes[lane]?.frame = frame
+        guard onMoved != nil, !isTellingMoved else { return }
+        isTellingMoved = true
+        // Once every lane has said where it is.
+        Task { [weak self] in
+            self?.isTellingMoved = false
+            self?.onMoved?()
+        }
     }
 
     func forget(_ lane: ParameterKey) {

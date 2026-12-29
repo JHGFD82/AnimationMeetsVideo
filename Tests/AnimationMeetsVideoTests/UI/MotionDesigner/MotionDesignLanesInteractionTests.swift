@@ -136,6 +136,53 @@ struct MotionDesignLanesInteractionTests {
         #expect(abs(added.time.seconds - steep) <= 3 * session.secondsPerPoint)
     }
 
+    /// Points scrolled out of view stay picked, and those scrolled into
+    /// view join them.
+    @Test func aLassoAtTheEdgeScrollsOnToMorePoints() async throws {
+        let session = try session()
+        defer { session.end() }
+        for time in [2.5, 3, 4, 5, 5.5] { session.addMarker(toPiece: session.run.pieces[0].id, atTime: time) }
+        session.select(point: nil)
+        let harness = EventHarness(MotionDesignLanes(session: session), size: Self.size)
+        try await harness.settle()
+        session.zoom(by: 15, aboutX: session.x(of: 2.2))
+        try await harness.settle()
+        let shown = session.visibleStart
+        try #require(session.x(of: 4) > Self.size.width)
+
+        let top = MotionDesignLanes.filmTop(showsLoop: TimelineAreaLayout.stored.showsLoop) + MotionDesignLanes.filmHeight + 6
+        let bottom = Self.size.height - MotionDesignLanes.musicHeight - 6
+        let start = CGPoint(x: session.x(of: 2.2), y: top), end = CGPoint(x: Self.size.width - 4, y: bottom)
+        try await harness.press(at: start, dragTo: end)
+        try await waitUntil("every point", limit: .seconds(15)) { session.pickedPoints.count == 5 }
+        #expect(session.visibleStart > shown)
+        harness.mouse(.leftMouseUp, at: end)
+        try await harness.settle(250)
+        #expect(session.pickedPoints.count == 5)
+        #expect(!session.canUndo || points(session) == 5)
+    }
+
+    /// A point goes on with the graph while held at its edge.
+    @Test func aPointHeldAtTheEdgeGoesOnWithTheGraph() async throws {
+        let session = try session()
+        defer { session.end() }
+        let marker = try #require(session.addMarker(toPiece: session.run.pieces[0].id, atTime: 2.5))
+        let harness = EventHarness(MotionDesignLanes(session: session), size: Self.size)
+        try await harness.settle()
+        session.zoom(by: 8, aboutX: session.x(of: 2.2))
+        try await harness.settle()
+        let edge = session.seconds(atX: Self.size.width)
+        try #require(edge < 5)
+
+        let start = onLine(session, at: 2.5), end = CGPoint(x: Self.size.width - 2, y: start.y)
+        try await harness.press(at: start, dragTo: end)
+        try await waitUntil("the point past what showed", limit: .seconds(15)) { (session.selectedPoint?.time.seconds ?? 0) > edge + 0.3 }
+        harness.mouse(.leftMouseUp, at: end)
+        try await harness.settle(250)
+        #expect(session.selectedPoint?.id == marker)
+        #expect((session.selectedPoint?.time.seconds ?? 0) > edge + 0.3)
+    }
+
     @Test func hoveringSkimsWhileSkimmingIsOn() async throws {
         let defaults = UserDefaults.standard
         let remembered = defaults.object(forKey: Preferences.motionDesignerSkimming)

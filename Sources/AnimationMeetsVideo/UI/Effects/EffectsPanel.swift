@@ -95,7 +95,9 @@ struct EffectsPanel: View {
     /// Where the stack's rows are, for drops on it, and the line showing
     /// where a drag over it would go.
     @State var stackLayout = EffectStackLayout()
-    @State private var stackScroller = EdgeAutoScroll()
+    @State var stackScroller = EdgeAutoScroll()
+    /// Scrolls the lanes with a lasso or a keyframe held at an edge of them.
+    @State var laneScroll = TimelineAutoScroll()
     /// The control column's width and the lanes' zoom and scroll.
     @State var lanes: LaneViewport
     @State private var dropLine: CGFloat?
@@ -322,12 +324,21 @@ struct EffectsPanel: View {
                     }
                 }
                 .sunken(.sunken)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stackFrame = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    stackFrame = frame
+                    lanes.stackFrame = frame
+                }
                 .background { if showsKeyframeLanes { keyframeLassoMonitor } }
                 .overlay { keyframeLassoOverlay }
             }
             .environment(lanes)
+            .environment(laneScroll)
             .environment(state.keyframes)
+            .onAppear {
+                laneScroll.scrollBy = { [lanes] in lanes.scrollWithin($0) }
+                laneScroll.trackSpan = { [lanes] in lanes.column }
+            }
+            .onDisappear { endKeyframeLassoScroll() }
             .onPreferenceChange(ControlColumnWidthKey.self) { width in
                 lanes.labelWidth = max(lanes.labelWidth, width.rounded(.up))
             }

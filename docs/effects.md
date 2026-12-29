@@ -764,7 +764,9 @@ are on the timeline: a click picks a keyframe (and goes to it),
 **Command-click** adds one or takes it out, **Shift-click** picks, on the
 lanes from the one last clicked to this one, every keyframe between the
 two in time, and **dragging in empty lane space** draws a lasso round
-the diamonds to pick (with Shift or Command, adding to what is picked);
+the diamonds to pick (with Shift or Command, adding to what is picked),
+scrolling the lanes across, or the effects up and down, when held at an
+edge with more past it, as a dragged keyframe does across;
 a click in empty lane space picks none. Picked diamonds are ringed in the
 accent. Dragging one of several picked moves them all by as much, on
 frames, none passing a keyframe of its lane that isn't picked; **Delete**

@@ -246,6 +246,8 @@ private struct KeyframeDiamond: View {
 
     /// The timecode over the pointer while the keyframe is dragged.
     @Environment(DragTimecodeReadout.self) private var readout: DragTimecodeReadout?
+    /// Scrolls the lanes with the keyframe held at an edge of them.
+    @Environment(TimelineAutoScroll.self) private var autoScroll: TimelineAutoScroll?
 
     /// Where the diamond is dragged to, on its snapped frame. After a drop
     /// it stays there until the moved keyframe comes back from the project
@@ -297,20 +299,20 @@ private struct KeyframeDiamond: View {
                 DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onChanged { value in
                         guard abs(value.translation.width) >= 3, escape.follow(onEscape: cancelDrag) else { return }
-                        if movesGroup == nil { movesGroup = picking?.pressForDrag(time, SelectClick.current) ?? false }
-                        var target = target(value.translation.width)
-                        if movesGroup == true, let picking {
-                            target = CMTimeAdd(time, picking.drag(CMTimeSubtract(target, time)))
-                        } else {
-                            isCopying = CopyDragCursor.update()
+                        if movesGroup == nil {
+                            movesGroup = picking?.pressForDrag(time, SelectClick.current) ?? false
+                            autoScroll?.begin()
                         }
-                        dragX = CGFloat(CMTimeSubtract(target, time).seconds) * pixelsPerSecond
-                        readout?.show(timelineTime(target), from: timelineTime(time), pointer: value.location)
+                        drag(by: value.translation.width, pointer: value.location)
+                        autoScroll?.track(pointerX: value.location.x) {
+                            if !escape.isCancelled { drag(by: value.translation.width, pointer: value.location) }
+                        }
                     }
                     .onEnded { value in
                         guard escape.end() else { return }
                         readout?.hide()
-                        let target = target(value.translation.width)
+                        let target = target(value.translation.width + (movesGroup == nil ? 0 : autoScroll?.scrolled ?? 0))
+                        autoScroll?.end()
                         let copying = isCopying
                         isCopying = false
                         CopyDragCursor.end()
@@ -389,10 +391,24 @@ private struct KeyframeDiamond: View {
             }
     }
 
+    /// The keyframe dragged by `translation`, and what has been scrolled
+    /// under it, with those picked with it.
+    private func drag(by translation: CGFloat, pointer: CGPoint) {
+        var target = target(translation + (autoScroll?.scrolled ?? 0))
+        if movesGroup == true, let picking {
+            target = CMTimeAdd(time, picking.drag(CMTimeSubtract(target, time)))
+        } else {
+            isCopying = CopyDragCursor.update()
+        }
+        dragX = CGFloat(CMTimeSubtract(target, time).seconds) * pixelsPerSecond
+        readout?.show(timelineTime(target), from: timelineTime(time), pointer: pointer)
+    }
+
     /// Escape during a drag: the keyframe, and any picked with it, go
     /// back, nothing moved or copied, and the rest of the drag is ignored.
     private func cancelDrag() {
         readout?.hide()
+        autoScroll?.end()
         isCopying = false
         CopyDragCursor.end()
         if movesGroup == true { picking?.endDrag(false) }

@@ -51,6 +51,10 @@ struct MotionDesignLanes: View {
     @State private var press = DragPress()
     /// The lasso being dragged across the graph.
     @State private var lassoRect: CGRect?
+    /// Scrolls the graph with the drag held at an edge of it, and how far
+    /// it has.
+    @State private var edges = EdgeStepper()
+    @State private var scrolled: CGFloat = 0
     /// Where the drag snapped, to draw.
     @State private var snapTime: Double?
     @State private var graphModifiers: NSEvent.ModifierFlags = []
@@ -583,20 +587,12 @@ struct MotionDesignLanes: View {
                 }
                 switch drag {
                 case .points(let id, let from, _):
-                    guard let start = from[id] else { break }
-                    let target = start + Double(translation.width) * session.secondsPerPoint
-                    let piece = session.run.piece(holdingPoint: id).map { session.run.pieces[$0.piece].id }
-                    let snapped = session.snapped(target, tolerance: 8 * session.secondsPerPoint, excluding: piece)
-                    snapTime = snapped
-                    session.dragEdit { MotionDesignSession.movePoints(from, by: (snapped ?? target) - start, in: &$0) }
+                    followEdges(at: gesture.location.x) { movePoints(from, dragging: id, by: translation.width) }
                 case .lasso(let from, let kept, _):
                     guard hypot(translation.width, translation.height) >= Self.dragDistance else { break }
-                    let rect = CGRect(
-                        x: min(from.x, gesture.location.x), y: min(from.y, gesture.location.y),
-                        width: abs(translation.width), height: abs(translation.height)
-                    )
-                    lassoRect = rect
-                    session.lasso(points: points(in: rect, stack: stack), keeping: kept)
+                    followEdges(at: gesture.location.x, from: { from.x - scrolled }) {
+                        lasso(from: from, to: gesture.location, keeping: kept, stack: stack)
+                    }
                 case .handle(let id, let side):
                     guard let ease = ease(dragging: side, of: id, to: gesture.location, stack: stack) else { break }
                     // Option moves the handle alone, as in the graph editor.
@@ -637,7 +633,41 @@ struct MotionDesignLanes: View {
             }
     }
 
+    /// Places what is dragged, again after each step the graph scrolls with
+    /// the pointer at its left or right edge. A lasso gives where it began.
+    private func followEdges(at x: CGFloat, from start: (() -> CGFloat)? = nil, _ place: @escaping () -> Void) {
+        place()
+        edges.track(x, from: start, in: { [session] in 0...session.viewWidth }, by: { distance in
+            let moved = session.scrollWithin(distance)
+            scrolled += moved
+            return moved
+        }, onScroll: place)
+    }
+
+    /// Points moved together as `id` is dragged by `translation`, and what
+    /// has been scrolled under it.
+    private func movePoints(_ from: [UUID: Double], dragging id: UUID, by translation: CGFloat) {
+        guard let start = from[id] else { return }
+        let target = start + Double(translation + scrolled) * session.secondsPerPoint
+        let piece = session.run.piece(holdingPoint: id).map { session.run.pieces[$0.piece].id }
+        let snapped = session.snapped(target, tolerance: 8 * session.secondsPerPoint, excluding: piece)
+        snapTime = snapped
+        session.dragEdit { MotionDesignSession.movePoints(from, by: (snapped ?? target) - start, in: &$0) }
+    }
+
+    /// A lasso from `from`, scrolled along with the graph, to the pointer,
+    /// no further than the graph shows.
+    private func lasso(from: CGPoint, to pointer: CGPoint, keeping kept: Set<UUID>, stack: Stack) {
+        let x = from.x - scrolled, end = pointer.x.clamped(between: 0, and: session.viewWidth)
+        let rect = CGRect(x: min(x, end), y: min(from.y, pointer.y), width: abs(end - x), height: abs(pointer.y - from.y))
+        let shown = max(rect.minX, 0)...max(min(rect.maxX, session.viewWidth), max(rect.minX, 0))
+        lassoRect = CGRect(x: shown.lowerBound, y: rect.minY, width: shown.upperBound - shown.lowerBound, height: rect.height)
+        session.lasso(points: points(in: rect, stack: stack), keeping: kept)
+    }
+
     private func resetDrag() {
+        edges.end()
+        scrolled = 0
         drag = nil
         snapTime = nil
         lassoRect = nil

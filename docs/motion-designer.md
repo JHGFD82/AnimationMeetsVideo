@@ -138,7 +138,9 @@ music.
 - Click the line to add an unlocked marker and seek to it; grab the line
   to add and drag one. Click a marker to select it alone and toggle its
   lock. Command-click toggles selection, Shift-click selects a range,
-  and a lasso selects several, without changing locks. Right-click picks
+  and a lasso selects several, without changing locks. A lasso or a
+  marker held at the graph's left or right edge scrolls it while there is
+  more to show (`EdgeStepper`). Right-click picks
   for the menu without locking. A press moving 3 points becomes a drag.
 - Dragging picked markers moves the unlocked ones and leaves the locked
   ones behind. A locked drag announces: “This marker is locked. Click it

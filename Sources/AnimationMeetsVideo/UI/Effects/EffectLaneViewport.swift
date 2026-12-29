@@ -34,6 +34,13 @@ final class LaneViewport: SecondsViewport {
     /// The panel's own width, which the rows are wider than when it has no
     /// room for the least their lanes are given; 0 until it is known.
     var panelWidth: CGFloat = 0
+    /// Where the stack's scroll view is, in window coordinates.
+    @ObservationIgnored var stackFrame: CGRect = .zero
+    /// Where the lanes' window is across, in window coordinates.
+    var column: ClosedRange<CGFloat> {
+        let start = stackFrame.minX + labelWidth + inset
+        return start...max(start, stackFrame.maxX - inset)
+    }
     /// The width of the lanes' window, and of the lanes themselves when
     /// not zoomed in.
     private(set) var viewWidth: CGFloat = 0

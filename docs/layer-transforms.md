@@ -182,7 +182,9 @@ the right, or on the left for a clip played backwards.
   adds a keyframe or takes it out, **Shift-click** picks the keyframes
   from the one last clicked, in time, and **dragging in empty space**
   draws a lasso round the points to pick (with Shift or Command, adding to
-  what is picked). **⌘A** picks every keyframe, and **Escape**, when no
+  what is picked). Held at an edge of the plot it scrolls through time,
+  and up or down while there are keyframes past that edge, taking its
+  start along (`EdgeStepper`). **⌘A** picks every keyframe, and **Escape**, when no
   drag is going on, picks none. Handles show only with one keyframe
   picked. What a keyframe is dragged, nudged, eased or deleted with
   applies to every keyframe picked.
@@ -211,7 +213,9 @@ the right, or on the left for a clip played backwards.
   first; one already picked keeps the rest. Shift keeps the drag to
   whichever direction it has moved most once it has gone four points,
   for the rest of the drag. A keyframe or handle moves only once the drag
-  has gone two points, so a click selects without editing. **Escape**
+  has gone two points, so a click selects without editing. Held at the
+  left or right edge, a keyframe goes on with the graph as it scrolls.
+  **Escape**
   cancels a drag, leaving the keyframes as they were.
 - Where a handle and its keyframe are both in reach (8 points), the
   keyframe takes the click unless the handle is more than 2 points
