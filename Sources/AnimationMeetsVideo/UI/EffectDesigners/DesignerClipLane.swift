@@ -3,7 +3,8 @@ import SwiftUI
 /// The clip a designer works on, in the row of its timeline under the loop
 /// bar, with the clips either side of it on its layer faded, so that what
 /// comes before and after it shows. With no clips there it is an empty lane
-/// of dots, as an empty track is drawn.
+/// of dots, as an empty track is drawn. Each has its render bar along the
+/// bottom while some of it is still to be rendered, as on the timeline.
 struct DesignerClipLane: View {
     let project: EditingProject
     let timeline: Timeline
@@ -60,6 +61,7 @@ struct DesignerClipLane: View {
                     .lineLimit(1)
                     .padding(.horizontal, Design.Space.close)
             }
+            .overlay(alignment: .bottom) { ClipRenderBar(clipID: clip.id) }
             .clipShape(shape)
             .frame(width: max(2, to - from), height: Self.height - 4)
             .opacity(shown.isWorkedOn ? 1 : Self.fade)

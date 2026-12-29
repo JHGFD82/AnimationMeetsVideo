@@ -192,7 +192,9 @@ struct EditorView: View {
         // (`WindowInputBlock.lookingEvents`). Drawn in this window, not one
         // of its own, so a screen share of the window shows it.
         .disabled(beatMatch.isActive || motionDesign.isActive)
-        .overlay { DraftCardStage(card: beatMatch.card ?? motionDesign.card, viewer: canvasState) }
+        // Outside the renderer's environment above, so it is handed on here,
+        // for the clips' render bars.
+        .overlay { DraftCardStage(card: beatMatch.card ?? motionDesign.card, viewer: canvasState).environment(renderer) }
         // The scene splitter and the Python Console, drawn in this window
         // beside what they point at.
         .overlayPreferenceValue(WindowPopoverAnchors.self) { anchors in

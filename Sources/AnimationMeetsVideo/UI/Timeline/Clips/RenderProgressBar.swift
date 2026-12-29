@@ -30,3 +30,17 @@ struct ClipRenderProgressView: View {
         }
     }
 }
+
+/// The same bar for a clip named by its ID, as a designer draws it along
+/// the clip in its own row (docs/timeline.md, "In the designers"). Nothing
+/// where no renderer is in the environment, as in a graph editor's window.
+struct ClipRenderBar: View {
+    @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
+    let clipID: UUID
+
+    var body: some View {
+        if let renderer {
+            ClipRenderProgressView(cell: renderer.progressCell(forClip: clipID))
+        }
+    }
+}

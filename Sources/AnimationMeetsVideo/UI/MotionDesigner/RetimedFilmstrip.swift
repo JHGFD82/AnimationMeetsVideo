@@ -79,6 +79,7 @@ struct RetimedFilmstrip: View {
             .frame(width: max(1, to - from), height: height)
             .clipped()
             .saturation(0.4)
+            .overlay(alignment: .bottomLeading) { renderBar(clip.id, x0: from, x1: to) }
             .opacity(0.4)
             .help("\(name), another clip on this layer")
             .offset(x: from)
@@ -143,6 +144,7 @@ struct RetimedFilmstrip: View {
             }
             .frame(width: max(1, x1 - x0), height: height)
             .clipped()
+            .overlay(alignment: .bottomLeading) { renderBar(piece.id, x0: x0, x1: x1) }
             .overlay(alignment: .leading) { edgeHandle(piece, edge: .start) }
             .overlay(alignment: .trailing) { edgeHandle(piece, edge: .end) }
             // The shape before the offset, so the clip is grabbed where it
@@ -168,6 +170,15 @@ struct RetimedFilmstrip: View {
                 Button("End a frame later") { session.selectedPieceID = piece.id; session.trimSelectedPiece(.end, byFrames: 1) }
             }
         }
+    }
+
+    /// A clip's render bar along what shows of it, which runs from `x0` to
+    /// `x1` across.
+    private func renderBar(_ clipID: UUID, x0: CGFloat, x1: CGFloat) -> some View {
+        let from = max(x0, 0), to = min(x1, width)
+        return ClipRenderBar(clipID: clipID)
+            .frame(width: max(1, to - from))
+            .offset(x: from - x0)
     }
 
     private struct Tile {

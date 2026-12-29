@@ -666,6 +666,15 @@ A click or a drag along the ruler moves the playhead. With it clicked, the
 left and right arrows move it a frame, ten with Shift, and VoiceOver
 adjusts it as the playhead.
 
+Each clip shown has its **render bar** along its bottom edge while some
+of it is still to be rendered, as on the timeline
+([rendering.md](rendering.md#render-cache-implemented)): on the row of clips, in the
+Motion Designer on its footage, and in the Keyframe Designer, which has no
+row of clips, along the bottom of the graph's time row, between the
+clip's brackets (`ClipRenderBar`). The Pattern Designer's timeline is the
+editor's, with its bars. Beat Match works on a song, which isn't
+rendered.
+
 The playhead **stays inside the clip** while a designer works on one,
 however it is moved: the ruler, the arrows, Home and End, the viewer's own
 controls, VoiceOver, or playing, which stops on the clip's last frame and

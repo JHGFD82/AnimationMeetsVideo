@@ -36,6 +36,35 @@ struct DesignMenuTests {
         }
     }
 
+    /// Whether a render bar with nothing rendered yet is drawn in the card
+    /// over `window`: a stretch of its color, long and unbroken.
+    private static func showsRenderBar(in window: NSWindow) -> Bool {
+        guard let card = DraftCard.shown(over: window), let view = window.contentView, !card.frame.isNull,
+              let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+        else { return false }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        // Read as bytes: asking for each pixel's color takes seconds.
+        guard let bytes = picture.bitmapData, picture.bitsPerSample == 8, !picture.isPlanar,
+              let wanted = NSColor(Design.statusPending).usingColorSpace(picture.colorSpace)
+        else { return false }
+        let first = picture.bitmapFormat.contains(.alphaFirst) ? 1 : 0, step = picture.bitsPerPixel / 8
+        let color = [wanted.redComponent, wanted.greenComponent, wanted.blueComponent].map { Int(($0 * 255).rounded()) }
+        let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        let area = card.frame.applying(CGAffineTransform(scaleX: scale, y: scale))
+            .intersection(CGRect(x: 0, y: 0, width: picture.pixelsWide, height: picture.pixelsHigh))
+        // The bar is 3 points high, so no row of it is missed.
+        for y in stride(from: Int(area.minY), to: Int(area.maxY), by: 2) {
+            var run = 0
+            for x in stride(from: Int(area.minX), to: Int(area.maxX), by: 4) {
+                let pixel = bytes + y * picture.bytesPerRow + x * step + first
+                let off = abs(Int(pixel[0]) - color[0]) + abs(Int(pixel[1]) - color[1]) + abs(Int(pixel[2]) - color[2])
+                run = off < 20 ? run + 4 : 0
+                if CGFloat(run) > 40 * scale { return true }
+            }
+        }
+        return false
+    }
+
     @Test func eachDesignerOpensOnTheClipSelected() async throws {
         let state = ProjectState(.empty)
         let history = ProjectHistory(project: state.value)
@@ -79,6 +108,10 @@ struct DesignMenuTests {
             open(try #require(menu.actions, "no actions to open \(name)"))
             try await harness.settle(500)
             #expect(DraftCard.shown(over: harness.window)?.title.hasPrefix(name) == true, "\(name) didn't open")
+            // The clip is still to be rendered, with nowhere to put the
+            // render, and says so in the designer as on the timeline.
+            try await waitUntil("the render bar in the \(name)") { Self.showsRenderBar(in: harness.window) }
+            harness.keepPicture("render-bar-\(name)")
             // It rests while one is open.
             #expect(menu.actions == nil)
             harness.key(code: 47, characters: ".", flags: .command)

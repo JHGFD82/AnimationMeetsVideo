@@ -5,7 +5,8 @@ import SwiftUI
 /// the plot under it: clicking or dragging along it moves the playhead
 /// there, on a frame, whether or not the graphs skim. With the focus, the
 /// left and right arrows move the playhead a frame (ten with Shift), and
-/// VoiceOver adjusts it a frame at a time.
+/// VoiceOver adjusts it a frame at a time. In the Keyframe Designer, which
+/// has no row of clips, the clip's render bar is along its bottom.
 struct GraphTimeRow: View {
     let hud: KeyframeGraphHUDs
     let axis: ParameterTimeAxis
@@ -23,6 +24,7 @@ struct GraphTimeRow: View {
         .frame(height: Self.height)
         .background(Color.black.opacity(isFocused ? 0.35 : 0.25))
         .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+        .overlay(alignment: .bottomLeading) { renderBar }
         // The arrows are the row's while it has the focus, so it says so.
         .overlay {
             Rectangle()
@@ -54,6 +56,17 @@ struct GraphTimeRow: View {
             case .increment: step(frames: 1)
             case .decrement: step(frames: -1)
             @unknown default: break
+            }
+        }
+    }
+
+    /// The clip's render bar, along what shows of its frames.
+    @ViewBuilder private var renderBar: some View {
+        if let clip = axis.clip {
+            let ends = [layout.x(axis.span.lowerBound), layout.x(axis.span.upperBound)]
+                .map { $0.clamped(between: layout.plot.minX, and: layout.plot.maxX) }
+            if ends[1] > ends[0] {
+                ClipRenderBar(clipID: clip.id).frame(width: ends[1] - ends[0]).offset(x: ends[0])
             }
         }
     }

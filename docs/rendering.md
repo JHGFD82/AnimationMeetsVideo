@@ -981,7 +981,8 @@ what is held before and after a critical warning.
   piece as needing a render (orange), rendering (filling in green),
   rendered (green) or failed (red); stretches that need no render show nothing. Each clip
   that takes part in a piece still to render has a progress bar along its
-  bottom edge until all of its pieces are done. Clips inside a nested
+  bottom edge until all of its pieces are done, on the timeline and in
+  the designers. Clips inside a nested
   timeline count toward the nested timeline's clip, and clips an
   adjustment layer reaches count toward the adjustment clip.
 
