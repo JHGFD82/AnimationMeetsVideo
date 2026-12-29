@@ -64,7 +64,6 @@ struct TransitionsProbe {
     }
 
     /// The timeline, with `kind` at both ends and the cut, or with none.
-    @MainActor
     static func project(_ kind: TransitionKind?, outlines: URL, disc: URL) throws -> EditingProject {
         func media(_ url: URL) -> MediaClip {
             MediaClip(name: url.lastPathComponent, kind: .video, url: url, duration: CMTime(value: CMTimeValue(frames), timescale: 24),

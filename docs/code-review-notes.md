@@ -205,7 +205,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F244 | Each time the playhead rested, the scrub cache read its whole nine seconds again, frames it held too and those behind the playhead first | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ScrubCacheTests`, `CancellationStress` | nonblocking |
 | F245 | Each save, and opening a project, read `project.json` back and hashed it on the main thread | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ProjectFileMonitorTests` | nonblocking |
 | F246 | Each step of a value drag worked out what the picture shows three times, once for the step before, and compiled every sound curve in the project though none had changed | 9 | performance | 4 | code-verified, not measured | fixed | this entry's commit · `ViewerPipelineTests`, `AudioLevelTests` | nonblocking |
-| F247 | Two of `LoopTurnerTests` failed now and then in whole-suite runs, and so blocked commits: a turn the busy Mac left to a seek, as designed, was counted against the turner | 9 | tests | 4 | seen in 6 whole-suite runs, one of `main`; never alone | fixed | `2894f64`, `46fb8fe` · `LoopTurnerTests` | nonblocking |
+| F247 | Two of `LoopTurnerTests` failed now and then in whole-suite runs, and so blocked commits: a turn the busy Mac left to a seek, as designed, was counted against the turner | 9 | tests | 4 | seen in 6 whole-suite runs, one of `main`; never alone | fixed | `2894f64`, `46fb8fe`, and the commit of 2026-12-29 · `LoopTurnerTests` | nonblocking |
 | F248 | With sound, four turns of a 2 s loop came to about 0.18 s less than was played, no seek among them: a turn may cut the loop's end short | 9 | timing | 3 | seen twice (whole-suite runs of 2026-12-28), not looked into | open | | nonblocking |
 | F249 | An export whose sound read AVFoundation never ended went on for good, and Stop couldn't end it; seen with a sped-up clip changing pitch at the timeline's very end, whose read had 40 ms to drain in | 9 | export | 2 | reproduced (`ExportSoundStallProbe`, 56 of 60 reads) | fixed | this entry's commit · `StalledExportReadTests`, `RetimedSoundFlushTests`, `ExportSoundStallProbe` | blocking |
 | F250 | A movie export stalled in AVFoundation's export session, on a clip played backwards at -37.5% | 9 | export | 2 | seen once (a whole-suite run of `main`, 2026-12-28) | open | | blocking |
@@ -5502,10 +5502,17 @@ lead is the main actor, which that suite shares: a turn is armed on it
 Each time now prints the longest it was held up: 0.98 s, the one time
 since that a turn was missed unforced, and the retry passed. So a long
 stop of the app's own main thread costs a turn as well, and arming sooner
-(`LoopTurner.armLead`) would be the thing to try. *Not explained:* another
-failure of `itTurnsWithoutAJump`, once in a whole-suite run, where a turn
-didn't come in 20 s and the player was outside the loop. A seek in a
-turn's place is neither, and both still fail the test.
+(`LoopTurner.armLead`) would be the thing to try. *Since explained
+(2026-12-29):* another failure of `itTurnsWithoutAJump`, where a turn
+didn't come in 20 s and the player was outside the loop, came back in two
+whole-suite runs in a row once a new suite had changed the tests' order.
+The main actor was held for 3 s and more, so the player ran from the
+loop's end to the clip's, 3 s later, and stopped. Sampled, what held it
+was `aTransitionChangesOnlyItsOwnFramesAndASeekDrawsItTheSame`, which
+compared its frames there: 12.8 s in one 20 s stretch, where no other
+test took over 1.8 s in any. Run beside it alone, the loop's test failed 3
+times of 3. *Fixed:* it compares them off the main actor, and the loop's
+test beside it passes 3 of 3.
 
 **F248 — *(open)* Turns with sound may come early.** Two passing runs
 measured -0.176 and -0.181 s over four turns with sound, where others

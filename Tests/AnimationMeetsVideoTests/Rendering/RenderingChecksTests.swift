@@ -159,9 +159,10 @@ import Testing
     /// (`TransitionsProbe`): the frames outside them are the timeline's
     /// without them, a frame drawn alone after a seek is the frame drawn in
     /// playback order, and the timeline keeps its length. Measured for all
-    /// 25 kinds: both 0.
+    /// 25 kinds: both 0. Not on the main actor: comparing the frames takes
+    /// seconds, and held up the players of the tests beside it (F247).
     @Test(arguments: [TransitionKind.matteWipe, .push, .cube, .glitch])
-    @MainActor func aTransitionChangesOnlyItsOwnFramesAndASeekDrawsItTheSame(_ kind: TransitionKind) async throws {
+    func aTransitionChangesOnlyItsOwnFramesAndASeekDrawsItTheSame(_ kind: TransitionKind) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let (outlines, disc) = try await TransitionsProbe.movies(in: root)
