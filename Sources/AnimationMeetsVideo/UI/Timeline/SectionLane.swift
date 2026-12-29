@@ -62,6 +62,9 @@ struct SectionLane: View {
     @State private var isNewSection = false
     @State private var draftName = ""
     @FocusState private var isNameFocused: Bool
+    /// The press that last selected a section (`ClickKeys.pressNumber`), so
+    /// the drag after it doesn't select again.
+    @State private var heardPress: Int?
     /// The timecode over the pointer while a section or an edge of it is
     /// dragged.
     @Environment(DragTimecodeReadout.self) private var readout: DragTimecodeReadout?
@@ -174,12 +177,15 @@ struct SectionLane: View {
         // Selecting happens on the mouse-down itself. SwiftUI's tap gestures
         // held a single click back while they waited to see whether a
         // second one followed. The system's click count gives the
-        // double-click, with the user's own double-click interval.
+        // double-click, with the user's own double-click interval. Each
+        // press is told apart by its number rather than by the event being
+        // handled, which may be a later one on a busy Mac.
         .simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named(space)).onChanged { _ in
-                guard let event = NSApp.currentEvent, event.type == .leftMouseDown else { return }
+                guard heardPress != ClickKeys.pressNumber else { return }
+                heardPress = ClickKeys.pressNumber
                 onSelect(section.id)
-                if event.clickCount == 2 { beginRename(section.id, name: section.name) }
+                if ClickKeys.clickCount == 2 { beginRename(section.id, name: section.name) }
             }
         )
         .contextMenu {

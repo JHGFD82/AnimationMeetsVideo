@@ -7,10 +7,12 @@ import SwiftUI
 struct TimelineLoopLane: View {
     let parent: TimelineView
     let width: CGFloat
+    /// Handed over as `TimelineSectionLane.selectedID` is.
+    let isSelected: Bool
 
     var body: some View {
         let model = parent.viewportModel
-        parent.loopBar(viewport: parent.viewport(width: width))
+        parent.loopBar(viewport: parent.viewport(width: width), isSelected: isSelected)
             .frame(width: width, height: LoopBar.height)
             .rubberBandStretch(model.zoomBand)
             .rubberBandScroll(model.scrollBand, length: model.trackAreaWidth)
@@ -55,7 +57,7 @@ struct TimelineLoopVisibility: View {
 // turns the loop on or off with it (`TimelineLoopVisibility`). See
 // docs/loop-region.md.
 extension TimelineView {
-    func loopBar(viewport: TimelineViewport) -> some View {
+    func loopBar(viewport: TimelineViewport, isSelected: Bool) -> some View {
         let tolerance = snapTolerance(viewport)
         let loop = playback.loop
         return LoopBar(
@@ -70,7 +72,7 @@ extension TimelineView {
             onAdjust: { loop.adjust(to: $0) },
             onRemove: { deleteLoop() },
             onToggle: { toggleLoop() },
-            isSelected: isLoopSelected,
+            isSelected: isSelected,
             onSelect: { selectLoop() },
             onSetColor: { loop.setColor($0) },
             onPickColor: { loop.pickColor() }

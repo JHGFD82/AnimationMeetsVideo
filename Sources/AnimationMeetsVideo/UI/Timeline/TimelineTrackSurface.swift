@@ -74,7 +74,7 @@ extension TimelineView {
                                 .padding(.leading, Design.Space.step)
                                 .frame(width: labelColumnWidth, height: LoopBar.height, alignment: .leading)
                                 .accessibilityHidden(true)
-                            TimelineLoopLane(parent: self, width: trackWidth)
+                            TimelineLoopLane(parent: self, width: trackWidth, isSelected: isLoopSelected)
                         }
                     }
                     if partsLoopFromSections {
@@ -88,7 +88,7 @@ extension TimelineView {
                                 .foregroundStyle(Design.textTertiary)
                                 .padding(.leading, Design.Space.step)
                                 .frame(width: labelColumnWidth, height: SectionLane.height, alignment: .leading)
-                            TimelineSectionLane(parent: self, width: trackWidth)
+                            TimelineSectionLane(parent: self, width: trackWidth, selectedID: selectedSectionID)
                         }
                     }
                 }
@@ -162,7 +162,7 @@ extension TimelineView {
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .topLeading) {
             if hasRail {
-                TimelineTrackOverlay(parent: self, width: trackWidth, height: trackHeight)
+                TimelineTrackOverlay(parent: self, width: trackWidth, height: trackHeight, beatMarkersVersion: beatMarkersVersion)
                     .offset(x: labelColumnWidth)
                     .allowsHitTesting(false)
             }
@@ -286,10 +286,15 @@ struct TimelineRulerLane: View {
 struct TimelineSectionLane: View {
     let parent: TimelineView
     let width: CGFloat
+    /// The timeline's own state, handed over rather than read from `parent`:
+    /// `TimelineView`'s `==` can't tell a change of its state, so with that
+    /// alone the lane went on showing the section selected before, or none,
+    /// until a clip was selected or let go.
+    let selectedID: UUID?
 
     var body: some View {
         let model = parent.viewportModel
-        parent.sectionLane(viewport: parent.viewport(width: width))
+        parent.sectionLane(viewport: parent.viewport(width: width), selectedID: selectedID)
             .rubberBandStretch(model.zoomBand)
             .rubberBandScroll(model.scrollBand, length: model.trackAreaWidth)
             .clipped()
@@ -304,6 +309,9 @@ struct TimelineTrackOverlay: View {
     let parent: TimelineView
     let width: CGFloat
     let height: CGFloat
+    /// So that other beats redraw it: they are the timeline's own state, as
+    /// `TimelineSectionLane.selectedID` is.
+    let beatMarkersVersion: UInt64
 
     var body: some View {
         let model = parent.viewportModel

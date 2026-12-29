@@ -681,12 +681,12 @@ struct TimelineView: View {
 
     // MARK: - Sections and layers
 
-    func sectionLane(viewport: TimelineViewport) -> some View {
+    func sectionLane(viewport: TimelineViewport, selectedID: UUID?) -> some View {
         let tolerance = snapTolerance(viewport)
         return SectionLane(
             sections: timeline.sections,
             viewport: viewport,
-            selectedID: selectedSectionID,
+            selectedID: selectedID,
             snap: { [liveSnap] time, owner in liveSnap.targets?.nearest(to: time, within: tolerance, excluding: owner, framed: true) },
             resolveMove: { id, start in project.resolvedSectionMove(id, in: timelineID, to: start) },
             resolveEdge: { id, edge, time in project.resolvedSectionEdge(id, edge: edge, in: timelineID, to: time) },
