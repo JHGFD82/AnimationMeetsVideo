@@ -434,7 +434,9 @@ video depends on the music, so clips follow it.
 - **One clip, one song.** A clip that runs across two songs follows the
   one under its frame; to tie the rest to the second song, cut it.
 - Footage that would be covered by a clip following its song is pushed
-  later on its layer, and attached again where it lands.
+  later on its layer, and attached again where it lands. That is the only
+  thing that pushes an attached clip: one put on its layer goes around it
+  ([timeline.md](timeline.md), "Clips tied to the music hold still").
 - Moving, trimming, slipping or retiming a clip attaches it again where it
   now sits, as does being pushed aside. Moving a song and its footage
   together keeps both where they were put.

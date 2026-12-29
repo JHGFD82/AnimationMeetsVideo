@@ -123,8 +123,9 @@ extension EditingProject {
 
     /// Pastes a copy of `bundle`'s clip at `start`, landing as a clip moved
     /// there would: inside a clip it goes to the nearer edge, and the clips
-    /// from there on move right to make room. It goes onto `layerID` when
-    /// that layer takes it, else back onto the layer it came from when it
+    /// from there on move right to make room, but for those tied to the
+    /// music (`insertion`). It goes onto `layerID` when
+    /// that layer takes it and has room there, else back onto the layer it came from when it
     /// is in this timeline, else onto a new layer of its kind at the top.
     /// Returns where it went; nil when it can't go into this timeline.
     @discardableResult
@@ -143,10 +144,12 @@ extension EditingProject {
         if fillsOneFrame { clip = throughoutPattern(clip, in: timeline) }
 
         let candidates = [layerID, bundle.timelineID == timelineID ? bundle.layerID : nil].compactMap { $0 }
-        if let target = candidates.compactMap({ id in timeline.layers.firstIndex(id: id) })
-            .first(where: { layer(timeline.layers[$0], accepts: clip) && (!fillsOneFrame || timeline.layers[$0].clips.isEmpty) }) {
+        for target in candidates.compactMap({ id in timeline.layers.firstIndex(id: id) })
+        where layer(timeline.layers[target], accepts: clip) && (!fillsOneFrame || timeline.layers[target].clips.isEmpty) {
             var others = timeline.layers[target].clips
-            let move = insertion(lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: fillsOneFrame ? .zero : start)
+            guard let move = insertion(
+                lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: fillsOneFrame ? .zero : start
+            ) else { continue }
             others.makeRoom(for: move)
             clip.startOffset = move.start
             others.append(clip)

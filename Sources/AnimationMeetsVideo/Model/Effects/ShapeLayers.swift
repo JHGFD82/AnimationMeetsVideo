@@ -203,7 +203,8 @@ extension EditingProject {
     }
 
     /// Puts a graphic clip on the layer at `lIndex`, landing as a clip
-    /// moved there would; nil when the layer can't take it.
+    /// moved there would; nil when the layer can't take it, or has no room
+    /// there.
     private mutating func place(_ clip: TimelineClip, onLayerAt lIndex: Int, in tIndex: Int, at start: CMTime) -> (layerID: UUID, clipID: UUID)? {
         var clip = clip
         let timeline = timelines[tIndex]
@@ -211,9 +212,9 @@ extension EditingProject {
         guard self.layer(layer, accepts: clip) else { return nil }
         if layer.clips.isEmpty { clip = throughoutPattern(clip, in: timeline) }
         var others = layer.clips
-        let move = insertion(
+        guard let move = insertion(
             lasting: clip.placedDuration, frameLocked: isFrameLocked(clip), among: others, in: timeline, at: others.isEmpty && timeline.isPattern ? .zero : start
-        )
+        ) else { return nil }
         others.makeRoom(for: move)
         clip.startOffset = move.start
         others.append(clip)

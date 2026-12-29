@@ -351,7 +351,23 @@ extension TimelineView {
     func resolveGroupMove(_ delta: CMTime, from layerID: UUID, pointer: CGPoint?) -> GroupMovePreview {
         guard !timeline.isOnePicture else { return GroupMovePreview(delta: .zero) }
         let live = host.readProject()
-        var move = GroupMovePreview(delta: live.groupMoveDelta(groupSelection, in: timelineID, toward: delta))
+        let copying = NSEvent.modifierFlags.contains(.option)
+        /// Clear of the clips tied to the music, which stay where they are.
+        func landing(across shift: LayerShift?) -> CMTime? {
+            live.groupMoveDelta(groupSelection, in: timelineID, toward: delta, across: shift, copying: copying)
+        }
+        var move = resolveGroupShift(from: layerID, pointer: pointer, in: live, delta: landing(across: nil) ?? .zero)
+        guard let shift = move.shift else { return move }
+        // Without room on the layers they were taken to, they keep theirs.
+        guard let delta = landing(across: shift) else {
+            return GroupMovePreview(delta: move.delta, edge: move.edge)
+        }
+        move.delta = delta
+        return move
+    }
+
+    private func resolveGroupShift(from layerID: UUID, pointer: CGPoint?, in live: EditingProject, delta: CMTime) -> GroupMovePreview {
+        let move = GroupMovePreview(delta: delta)
         guard let pointer, let timeline = live.timeline(id: timelineID) else { return move }
         guard let under = otherLayer(at: pointer, than: layerID) else {
             let kind = timeline.layer(id: layerID)?.kind
@@ -459,6 +475,10 @@ extension TimelineView {
             )
         }
         // One alone goes as a drag of it does, which keeps it selected.
+        let project = host.readProject()
+        guard project.groupMoveDelta(ids, in: timelineID, toward: .zero, across: shift) != nil else {
+            return RefusalNotice.shared.tell("There's no room on that layer: the clips there are tied to the music and stay where they are.")
+        }
         if ids.count == 1, let id = ids.first, let clip = top.clips.first(id: id) {
             guard shift.newLayerAt == nil else {
                 return host.dispatch(.moveClipToNewLayer(

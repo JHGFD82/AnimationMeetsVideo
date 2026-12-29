@@ -93,6 +93,7 @@ extension TimelineView {
             return ClipMovePreview(start: start, layerID: nil, offsetY: 0)
         }
         let target = under
+        let copying = NSEvent.modifierFlags.contains(.option)
         if let target, let landed = live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, onto: target.id, to: start),
            let targetRow = rows[target.id] {
             return ClipMovePreview(
@@ -107,9 +108,15 @@ extension TimelineView {
         if target == nil, let timeline = live.timeline(id: timelineID), let past = edgePassed(at: pointer, by: { project.layerKind($0, accepts: clip) }) {
             return resolveMove(clip, from: fromLayer, row: fromRow, past: past, in: timeline, of: live, to: start)
         }
-        return live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, to: start).map {
-            ClipMovePreview(start: $0.start, layerID: nil, offsetY: 0, pushed: pushed(on: liveLayer(fromLayer), by: $0, excluding: clip.id))
+        if let landed = live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: layerID, to: start, copying: copying) {
+            return ClipMovePreview(start: landed.start, layerID: nil, offsetY: 0, pushed: pushed(on: liveLayer(fromLayer), by: landed, excluding: clip.id))
         }
+        // No room for a copy beside clips tied to the music: on a new layer,
+        // when it was dropped.
+        guard copying, let landed = live.insertion(
+            lasting: clip.placedDuration, frameLocked: live.isFrameLocked(clip), among: [], in: timeline, at: start
+        ) else { return nil }
+        return ClipMovePreview(start: landed.start, layerID: nil, offsetY: 0, newLayer: NewLayerPlace(kind: fromLayer.kind))
     }
 
     /// Where a clip held past the edge of an area's layers lands: on the
@@ -125,11 +132,10 @@ extension TimelineView {
             place: place, distance: past.distance, give: past.give, room: edges.room,
             givesWay: timeline.gainsLayer(at: place, movingClips: [clip.id], copying: NSEvent.modifierFlags.contains(.option))
         )
-        if pull.isOpen {
-            let landed = live.insertion(
-                lasting: clip.placedDuration, frameLocked: live.isFrameLocked(clip), among: [], in: timeline, at: start,
-                earliest: place.kind == .music ? CMTimeMinimum(.zero, clip.startOffset) : .zero
-            )
+        if pull.isOpen, let landed = live.insertion(
+            lasting: clip.placedDuration, frameLocked: live.isFrameLocked(clip), among: [], in: timeline, at: start,
+            earliest: place.kind == .music ? CMTimeMinimum(.zero, clip.startOffset) : .zero
+        ) {
             return ClipMovePreview(
                 start: landed.start, layerID: nil, offsetY: edges.newRowOffset(at: past.end, from: fromRow, in: fromLayer.kind),
                 newLayer: place, newLayerHasRow: true, edge: pull
@@ -146,7 +152,8 @@ extension TimelineView {
                 pushed: pushed(on: outer, by: landed, excluding: clip.id), edge: pull, pulled: pulled
             )
         }
-        // That layer doesn't take it (an adjustment layer): its own.
+        // That layer doesn't take it (an adjustment layer, or one without
+        // room): its own.
         return live.resolvedMove(ofMoving: clip.id, in: timelineID, layer: fromLayer.id, to: start).map {
             ClipMovePreview(
                 start: $0.start, layerID: nil, offsetY: 0,

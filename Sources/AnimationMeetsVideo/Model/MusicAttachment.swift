@@ -23,6 +23,10 @@ struct MusicAttachment: Equatable {
 }
 
 extension TimelineClip {
+    /// Whether the clip is tied to a moment of the music now, and so stays
+    /// there when something is put on its layer (`EditingProject.insertion`).
+    var isHeldByMusic: Bool { followsMusic && music != nil }
+
     /// The frame that ties the clip to the music: `chosen` while the clip
     /// still plays it, else the first frame it plays (the end of its trim
     /// when it plays backwards).
@@ -261,7 +265,7 @@ extension EditingProject {
     }
 
     /// The clips of a layer with `followers` (those that followed their
-    /// songs, or were moved together) kept where they are, and the rest
+    /// songs, or were moved together, with those that hold still) kept where they are, and the rest
     /// pushed later, in order, past any they would overlap. Pushed clips
     /// are attached again where they land.
     func makingRoom(for followers: Set<UUID>, among clips: [TimelineClip], in timeline: Timeline) -> [TimelineClip] {

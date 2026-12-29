@@ -320,26 +320,35 @@ extension EditingProject {
     /// nearer edge, so a clip can go between two others or before the
     /// first. When it doesn't fit there, everything on the layer from the
     /// landing point on moves right just far enough to make room, keeping
-    /// the gaps between those clips. The timeline shows this while
+    /// the gaps between those clips. Clips tied to the music never move for
+    /// it: see `insertion`. Its own layer always has the place it came
+    /// from; another without room is nil. The timeline shows this while
     /// dragging, so the drop lands where the clip was shown.
+    ///
+    /// `copying`, the clip stays where it is and a copy lands: one tied to
+    /// the music is in the way like any other, and its own layer can be
+    /// without room too.
     func resolvedMove(
         ofMoving id: UUID,
         in timelineID: UUID,
         layer layerID: UUID,
         onto targetLayerID: UUID? = nil,
-        to proposedStart: CMTime
+        to proposedStart: CMTime,
+        copying: Bool = false
     ) -> ClipMove? {
         guard let (timeline, moving, sameLayer) = placementContext(id, in: timelineID, layer: layerID) else { return nil }
         let others: [TimelineClip]
+        var ownStart: CMTime?
         if let targetLayerID, targetLayerID != layerID {
             guard let target = timeline.layer(id: targetLayerID), layer(target, accepts: moving) else { return nil }
             others = target.clips
         } else {
-            others = sameLayer
+            others = copying && moving.isHeldByMusic ? sameLayer + [moving] : sameLayer
+            if !copying { ownStart = moving.startOffset }
         }
         return insertion(
             lasting: moving.placedDuration, frameLocked: isFrameLocked(moving), among: others, in: timeline, at: proposedStart,
-            earliest: timeline.layer(id: targetLayerID ?? layerID)?.earliestStart ?? .zero
+            earliest: timeline.layer(id: targetLayerID ?? layerID)?.earliestStart ?? .zero, ownStart: ownStart
         )
     }
 
@@ -347,12 +356,21 @@ extension EditingProject {
     /// lands among `others` on a layer, and what moves aside for it, by the
     /// rule `resolvedMove` describes. Shared by moving a clip and by
     /// dropping media from the browser, so both land alike.
+    ///
+    /// Clips tied to the music stay on their moments of it: where making
+    /// room would move one, nothing moves, and it goes to the nearest gap
+    /// it fits in (`gapStart`). That gap has to be beside the clip it was
+    /// dropped in, or overlap where it was dropped; nil without one, since
+    /// it would land out of sight of the pointer. `ownStart`, where a clip
+    /// moving on its own layer was, is always such a gap.
     func insertion(
         lasting length: CMTime, frameLocked locked: Bool, among others: [TimelineClip], in timeline: Timeline, at proposedStart: CMTime,
-        earliest: CMTime = .zero
-    ) -> ClipMove {
-        var start = timeline.placementTime(CMTimeMaximum(earliest, proposedStart), .nearest, frameLocked: locked)
-        if let under = others.first(where: { $0.startOffset < start && start < $0.endOffset }) {
+        earliest: CMTime = .zero, ownStart: CMTime? = nil
+    ) -> ClipMove? {
+        let asked = timeline.placementTime(CMTimeMaximum(earliest, proposedStart), .nearest, frameLocked: locked)
+        var start = asked
+        let under = others.first(where: { $0.startOffset < asked && asked < $0.endOffset })
+        if let under {
             let toStart = CMTimeSubtract(start, under.startOffset)
             let toEnd = CMTimeSubtract(under.endOffset, start)
             start = toStart < toEnd
@@ -368,7 +386,43 @@ extension EditingProject {
         if push > .zero, followers.contains(where: isFrameLocked) {
             push = timeline.frameAligned(push, .up)
         }
+        if push > .zero, followers.contains(where: \.isHeldByMusic) {
+            guard let gap = gapStart(
+                lasting: length, frameLocked: locked, among: others, in: timeline, near: asked, earliest: earliest, ownStart: ownStart
+            ) else { return nil }
+            let isBesideIt = under.map {
+                gap == timeline.placementTime($0.endOffset, .up, frameLocked: locked)
+                    || gap == timeline.placementTime(CMTimeSubtract($0.startOffset, length), .down, frameLocked: locked)
+            } ?? false
+            guard ownStart != nil || isBesideIt || CMTimeAbsoluteValue(CMTimeSubtract(gap, asked)) < length else { return nil }
+            return ClipMove(start: gap, pushFrom: gap, push: .zero)
+        }
         return ClipMove(start: start, pushFrom: start, push: push)
+    }
+
+    /// The start nearest `asked` where something `length` long fits between
+    /// `others`, none of them moving: the earlier of two as near. Nil only
+    /// where nothing is free, which after the last of them always is.
+    private func gapStart(
+        lasting length: CMTime, frameLocked locked: Bool, among others: [TimelineClip], in timeline: Timeline, near asked: CMTime,
+        earliest: CMTime, ownStart: CMTime?
+    ) -> CMTime? {
+        // Where it was fits however its edges were rounded.
+        var best = ownStart
+        func consider(_ start: CMTime) {
+            guard let known = best else { return best = start }
+            let (new, old) = (CMTimeAbsoluteValue(CMTimeSubtract(start, asked)), CMTimeAbsoluteValue(CMTimeSubtract(known, asked)))
+            if new < old || new == old && start < known { best = start }
+        }
+        var free = earliest
+        for clip in others.sorted(by: { $0.startOffset < $1.startOffset }) {
+            let lower = timeline.placementTime(free, .up, frameLocked: locked)
+            let upper = timeline.placementTime(CMTimeSubtract(clip.startOffset, length), .down, frameLocked: locked)
+            if lower <= upper { consider(CMTimeMinimum(CMTimeMaximum(asked, lower), upper)) }
+            free = CMTimeMaximum(free, clip.endOffset)
+        }
+        consider(CMTimeMaximum(asked, timeline.placementTime(free, .up, frameLocked: locked)))
+        return best
     }
 
     /// Where a moved clip lands; see `resolvedMove`.
@@ -380,29 +434,6 @@ extension EditingProject {
         to proposedStart: CMTime
     ) -> CMTime? {
         resolvedMove(ofMoving: id, in: timelineID, layer: layerID, onto: targetLayerID, to: proposedStart)?.start
-    }
-
-    /// The nearest start to `proposedStart` where `clip` fits among `others`
-    /// on the timeline's grid, or nil if there is no gap big enough.
-    func freeStart(for moving: TimelineClip, among others: [TimelineClip], in timeline: Timeline, near proposedStart: CMTime) -> CMTime? {
-        let locked = isFrameLocked(moving)
-        let length = moving.placedDuration
-        var candidate = timeline.placementTime(CMTimeMaximum(.zero, proposedStart), .nearest, frameLocked: locked)
-
-        for _ in 0...others.count {
-            guard let blocker = others.first(where: { candidate < $0.endOffset && CMTimeAdd(candidate, length) > $0.startOffset }) else {
-                return candidate
-            }
-            let before = timeline.placementTime(CMTimeSubtract(blocker.startOffset, length), .down, frameLocked: locked)
-            let after = timeline.placementTime(blocker.endOffset, .up, frameLocked: locked)
-            if before >= .zero,
-               CMTimeAbsoluteValue(CMTimeSubtract(candidate, before)) < CMTimeAbsoluteValue(CMTimeSubtract(candidate, after)) {
-                candidate = before
-            } else {
-                candidate = after
-            }
-        }
-        return nil
     }
 
     /// The clip after dragging its leading edge toward `proposedTrimStart`.

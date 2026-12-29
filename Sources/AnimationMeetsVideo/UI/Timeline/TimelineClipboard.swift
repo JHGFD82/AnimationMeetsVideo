@@ -190,12 +190,12 @@ extension TimelineView {
             guard let layerID, let clipID else { return }
             host.dispatch(.deleteClip(layer: layerID, clip: clipID))
         case .duplicate:
-            guard let layerID, let clipID else { return }
-            var copy: TimelineClip?
+            guard let clipID else { return }
+            var copy: (clip: TimelineClip, layer: TimelineLayer)?
             host.dispatch(.editProject { project in
-                copy = project.duplicateClip(clipID, in: timelineID).flatMap { project.clipAndLayer($0, in: timelineID)?.clip }
+                copy = project.duplicateClip(clipID, in: timelineID).flatMap { project.clipAndLayer($0, in: timelineID) }
             })
-            if let copy { host.dispatch(.selectClip(layer: layerID, clip: copy)) }
+            if let copy { host.dispatch(.selectClip(layer: copy.layer.id, clip: copy.clip)) }
         }
     }
 }

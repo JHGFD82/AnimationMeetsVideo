@@ -192,7 +192,7 @@ import Testing
         let layerID = try #require(first).layerID
         let timeline = try #require(project.timeline(id: timelineID))
         let others = timeline.layers[0].clips
-        let move = project.insertion(lasting: t(24), frameLocked: true, among: others, in: timeline, at: t(10))
+        let move = try #require(project.insertion(lasting: t(24), frameLocked: true, among: others, in: timeline, at: t(10)))
         // Inside the clip, nearer its start: before it, pushing it 24 frames.
         #expect(move.start == t(0))
         #expect(move.push == t(24))

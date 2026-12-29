@@ -62,7 +62,8 @@ a layer that takes all of it, it lands as a clip moved there would
 (`addPieces(_:intoLayer:in:at:)`, by the same `insertion` rule as a move):
 inside a clip it goes to that clip's nearer edge, and the clips from there
 on move right just far enough to make room, shown moving while the drag is
-over the layer;
+over the layer. Clips tied to the music never move for it: it takes a gap
+beside them, and a layer without one there doesn't fit it;
 dropped anywhere in an area below its layers, an empty area included, it
 gets a new layer of that area's kind below the others, and dropped on an
 area's title bar one above them; anywhere else, where it doesn't fit,
@@ -951,6 +952,24 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   keeping the gaps between them (rounded up to a whole frame when any of
   them has pictures). Only that layer moves: other layers, keyframes and
   sections stay put.
+- **Clips tied to the music hold still.** One that follows the music (its
+  music point shows where) keeps its moment of the song whatever is put on
+  its layer: a clip moved, pasted, duplicated or copied there, or media, a
+  generator or an SVG dropped there. Where making room would move one,
+  nothing moves, and what is put down goes to the nearest gap it fits in
+  (`insertion`, `gapStart`), as retiming a clip stops at its neighbors.
+  The gap has to be beside the clip it was dropped in, or overlap where it
+  was dropped. Without one, a clip dragged from another layer stays on its
+  own, media goes on a new layer as where it doesn't fit, a paste or
+  duplicate gets a new layer at the same time, and so does an
+  Option-dragged copy, the names column lighting up to say so. On its own
+  layer a clip always has the place it came from. Several clips dragged
+  together stop beside those tied that aren't among them
+  (`groupMoveDelta(_:in:toward:across:)`), and stay on their layers when
+  the one they are over has no room. Clips with **Follow Music** off, and
+  those with no song under them, make room as above. The exceptions are
+  edits meant to move what follows: the Trim tool's ripple, a slip out of
+  footage, and a speed set in the inspector.
 - **A layer holds any number of clips.** Dragging a clip up or down onto
   another layer moves it there under the same rules. A layer left empty
   stays, so other clips can be moved into it.
@@ -1017,7 +1036,8 @@ dashed outline stays where the clip is, and on release a copy lands where
 the clip would have gone (`paste(_:in:onto:at:)`, or `paste(_:in:newLayer:
 at:)` over the layer names), the clip itself not moving. The place is the
 one a move would take, worked out as if the clip had left its own; a copy
-dropped over the clip pushes it right to make room. Over the layer names,
+dropped over the clip pushes it right to make room, unless it is tied
+to the music. Over the layer names,
 where the layer it would make has no row, it follows the pointer, and on
 release settles from there; with Reduce Motion it goes there at once. A trim is still drawn where it will land. The functions that work this out
 (`resolvedMove(ofMoving:…)`, `resolvedTrimStart(of:…)`,
@@ -1611,15 +1631,17 @@ clip.
   project referenced in place stays where it is.
 - **Paste** puts the clip at the playhead, landing as a clip moved there
   would: inside a clip it goes to the nearer edge, and later clips on the
-  layer move right to make room. It goes onto the selected clip's layer or
-  the selected layer when that takes it, else back onto the layer it came
+  layer move right to make room, but for clips tied to the music. It goes
+  onto the selected clip's layer or
+  the selected layer when that takes it and has room there, else back onto the layer it came
   from, else onto a new layer of its kind at the top. The pasted clip is
   selected and the playhead moves to its end, so pasting again lays the
   next copy after it. Clips paste into other timelines too, but a nested
   timeline never into itself or a timeline it contains, however deep; an
   effect input that would do that is taken off the pasted clip, which
   pastes without it.
-- **Duplicate** puts a copy right after the clip on its layer.
+- **Duplicate** puts a copy right after the clip on its layer, or on a
+  new layer where clips tied to the music leave no room for it.
 - **One clipboard.** Paste pastes what was copied last: copying effects
   after a clip makes ⌘V paste the effects, and the other way round
   (`EditorClipboard`). A copied clip also fills **Paste Effects**, which
@@ -1706,7 +1728,8 @@ The lasso's rectangle fades out when the button comes up.
   sound, songs and adjustment clips on their layers, and a layer of
   another sort under the pointer isn't counted. Shift keeps them all on
   their own layers. The dragged clip snaps as one moved alone
-  does; clips not picked that are in the way are pushed later. A song
+  does; clips not picked that are in the way are pushed later, but for those
+  tied to the music, which hold still. A song
   among them carries every clip attached to it, picked or not, since the
   music ties them (see "Following the music"); copying, deleting and the
   rest still act only on what is picked. **Option-dragging** one of them

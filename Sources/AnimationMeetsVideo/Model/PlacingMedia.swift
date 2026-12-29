@@ -120,8 +120,9 @@ extension EditingProject {
     /// Puts pieces on an existing layer, back to back, landing as a clip
     /// moved there would (`insertion(lasting:...)`): dropped inside a clip
     /// they go to its nearer edge, and the clips from there on move right
-    /// just far enough to make room. Nothing is added unless the layer is
-    /// the right kind for every piece; returns the new clips' IDs.
+    /// just far enough to make room, but for clips tied to the music.
+    /// Nothing is added unless the layer is the right kind for every piece
+    /// and has room; returns the new clips' IDs.
     /// `mutingSound` mutes video clips' sound, as for a new layer.
     @discardableResult
     mutating func addPieces(
@@ -165,7 +166,8 @@ extension EditingProject {
 
     /// The clips pieces would make on a layer (not yet placed), and where
     /// the run of them lands and what moves aside; nil for an unknown asset,
-    /// timeline or layer, or a layer of the wrong kind for any piece.
+    /// timeline or layer, a layer of the wrong kind for any piece, or one
+    /// without room there.
     func pieceInsertion(
         _ pieces: [MediaPiece], onLayer layerID: UUID, in timelineID: UUID, at start: CMTime, mutingSound: Bool = false
     ) -> ([TimelineClip], ClipMove)? {
@@ -186,8 +188,9 @@ extension EditingProject {
             if layer.clips.isEmpty { clips = fittedToCell(TimelineLayer(customName: nil, kind: layer.kind, clips: clips), in: timeline).clips }
         }
         let length = clips.reduce(CMTime.zero) { CMTimeAdd($0, $1.placedDuration) }
-        let move = insertion(lasting: length, frameLocked: clips.contains(where: isFrameLocked), among: layer.clips, in: timeline, at: start)
-        return (clips, move)
+        return insertion(
+            lasting: length, frameLocked: clips.contains(where: isFrameLocked), among: layer.clips, in: timeline, at: start
+        ).map { (clips, $0) }
     }
 
     /// The clips of a layer moving right for pieces dropped there: where
