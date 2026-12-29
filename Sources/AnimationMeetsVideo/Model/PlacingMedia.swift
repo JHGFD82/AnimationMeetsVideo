@@ -219,4 +219,24 @@ extension EditingProject {
         let added = Set(ids)
         return layer.clips.filter { added.contains($0.id) }
     }
+
+    /// Puts pieces on `layerID`, if they all fit there and suit it, or on
+    /// new layers of `newLayerKind` at `end` of its area, as the two
+    /// `addPieces` do. Those that were `binClipIDs` of the clip bin leave it
+    /// in the same step, so one Undo puts them back; none do when they
+    /// couldn't be placed. Returns where the first of them went, or nil.
+    mutating func placePieces(
+        _ pieces: [MediaPiece], in timelineID: UUID, onLayer layerID: UUID?, at time: CMTime, newLayerKind: LayerKind? = nil,
+        end: LayerEnd = .top, mutingSound: Bool = false, takingFromBin binClipIDs: [UUID] = []
+    ) -> (layerID: UUID, clipID: UUID)? {
+        var first: (layerID: UUID, clipID: UUID)?
+        if let layerID, let clipID = addPieces(pieces, intoLayer: layerID, in: timelineID, at: time, mutingSound: mutingSound)?.first {
+            first = (layerID, clipID)
+        } else if let made = addPieces(pieces, intoTimeline: timelineID, at: time, kind: newLayerKind, end: end, mutingSound: mutingSound),
+                  let clipID = made.clipIDs.first {
+            first = (made.layerID, clipID)
+        }
+        if first != nil { takeFromBin(binClipIDs) }
+        return first
+    }
 }

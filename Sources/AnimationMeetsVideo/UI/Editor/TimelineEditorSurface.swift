@@ -336,7 +336,7 @@ struct TimelineEditorSurface<Library: View>: View {
     private func useBinClips(_ ids: [UUID]) {
         let pieces = project.binPieces(ids)
         guard !pieces.isEmpty else { return }
-        place(pieces, onLayer: nil, at: .zero, newLayer: nil, takingFromBin: ids)
+        drops.place(pieces, onLayer: nil, at: .zero, newLayer: nil, takingFromBin: ids)
     }
 
     private var editor: some View {
@@ -711,34 +711,23 @@ struct TimelineEditorSurface<Library: View>: View {
     fileprivate func dropScenes(_ payloads: [MediaDragPayload], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace? = nil) -> Bool {
         activePanel.current = .timeline
         let dropped = MediaDragPayload(payloads)
-        return place(dropped.pieces, onLayer: layerID, at: time, newLayer: newLayer, takingFromBin: dropped.binClipIDs)
+        return drops.place(dropped.pieces, onLayer: layerID, at: time, newLayer: newLayer, takingFromBin: dropped.binClipIDs)
     }
 
-    /// Files dragged in from the Finder are imported into the library, then
-    /// placed whole as media dropped there would be. A kind they don't all
-    /// suit gives way to each file's own.
+    /// Files dragged in from the Finder (`TimelineDrops.drop`).
     fileprivate func dropFiles(_ urls: [URL], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?) {
-        let timelineID = timelineID
         activePanel.current = .timeline
-        // SVG files are drawn where they land, as shape layers, and don't
-        // go into the library (docs/graphic-layers.md, "SVG").
-        let vectors = MediaImportFlow.vectorFiles(urls)
-        if !vectors.isEmpty { dropVectors(vectors, onLayer: layerID, end: newLayer?.end ?? .top, at: time) }
-        let urls = urls.filter { !vectors.contains($0) }
-        guard !urls.isEmpty else { return }
-        Task {
-            guard let imported = await MediaImportFlow.importDropped(
-                urls, packageURL: renderer?.packageURL, project: shown, imports: imports, onError: { dropError = $0 }
-            ) else { return }
-            let pieces = imported.map { MediaPiece(assetID: $0.id, start: .zero, end: $0.duration) }
-            // Another timeline opened meanwhile: the files stay in the
-            // library rather than landing on one no longer shown (and
-            // taking the selection from the one that is).
-            guard (shownTimelineID ?? timelineID) == timelineID else { return }
-            if !place(pieces, onLayer: layerID, at: time, newLayer: newLayer), newLayer != nil {
-                place(pieces, onLayer: nil, at: time, newLayer: nil)
-            }
-        }
+        drops.drop(urls, onLayer: layerID, at: time, newLayer: newLayer)
+    }
+
+    /// Puts what is dropped, or added from the clip bin, on this timeline.
+    private var drops: TimelineDrops {
+        let timelineID = timelineID
+        return TimelineDrops(
+            project: shown, timelineID: timelineID, selection: $selection, mutesSound: mutesAddedSound,
+            isShown: { (shownTimelineID ?? timelineID) == timelineID },
+            packageURL: renderer?.packageURL, imports: imports, onError: { dropError = $0 }
+        )
     }
 
     private func reimportAsVideo(_ assetID: UUID) {
@@ -747,56 +736,6 @@ struct TimelineEditorSurface<Library: View>: View {
                 assetID, packageURL: renderer?.packageURL, project: shown, imports: imports, onError: { dropError = $0 }
             )
         }
-    }
-
-    /// Each SVG file read, as a clip drawing it at `time`: the first on
-    /// `layerID` where it can go there, the rest each on a new layer at the
-    /// top, or the bottom. The last made is selected.
-    private func dropVectors(_ urls: [URL], onLayer layerID: UUID?, end: LayerEnd, at time: CMTime) {
-        let timelineID = timelineID
-        Task {
-            let (arts, message) = await MediaImportFlow.readVectors(urls)
-            if let message { dropError = message }
-            guard (shownTimelineID ?? timelineID) == timelineID else { return }
-            var last: (layerID: UUID, clipID: UUID)?
-            for (index, art) in arts.enumerated() {
-                let made = if index == 0, let layerID {
-                    project.addVectorArt(art, to: timelineID, onLayer: layerID, at: time)
-                } else {
-                    project.addVectorLayer(
-                        art, to: timelineID, at: end == .bottom ? project.timeline(id: timelineID)?.layers.count ?? 0 : 0, from: time
-                    )
-                }
-                last = made ?? last
-            }
-            if let last { selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID) }
-        }
-    }
-
-    /// Puts pieces on the timeline and selects the first new clip. Those
-    /// that were `binClipIDs` of the clip bin leave it in the same step, so
-    /// one Undo puts them back; none do when they couldn't be placed.
-    @discardableResult
-    private func place(
-        _ pieces: [MediaPiece], onLayer layerID: UUID?, at time: CMTime, newLayer: NewLayerPlace?, takingFromBin binClipIDs: [UUID] = []
-    ) -> Bool {
-        var firstClip: (layerID: UUID, clipID: UUID)?
-        var edited = project
-        if let layerID, let added = edited.addPieces(pieces, intoLayer: layerID, in: timelineID, at: time, mutingSound: mutesAddedSound),
-           let clipID = added.first {
-            firstClip = (layerID, clipID)
-        } else if let result = edited.addPieces(pieces, intoTimeline: timelineID, at: time, kind: newLayer?.kind, end: newLayer?.end ?? .top, mutingSound: mutesAddedSound),
-                  let clipID = result.clipIDs.first {
-            firstClip = (result.layerID, clipID)
-        }
-        guard let firstClip else {
-            RefusalNotice.shared.tellIfSound(pieces, refusedBy: timelineID, in: project)
-            return false
-        }
-        edited.takeFromBin(binClipIDs)
-        project = edited
-        selection = TimelineSelection(timelineID: timelineID, layerID: firstClip.layerID, timelineClipID: firstClip.clipID)
-        return true
     }
 
     /// What the timeline asks for: its edit, then what is selected after

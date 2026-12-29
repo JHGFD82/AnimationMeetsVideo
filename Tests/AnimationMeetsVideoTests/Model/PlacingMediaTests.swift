@@ -230,4 +230,37 @@ import Testing
         let clips = project.timelines[0].layers[0].clips
         #expect(clips.map(\.soundMuted) == clips.map { $0.id == id })
     }
+
+    /// A drop goes on the layer it is over when it fits there, and on a new
+    /// layer when it doesn't.
+    @Test func aDropGoesOnItsLayerOrANewOne() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID, a = video("A"), sound = audio("S")
+        project.clips = [a, sound]
+        let piece = MediaPiece(assetID: a.id, start: t(0), end: t(48))
+        let first = project.placePieces([piece], in: main, onLayer: nil, at: t(0))
+        let layerID = try #require(first).layerID
+        let onIt = project.placePieces([piece], in: main, onLayer: layerID, at: t(96))
+        #expect(onIt?.layerID == layerID)
+        // Sound doesn't suit a video layer.
+        let beside = project.placePieces([MediaPiece(assetID: sound.id, start: t(0), end: t(48))], in: main, onLayer: layerID, at: t(0))
+        let soundLayer = try #require(beside).layerID
+        #expect(soundLayer != layerID)
+        #expect(project.timeline(id: main)?.layer(id: soundLayer)?.kind.isAudio == true)
+    }
+
+    /// Clips of the clip bin leave it only once they are on the timeline.
+    @Test func clipsLeaveTheBinOnlyWhenPlaced() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID, a = video("A")
+        project.clips = [a]
+        let stowed = project.stow([MediaPiece(assetID: a.id, start: t(0), end: t(48))])
+        let unknown = MediaPiece(assetID: UUID(), start: t(0), end: t(48))
+        let refused = project.placePieces([unknown], in: main, onLayer: nil, at: t(0), takingFromBin: stowed)
+        #expect(refused?.clipID == nil)
+        #expect(project.clipBin.map(\.id) == stowed)
+        let placed = project.placePieces(project.binPieces(stowed), in: main, onLayer: nil, at: t(0), takingFromBin: stowed)
+        #expect(placed != nil)
+        #expect(project.clipBin.isEmpty)
+    }
 }
