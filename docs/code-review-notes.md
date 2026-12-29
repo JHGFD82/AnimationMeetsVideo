@@ -211,6 +211,7 @@ From the plan's checkpoint, with the findings each part covers.
 | F250 | A movie export stalled in AVFoundation's export session, on a clip played backwards at -37.5% | 9 | export | 2 | seen once (a whole-suite run of `main`, 2026-12-28) | open | | blocking |
 | F251 | A loop's waiting player that never got ready was waited for as long as the loop played, every turn a seek with its pause | 9 | playback | 4 | seen once (`aTurnItIsntReadyForIsASeeks`, alone); why it wasn't ready isn't known | fixed (residual: the cause) | this entry's commit · `LoopTurnerTests` | nonblocking |
 | F253 | After skimming a clip in the browser, skimming the timeline showed nothing until a clip was skimmed in the clip bin | 9 | usability | 3 | reproduced in a test; why the hover's end went missing in the app isn't known | fixed (residual: the cause) | this entry's commit · `BrowserHoverEventTests` | nonblocking |
+| F254 | At a joined cut to a see-through clip, transitions drawn from two pictures (Cross Zoom and 18 more) showed the clip before through it until they ended | 9 | rendering | 2 | reported by the owner; found by reading, tested on drawn pictures | fixed | this entry's commit · `JoinedTransitionDrawingTests` | nonblocking |
 | F252 | Media reading, writing and compositing calls deprecated in macOS 27 | 1 | structure | 6 | reproduced | open | | nonblocking |
 | F113 | Binaries record SDK 26.0, built with the 27.2 SDK | 1 | packaging | 5 | reproduced | open | | nonblocking |
 | F114 | Detached sound fades at equal power, not the transition's curve | 5 | sound | 3 | code-verified | open | | nonblocking |
@@ -5584,6 +5585,22 @@ didn't come in the app is inferred from the bin's cure, and why isn't
 known: in the test's window, which is never key, it never does. *Fixed:* the browser hears the pointer leave from the
 moves too (`onPointerLeaving`), and skimming the timeline ends a clip's
 skim however it was left.
+
+**F254 — *(fixed)* A see-through clip showed the clip before it through a
+whole transition.** *Reported (the owner, 2026-12-29):* a Cross Zoom to a
+clip under 100% opacity kept the clip before until its end, then dropped
+it at once. *Cause:* the picture after was the clip over all that was drawn
+by then, and at a joined cut that includes the clip before, whose extra
+frames are on the same layer. The renderer went wholly over to the picture
+after, which had the other clip in it. A way out had it the other way
+round, the clip after showing from the first frame. *Fixed:* each clip of
+a joint is drawn over what is beneath their layer (`Drawing.draw`). Only
+stretches with such a joint are rendered again (`joinsPictures`). The
+stack each level of nesting takes was kept as it was: a first try used
+more, and timelines nested to the limit ran out in a debug build.
+*Left:* Cross Dissolve and the other kinds that act on the clip alone fade
+or move it over the clip before, which a see-through clip shows through to
+the end as well.
 
 ### Fixed early in the review: detail
 

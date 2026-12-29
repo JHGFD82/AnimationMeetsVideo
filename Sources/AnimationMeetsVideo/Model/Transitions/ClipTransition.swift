@@ -926,6 +926,12 @@ struct EdgeTransitions: Sendable {
         return nil
     }
 
+    /// Whether there is a `transitionFrame` at `time`, without working out
+    /// how far it has got.
+    func playsTwoPictures(at time: CMTime) -> Bool {
+        (leadingDrawsTwoPictures && time < leadingEnd) || (trailingDrawsTwoPictures && time > trailingStart)
+    }
+
     /// Each transition's curve maps the fraction of its length that has
     /// passed to how far it has got; a way in shows more of the clip as it
     /// goes, a way out less. Transitions that leave the clip's own picture

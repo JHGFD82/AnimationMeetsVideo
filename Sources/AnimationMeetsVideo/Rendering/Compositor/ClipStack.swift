@@ -116,6 +116,11 @@ struct ClipStack: @unchecked Sendable {
         edges?.transitionFrame(at: localTime(atRoot: time))
     }
 
+    /// Whether there is a `transitionFrame` at root time `time`.
+    func playsTwoPictures(atRoot time: CMTime) -> Bool {
+        edges.map { $0.playsTwoPictures(at: localTime(atRoot: time)) } ?? false
+    }
+
     /// The moment of the clip's source shown at `local` in its timeline,
     /// which its picture, its keyframes and Blend all take
     /// (`TimelineClip.shownSourceTime(atTimelineTime:frame:)`).

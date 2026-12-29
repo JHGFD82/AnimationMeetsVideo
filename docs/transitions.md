@@ -110,13 +110,17 @@ The other kinds need the picture before as well as the clip
 (`TransitionKind.drawsTwoPictures`). `LayeredCompositor` gives them two
 whole pictures:
 
-- On a way in, before is what's under the clip (lower layers, or the
-  outgoing clip's extra frames at a joined cut) and after is the clip
-  over that. A retimed clip's extra frames play on at its speed at that
+- On a way in, before is what's under the clip (lower layers, with the
+  outgoing clip's extra frames over them at a joined cut) and after is
+  the clip over the lower layers. A retimed clip's extra frames play on at its speed at that
   end, backwards for a backwards clip, through its own time map
   (`retimedPlacement` over a range past its end; F165).
-- On a way out, before is the clip over what's under it and after is
-  what's under it.
+- On a way out, before is the clip over the lower layers and after is
+  what's under it, the incoming clip's extra frames included.
+- So at a joined cut neither clip is in the other's picture. One that is
+  see-through shows the layers under both, and the clip before is gone as
+  soon as the transition has moved on to the picture after (F254). A
+  Blending step reads the lower layers alone there too.
 
 `TransitionRenderer` draws the frame between them, which replaces both
 (`Drawing` in `LayeredCompositor.swift`, after the clip's shutter). Each

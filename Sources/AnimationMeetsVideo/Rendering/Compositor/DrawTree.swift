@@ -473,6 +473,22 @@ extension DrawClip {
         }
     }
 
+    /// Whether a transition drawn from two whole pictures goes between two
+    /// clips of one layer anywhere in `clips` (one timeline's, top first).
+    static func joinsPictures(_ clips: [DrawClip]) -> Bool {
+        for (clip, below) in zip(clips, clips.dropFirst())
+        where clip.layerID == below.layerID && clip.stack.edges?.drawsTwoPictures == true { return true }
+        return clips.contains { clip in
+            let inside = switch clip.content {
+            case .media, .graphic: false
+            case .group(let group): joinsPictures(group.children)
+            case .adjustment(let adjustment): joinsPictures(adjustment.reached)
+            case .masked(let masked): joinsPictures(masked.clips) || joinsPictures(masked.mask) || joinsPictures(masked.under)
+            }
+            return inside || clip.inputs.values.contains { if case .group(let group) = $0 { joinsPictures(group.children) } else { false } }
+        }
+    }
+
     /// The clips of its layer it draws: itself, or a masked layer's.
     var layerClips: [DrawClip] {
         if case .masked(let masked) = content { masked.clips } else { [self] }

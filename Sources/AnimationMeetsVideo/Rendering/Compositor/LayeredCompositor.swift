@@ -518,25 +518,52 @@ struct Drawing {
     /// through are drawn here too, `outer` placing them.
     func draw(_ clips: [DrawClip], frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage {
         var output = output
-        for clip in clips.reversed() {
-            output = draw(clip, frame: frameSize, over: output, outer: outer)
+        // What was drawn before the layer being drawn, which has two clips
+        // at once only at a joined cut.
+        var beneath = output
+        for index in clips.indices.reversed() {
+            if Self.startsLayer(index, of: clips) { beneath = output }
+            output = draw(clips[index], frame: frameSize, over: output, beneath: beneath, outer: outer)
         }
         return output
     }
 
-    private func draw(_ clip: DrawClip, frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage {
+    /// Whether the clip at `index` is the first of its layer's drawn. Apart
+    /// from `draw`, which would hold a copy of each clip it looks at while
+    /// all that is nested in them is drawn.
+    @inline(never)
+    private static func startsLayer(_ index: Int, of clips: [DrawClip]) -> Bool {
+        index == clips.count - 1 || clips[index].layerID != clips[index + 1].layerID
+    }
+
+    /// `clip` over `output`, which is `beneath` with the clip it joins, at a
+    /// joined cut, over that.
+    private func draw(_ clip: DrawClip, frame frameSize: CGSize, over output: CIImage, beneath: CIImage, outer: OuterPlacement) -> CIImage {
         if let drawn = drawHolding(clip, frame: frameSize, over: output, outer: outer) { return drawn }
+        let under = backdrop(of: clip, over: output, beneath: beneath)
         // Which moment a nested timeline's pictures are drawn at is the
         // drawing's own time; so a group is drawn through `at`.
-        guard let picture = keptOrFinished(clip, at: time, frame: frameSize, over: output, outer: outer) else { return output }
-        return placed(picture, of: clip, frame: frameSize, over: output, outer: outer)
+        guard let picture = keptOrFinished(clip, at: time, frame: frameSize, over: under, outer: outer) else { return output }
+        return placed(picture, of: clip, frame: frameSize, over: under, replacing: output, outer: outer)
+    }
+
+    /// What `clip` is drawn over. A transition drawn from two whole pictures
+    /// goes from one clip to the other, so neither shows through the other's
+    /// picture, however see-through that is: the clip is drawn over what is
+    /// beneath both. Apart from `draw`, as `placed` is.
+    @inline(never)
+    private func backdrop(of clip: DrawClip, over output: CIImage, beneath: CIImage) -> CIImage {
+        clip.stack.playsTwoPictures(atRoot: time) ? beneath : output
     }
 
     /// A clip's finished picture over `output`, with its motion blur, trails
-    /// and transition. Apart from `draw` for the stack it takes, which a
+    /// and transition, which goes between that and `whole`, what is there
+    /// without the clip. Apart from `draw` for the stack it takes, which a
     /// timeline nested in others needn't hold while they are drawn.
     @inline(never)
-    private func placed(_ finished: CIImage, of clip: DrawClip, frame frameSize: CGSize, over output: CIImage, outer: OuterPlacement) -> CIImage {
+    private func placed(
+        _ finished: CIImage, of clip: DrawClip, frame frameSize: CGSize, over output: CIImage, replacing whole: CIImage, outer: OuterPlacement
+    ) -> CIImage {
         var picture = finished
         let shutter = clip.stack.shutter
 
@@ -576,15 +603,12 @@ struct Drawing {
             if let under { picture = picture.composited(over: under) }
         }
         let together = picture.composited(over: output)
-        // A transition drawn from two whole pictures takes what's under the
-        // clip and the clip over it, and its result replaces both.
         guard let transition = clip.stack.transitionFrame(atRoot: time) else { return together }
-        let bounds = CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height)
         return TransitionRenderer.draw(
             transition,
-            from: transition.entering ? output : together,
-            to: transition.entering ? together : output,
-            in: bounds,
+            from: transition.entering ? whole : together,
+            to: transition.entering ? together : whole,
+            in: CGRect(x: 0, y: 0, width: frameSize.width * scale.width, height: frameSize.height * scale.height),
             mattes: mattes
         )
     }
