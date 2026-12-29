@@ -113,15 +113,19 @@ struct InactiveMouseEventTests {
         #expect(seen.monitored == 4 && seen.broughtForward == 1, "\(seen.monitored) \(seen.broughtForward)")
     }
 
-    /// Follows the pointer as SwiftUI's own view does, by a tracking area.
+    /// Follows the pointer as SwiftUI's own view does, by a tracking area,
+    /// added as it is made: AppKit doesn't always call
+    /// `updateTrackingAreas` for a view that appears already laid out.
     private final class Follower: NSView {
         private(set) var exits: [CGPoint] = []
 
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
+        override init(frame: NSRect) {
+            super.init(frame: frame)
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("not used") }
 
         override func mouseExited(with event: NSEvent) { exits.append(event.locationInWindow) }
     }
@@ -137,7 +141,7 @@ struct InactiveMouseEventTests {
     @Test func leavingTheAppTellsWhatHoversThatThePointerLeft() async throws {
         let follower = Follower()
         let harness = EventHarness(Following(follower: follower), size: CGSize(width: 200, height: 200))
-        try await waitUntil("the view to follow the pointer") { !follower.trackingAreas.isEmpty }
+        try await waitUntil("the view to be in the window") { follower.window === harness.window }
         let before = follower.exits.count
         InactiveMouse.endHover(in: harness.window)
         #expect(follower.exits.count == before + 1)
