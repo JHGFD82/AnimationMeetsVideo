@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 /// A Text effect's words, typed in place, whose selection picks the letters
-/// the Character settings style (see `TextSelectionRows`). An AppKit text
-/// view, since SwiftUI's editor doesn't say what is selected. Each edit is
-/// sent as the letters it replaced, so styled runs keep to their letters
-/// (`TextContent.replaceCharacters`).
+/// the Character settings style (see `TextSelectionRows`). Each edit is sent
+/// as the letters it replaced, so styled runs keep to their letters
+/// (`TextContent.replaceCharacters`): an AppKit text view, since SwiftUI's
+/// editor says what is selected but not which letters an edit replaced.
 struct TextWordsEditor: NSViewRepresentable {
     let content: TextContent
     /// The letters selected, in UTF-16 code units; empty at the cursor.

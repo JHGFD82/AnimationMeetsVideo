@@ -84,3 +84,25 @@ documents they belong to; delete this file when it is empty.
   paste only while the project it came from is open in a window: the
   app finds that project through its window. Media inside the other
   project's package is found by its path and doesn't need that.
+
+- **What SwiftUI could take over, and what it can't.** Tried on macOS 27
+  in December 2026, each beside what the app has; nothing was switched.
+  - *Drag endings* (`onDragSessionUpdated`): `EffectsDragSession`,
+    `TransitionDragSession` and `MediaDragSession` watch for the next
+    press, or the button, since a drag SwiftUI starts told no one it had
+    ended. It now says so, and reports drags begun with `onDrag` as well
+    as `draggable`. Still to see, with a real mouse: that a cancelled
+    drag ends too, and that the end comes after `performDrop`, which
+    reads the session to tell a move from a copy. If so, the three can
+    end there instead.
+  - *Modifier keys* (`onModifierKeysChanged`): didn't hear the events
+    tests send, which `FlagsMonitor` does, so the viewer's tests of
+    Command would be lost for a file of 24 lines.
+  - *Reordering* (`reorderable`, `reorderContainer`): no list here only
+    reorders. The shapes' moves those picked in and out of groups, the
+    effects' takes drops from the library and copies with Option, and the
+    timeline's layers copy with Option and scroll their area.
+  - *Pointers* (`pointerStyle`): used where a whole view has one. The
+    timeline and the viewer pick theirs by what is under the pointer
+    (`TimelinePointers`, `HandleCursors`), some 28 places that would have
+    to change together.

@@ -279,7 +279,8 @@ gesture-driven views without an `EventHarness` suite (`TimelineRuler`,
 transition curve and gradient editors, `NumericField` scrubbing, the
 tape scrubber, the scene splitter); logic in `UI/` (the export queue,
 `MediaReplacementController`'s change detection, `MediaImportFlow`,
-`TimelineEditorSurface.handle(_:)`); and files with more than one job
+`TimelineEditorSurface.handle(_:)`, since moved to
+`TimelineActionEdits`); and files with more than one job
 (`Keyframing`, `AssetAnalysis`, `EffectPackageStore`, `ClipTransition`,
 `BeatMatchSession`). *Next:* phases 6, 9, 10 and 11, in that order.
 
