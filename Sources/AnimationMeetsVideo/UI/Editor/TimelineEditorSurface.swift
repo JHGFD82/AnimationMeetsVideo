@@ -100,21 +100,13 @@ struct TimelineEditorSurface<Library: View>: View {
     @AppStorage(Preferences.showsClipBin) private var showsClipBin = false
     @AppStorage(Preferences.clipBinHeight) private var clipBinHeight = ClipBinMetrics.defaultHeight
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
-    /// The Effects Library at the right end of the timeline, and which tab it is on.
+    /// The Effects Library at the right end of the timeline.
     @AppStorage(Preferences.showsEffectsLibrary) private var showsEffectsLibrary = false
-    @AppStorage(Preferences.effectsLibraryTab) private var effectsLibraryTab = EffectsLibraryTab.effects
+    @AppStorage(Preferences.effectsLibraryWidth) private var effectsLibraryWidth = EffectsLibraryColumn.defaultWidth
     /// The area beside the viewer, and which tab it is on. The tab only
     /// changes when the person picks one or an effect is applied.
     @AppStorage(Preferences.showsSidePanel) private var showsSidePanel = true
     @AppStorage(Preferences.sidePanelTab) private var sideTab = SidePanelTab.inspector
-    /// Whether the effects panel shows its keyframe lanes; its toggle is on
-    /// the side panel's tab bar.
-    @AppStorage(Preferences.effectsPanelShowsKeyframeLanes) private var showsKeyframeLanes = true
-    /// Each side panel tab keeps its own width, and so does the browser.
-    @AppStorage(Preferences.effectsPanelWidth) private var effectsPanelWidth = 640.0
-    @AppStorage(Preferences.inspectorPanelWidth) private var inspectorPanelWidth = 280.0
-    @AppStorage(Preferences.effectsLibraryWidth) private var effectsLibraryWidth = 280.0
-    @AppStorage(Preferences.browserWidth) private var browserWidth = 260.0
     @State private var effectsState = EffectsPanelState()
     /// The viewer's handles: their tool, what the arrows change, and the
     /// drag in progress (see `canvasState`).
@@ -171,43 +163,6 @@ struct TimelineEditorSurface<Library: View>: View {
 
     private var timeline: Timeline? {
         project.timeline(id: timelineID)
-    }
-
-    /// The narrowest each panel gets: the effects panel needs room for its
-    /// lanes beside its controls, and the inspector for two numbers or a
-    /// text's row of alignments (`InspectorWidthTests`).
-    private static var effectsMinWidth: CGFloat { 480 }
-    private static var inspectorMinWidth: CGFloat { 280 }
-    private static var browserMinWidth: CGFloat { 200 }
-
-    /// The widest the side panel gets, so the viewer keeps room.
-    private func sideMaxWidth(in available: CGFloat) -> CGFloat {
-        available * 0.55
-    }
-
-    private func browserMaxWidth(in available: CGFloat) -> CGFloat {
-        available * 0.4
-    }
-
-    private static var libraryMinWidth: CGFloat { 220 }
-
-    /// The widest the effects library gets, so the timeline keeps room.
-    private func libraryMaxWidth(in available: CGFloat) -> CGFloat {
-        max(Self.libraryMinWidth, available * 0.4)
-    }
-
-    /// The effects library's width: as dragged, held to a window that may
-    /// have been narrowed since.
-    private func libraryWidth(in available: CGFloat) -> CGFloat {
-        CGFloat(PanelResizeHandle.clamped(effectsLibraryWidth, min: Self.libraryMinWidth, max: libraryMaxWidth(in: available)))
-    }
-
-    private var sideWidth: Binding<Double> {
-        sideTab == .effects ? $effectsPanelWidth : $inspectorPanelWidth
-    }
-
-    private var sideMinWidth: CGFloat {
-        sideTab == .effects ? Self.effectsMinWidth : Self.inspectorMinWidth
     }
 
     /// The clip and effect Show Up to Here is showing, while the effect
@@ -317,11 +272,6 @@ struct TimelineEditorSurface<Library: View>: View {
             : "\(names.count) media files are offline: their clips play as gaps."
     }
 
-    private var selectedInfo: ResolvedClipInfo? {
-        guard let selectedTimelineClip else { return nil }
-        return project.resolvedInfo(for: selectedTimelineClip)
-    }
-
     var body: some View {
         followingViewer(editor)
             .environment(\.timelineViewMemory, viewMemory)
@@ -409,21 +359,10 @@ struct TimelineEditorSurface<Library: View>: View {
                 .disabled(designsOnPicture || patternSession != nil)
 
                 HStack(spacing: 0) {
-                    library()
+                    BrowserColumn(activePanel: activePanel, available: geometry.size.width, library: library)
                         // For the Generators tab, which starts a clip at
                         // the playhead; read as it acts, not as it draws.
                         .environment(playhead)
-                        .frame(width: CGFloat(PanelResizeHandle.clamped(
-                            browserWidth, min: Self.browserMinWidth, max: browserMaxWidth(in: geometry.size.width)
-                        )))
-                        .editorPanel(.browser, activePanel)
-                        .overlay(alignment: .trailing) {
-                            PanelResizeHandle(
-                                width: $browserWidth, minWidth: Self.browserMinWidth,
-                                maxWidth: browserMaxWidth(in: geometry.size.width), edge: .trailing,
-                                help: "Drag to resize the browser"
-                            )
-                        }
                         .disabled(designsOnPicture && !designsShapes)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browserFrame = $0 }
                         .onChange(of: designsShapes ? browserFrame : .null, initial: true) { _, frame in graphs.designerCard?.assetsFrame = frame }
@@ -450,64 +389,11 @@ struct TimelineEditorSurface<Library: View>: View {
                     .onChange(of: !designsOnPicture ? .null : viewerFrame, initial: true) { _, frame in graphs.designerCard?.liveFrame = frame }
                     // Its card has the mask's rows, so they aren't here too.
                     if showsSidePanel, !designsOnPicture {
-                        VStack(spacing: 0) {
-                            // The tabs name the panel, so neither panel
-                            // has a title row of its own; the effects
-                            // panel's one control rides on the tab bar.
-                            PanelTabBar(
-                                tabs: SidePanelTab.allCases, selection: $sideTab, title: \.title,
-                                onClose: { showsSidePanel = false }, closeHelp: "Hide the inspector and effects"
-                            ) {
-                                if sideTab == .effects {
-                                    Toggle(isOn: $showsKeyframeLanes) { Image(systemName: "timeline.selection") }
-                                        .toggleStyle(.icon)
-                                        .help(showsKeyframeLanes ? "Hide the keyframe timeline" : "Show the keyframe timeline")
-                                        .accessibilityLabel("Keyframe timeline")
-                                        .accessibilityValue(showsKeyframeLanes ? "Shown" : "Hidden")
-                                }
-                            }
-                            switch sideTab {
-                            case .inspector:
-                                InspectorPanel(
-                                    project: shown,
-                                    timelineID: timelineID,
-                                    selection: selection,
-                                    info: selectedInfo,
-                                    timelineClip: selectedTimelineClip,
-                                    playhead: playhead,
-                                    onSeek: { time in scrub(to: time) },
-                                    onDeleteSelection: { selection = nil },
-                                    sceneTracks: { [analysis] in analysis.tracks }
-                                )
-                            case .effects:
-                                EffectsPanel(
-                                    project: shown,
-                                    timelineID: timelineID,
-                                    selection: selection,
-                                    playhead: playhead,
-                                    state: effectsState,
-                                    onSeek: { time in scrub(to: time) },
-                                    onSelectTransition: { edge in selectTransition(at: edge) },
-                                    playback: playback,
-                                    sceneTracks: { [analysis] in analysis.tracks },
-                                    onEditTransition: { edge in
-                                        selectTransition(at: edge)
-                                        sideTab = .inspector
-                                    }
-                                )
-                            }
-                        }
-                        .frame(width: CGFloat(PanelResizeHandle.clamped(
-                            sideWidth.wrappedValue, min: sideMinWidth, max: sideMaxWidth(in: geometry.size.width)
-                        )))
-                        .editorPanel(.sidePanel, activePanel)
-                        .overlay(alignment: .leading) {
-                            PanelResizeHandle(
-                                width: sideWidth, minWidth: sideMinWidth, maxWidth: sideMaxWidth(in: geometry.size.width),
-                                edge: .leading, help: sideTab == .effects ? "Drag to resize the effects panel" : "Drag to resize the inspector"
-                            )
-                        }
-                        .grooved(.leading)
+                        SidePanelColumn(
+                            project: shown, timelineID: timelineID, selection: $selection, clip: selectedTimelineClip, playhead: playhead,
+                            playback: playback, effects: effectsState, analysis: analysis, activePanel: activePanel,
+                            available: geometry.size.width, onSeek: { scrub(to: $0) }, onClose: { showsSidePanel = false }
+                        )
                         .transition(.move(edge: .trailing))
                     }
                 }
@@ -554,7 +440,7 @@ struct TimelineEditorSurface<Library: View>: View {
                     HStack(spacing: 0) {
                         timelineView
                             .editorPanel(.timeline, activePanel)
-                        if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? libraryWidth(in: geometry.size.width) : 0)) {
+                        if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? EffectsLibraryColumn.width(effectsLibraryWidth, in: geometry.size.width) : 0)) {
                             PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
                         }
                         if showsMeter, hasSound {
@@ -564,22 +450,10 @@ struct TimelineEditorSurface<Library: View>: View {
                                 .transition(.move(edge: .trailing))
                         }
                         if showsEffectsLibrary {
-                            EffectsLibrary(
-                                project: shown, timelineID: timelineID, selection: selection,
-                                state: effectsState, tab: $effectsLibraryTab, onClose: { showsEffectsLibrary = false }
+                            EffectsLibraryColumn(
+                                project: shown, timelineID: timelineID, selection: selection, effects: effectsState,
+                                activePanel: activePanel, available: geometry.size.width, onClose: { showsEffectsLibrary = false }
                             )
-                            .frame(width: libraryWidth(in: geometry.size.width))
-                            .editorPanel(.effectsLibrary, activePanel)
-                            .overlay(alignment: .leading) {
-                                PanelResizeHandle(
-                                    width: Binding(
-                                        get: { Double(libraryWidth(in: geometry.size.width)) }, set: { effectsLibraryWidth = $0 }
-                                    ),
-                                    minWidth: Self.libraryMinWidth, maxWidth: libraryMaxWidth(in: geometry.size.width),
-                                    edge: .leading, help: "Drag to resize the effects library"
-                                )
-                            }
-                            .grooved(.leading)
                             .transition(.move(edge: .trailing))
                         }
                     }
@@ -1009,14 +883,6 @@ struct TimelineEditorSurface<Library: View>: View {
         timeline.map { TrimPreviewClips(project: project, timeline: $0, preview: nestedPreviews.preview) }
     }
 
-    /// Selects the transition at an end of the clip selected.
-    private func selectTransition(at edge: TransitionEdge) {
-        guard let selection else { return }
-        self.selection = TimelineSelection(
-            timelineID: selection.timelineID, layerID: selection.layerID, timelineClipID: selection.timelineClipID, transitionEdge: edge
-        )
-    }
-
     /// Scrubbing moves the shared playhead and seeks the player directly —
     /// the player always shows the whole composited timeline (every layer
     /// stacked together), not just one selected clip, so no per-clip time
@@ -1170,20 +1036,6 @@ private final class SurfaceTimelineHost<Library: View>: TimelineHost {
     }
 }
 
-/// What the area beside the viewer shows.
-enum SidePanelTab: String, CaseIterable, Identifiable {
-    case inspector, effects
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .inspector: "Inspector"
-        case .effects: "Effects"
-        }
-    }
-}
-
 extension TimelineEditorSurface where Library == EmptyView {
     init(
         project: Binding<EditingProject>,
@@ -1200,99 +1052,6 @@ extension TimelineEditorSurface where Library == EmptyView {
         ) {
             EmptyView()
         }
-    }
-}
-
-/// A draggable divider that lets the timeline's height be resized relative
-/// to the viewer/inspector area above it — previously fixed, splitting the
-/// window roughly in half regardless of how much space the timeline needed.
-///
-/// A click on it, a press that doesn't move, opens and closes the clip bin,
-/// the drawer behind it (docs/clip-bin.md).
-struct TimelineResizeHandle: View {
-    @Binding var height: CGFloat
-    let minHeight: CGFloat
-    let maxHeight: CGFloat
-    var isBinOpen = false
-    /// How many clips are in the bin, which VoiceOver says.
-    var binCount = 0
-    let onClick: () -> Void
-
-    @State private var dragStartHeight: CGFloat?
-    /// Whether the press has gone far enough to be a drag; from then on it
-    /// is one, also back where it began.
-    @State private var hasMoved = false
-    /// How far a press goes before it resizes, as a filmstrip's before it
-    /// drags: a click's few stray points don't.
-    static let dragThreshold: CGFloat = 3
-    /// How far VoiceOver's adjust moves it.
-    private static let step: CGFloat = 40
-    /// True while the drag lasts, however it ends. A drag cancelled (the
-    /// app put away mid-drag) never calls `onEnded`; this is reset then
-    /// too, and clears what the drag kept, so the next drag doesn't start
-    /// from the old height.
-    @GestureState private var isDragging = false
-    @State private var isHovering = false
-
-    private var isActive: Bool { isHovering || dragStartHeight != nil }
-
-    var body: some View {
-        // A grip rather than a bare line: the seam between the viewer and
-        // the timeline is the one divider in the window that moves, so it
-        // says so.
-        ZStack {
-            Design.Surface.raised.color
-            Capsule()
-                .fill(isActive ? Design.textSecondary : Design.textTertiary.opacity(0.55))
-                .frame(width: isActive ? 44 : 28, height: 3)
-        }
-        .frame(height: 9)
-        .overlay(alignment: .top) { Design.hairline.frame(height: 1) }
-        .overlay(alignment: .bottom) { Design.hairline.frame(height: 1) }
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-        .editorAnimation(Design.Motion.select, value: isActive)
-        .pointerStyle(.rowResize)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .updating($isDragging) { _, dragging, _ in dragging = true }
-                .onChanged { value in
-                    let start = dragStartHeight ?? height
-                    if dragStartHeight == nil {
-                        dragStartHeight = height
-                        hasMoved = false
-                    }
-                    if hypot(value.translation.width, value.translation.height) >= Self.dragThreshold { hasMoved = true }
-                    guard hasMoved else { return }
-                    resize(to: start - value.translation.height)
-                }
-                .onEnded { _ in
-                    dragStartHeight = nil
-                    if !hasMoved { onClick() }
-                }
-        )
-        // `hasMoved` is left for `onEnded`, whichever comes first.
-        .onChange(of: isDragging) { _, dragging in
-            if !dragging { dragStartHeight = nil }
-        }
-        .help(isBinOpen ? "Drag to resize the timeline. Click to close the clip bin." : "Drag to resize the timeline. Click to open the clip bin.")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Timeline height and clip bin")
-        .accessibilityValue("\(Int(height)) points, clip bin \(isBinOpen ? "open" : "closed"), \(binCount == 1 ? "1 clip" : "\(binCount) clips") in it")
-        .accessibilityHint("Press to open or close the clip bin; adjust to resize the timeline")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, onClick)
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: resize(to: height + Self.step)
-            case .decrement: resize(to: height - Self.step)
-            @unknown default: break
-            }
-        }
-    }
-
-    private func resize(to tall: CGFloat) {
-        height = min(maxHeight, max(minHeight, tall))
     }
 }
 
