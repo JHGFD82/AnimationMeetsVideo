@@ -18,14 +18,13 @@ import AppKit
 /// every field, so a new one needn't ask for it.
 @MainActor
 enum TextEditEnding {
-    private static var monitor: Any?
+    private static var monitor: EventMonitor?
 
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-            nonisolated(unsafe) let event = event
-            MainActor.assumeIsolated { pressed(event) }
-            return event
+        monitor = .pointer(.presses) { event in
+            pressed(event)
+            return false
         }
     }
 

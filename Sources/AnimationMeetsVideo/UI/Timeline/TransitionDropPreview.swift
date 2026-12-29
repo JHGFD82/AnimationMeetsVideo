@@ -27,7 +27,7 @@ final class TransitionDragSession {
     private(set) var target: Target?
     @ObservationIgnored private var kind: TransitionKind?
     @ObservationIgnored private var place: Place?
-    @ObservationIgnored private var monitor: Any?
+    @ObservationIgnored private var monitor: EventMonitor?
     /// The URL on the system's drag pasteboard. Replaced in tests.
     @ObservationIgnored var dragURL: () -> String? = { NSPasteboard(name: .drag).string(forType: .URL) }
 
@@ -44,10 +44,9 @@ final class TransitionDragSession {
         end()
         self.kind = kind
         // Every later drag from the app starts with a press.
-        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            // Local monitors run on the main thread.
-            MainActor.assumeIsolated { self?.end() }
-            return event
+        monitor = .pointer(.presses) { [weak self] _ in
+            self?.end()
+            return false
         }
     }
 
@@ -72,7 +71,7 @@ final class TransitionDragSession {
         kind = nil
         place = nil
         if target != nil { target = nil }
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
     }
 }

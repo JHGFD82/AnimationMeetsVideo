@@ -88,13 +88,13 @@ one the keyboard never went to had no focus to lose, and stayed open.
 
 A drawn view that takes keys itself while focused (a tone graph's
 arrows, Tab, Delete and +; Levels' sliders; an EQ graph's arrows and Tab) claims them
-with `claimsKeys`, and every panel's key monitor (`KeyPressMonitor`)
-leaves those keys to it while it has the keyboard, so Delete removes the
-picked curve point rather than the effect or the clip, and the arrows
-move it rather than the playhead. Keys it doesn't claim, and any with
-Command, still reach the panels, and a press anywhere outside the view
-lets its focus go. A new focusable view that uses `onKeyPress` claims
-its keys the same way.
+with `claimsKeys`, and every panel's key monitor (`KeyPressMonitor`, by
+the rules all monitors share in `EventMonitorView`) leaves those keys to
+it while it has the keyboard, so Delete removes the picked curve point
+rather than the effect or the clip, and the arrows move it rather than
+the playhead. Keys it doesn't claim, and any with Command, still reach
+the panels, and a press anywhere outside the view lets its focus go. A
+new focusable view that uses `onKeyPress` claims its keys the same way.
 
 **Help > Keyboard Shortcuts** (⌘/, `KeyboardShortcutsView`) lists these
 with the Clips list's keys and the File menu's shortcuts in one window;

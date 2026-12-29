@@ -47,7 +47,7 @@ struct LassoDrag: Equatable {
 /// of the tracks takes, as window coordinates. It only watches: clicks go on
 /// to the views around it. Whether a press begins a lasso is for
 /// `onDown` to say.
-struct LassoMonitor: NSViewRepresentable {
+struct LassoMonitor: EventMonitoring {
     /// A press at a point; true to follow the drag until the button comes up.
     let onDown: (CGPoint, NSEvent.ModifierFlags) -> Bool
     let onDrag: (CGPoint) -> Void
@@ -56,55 +56,32 @@ struct LassoMonitor: NSViewRepresentable {
     /// context menu it opens.
     var onSecondaryDown: (CGPoint) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.onDown = onDown
-        view.onDrag = onDrag
-        view.onUp = onUp
-        view.onSecondaryDown = onSecondaryDown
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.onDown = onDown
         view.onDrag = onDrag
         view.onUp = onUp
         view.onSecondaryDown = onSecondaryDown
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class MonitorView: NSView {
+    final class MonitorView: EventMonitorView {
         var onDown: ((CGPoint, NSEvent.ModifierFlags) -> Bool)?
         var onDrag: ((CGPoint) -> Void)?
         var onUp: ((CGPoint) -> Void)?
         var onSecondaryDown: ((CGPoint) -> Void)?
-        private var monitor: Any?
         private var following = false
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown] }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard window != nil else { return }
-            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown]) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { self?.handle(event) }
-                return event
-            }
+        override func stoppedListening() { following = false }
+
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            if !WindowInputBlock.isBlocked(self), let point = event.globalLocation { follow(event, at: point) }
+            return false
         }
 
-        private func handle(_ event: NSEvent) {
-            guard let window, event.window === window, !WindowInputBlock.isBlocked(self),
-                  let height = window.contentView?.bounds.height
-            else { return }
-            // Window coordinates, top left origin, as SwiftUI's global space.
-            let point = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
-            let local = convert(event.locationInWindow, from: nil)
+        /// `point` is in SwiftUI's global space.
+        private func follow(_ event: NSEvent, at point: CGPoint) {
+            let local = location(of: event)
             switch event.type {
             case .rightMouseDown:
                 if bounds.contains(local) { onSecondaryDown?(point) }
@@ -123,14 +100,6 @@ struct LassoMonitor: NSViewRepresentable {
                 break
             }
         }
-
-        func stopMonitoring() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            following = false
-        }
-
-        isolated deinit { stopMonitoring() }
     }
 }
 

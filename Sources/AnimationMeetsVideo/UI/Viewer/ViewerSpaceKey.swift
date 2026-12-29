@@ -15,7 +15,7 @@ import SwiftUI
 /// `onHoldEnd`, told whether it was a tap: let go within `tapTime`. If the
 /// window stops being the key window meanwhile, the hold ends then, not
 /// a tap, since the key's release would never arrive.
-struct ViewerSpaceKey: NSViewRepresentable {
+struct ViewerSpaceKey: EventMonitoring {
     enum Take { case pass, took, hold }
 
     /// How long a press of Space may last and still be a tap, which plays,
@@ -25,59 +25,34 @@ struct ViewerSpaceKey: NSViewRepresentable {
     let onDown: (_ pointerOver: Bool) -> Take
     let onHoldEnd: (_ wasTap: Bool) -> Void
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        updateNSView(view, context: context)
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.onDown = onDown
         view.onHoldEnd = onHoldEnd
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class MonitorView: NSView {
+    final class MonitorView: EventMonitorView {
         var onDown: ((Bool) -> Take)?
         var onHoldEnd: ((Bool) -> Void)?
         /// Space went down here and hasn't come up: what it did.
         private var taken: Take?
         private var downAt = Date.distantPast
-        private var monitor: Any?
-        private var resign: NSObjectProtocol?
 
-        /// Only listens for keys; clicks go to the views around it.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var events: NSEvent.EventTypeMask { [.keyDown, .keyUp] }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard let window else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                let used = MainActor.assumeIsolated { self?.handle(event) ?? false }
-                return used ? nil : event
-            }
-            resign = NotificationCenter.default.addObserver(
-                forName: NSWindow.didResignKeyNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.release(wasTap: false) }
-            }
+        override func startedListening(in window: NSWindow) {
+            observe(NSWindow.didResignKeyNotification, of: window) { [weak self] in self?.release(wasTap: false) }
         }
 
-        private func handle(_ event: NSEvent) -> Bool {
-            guard let window, event.window === window, event.keyCode == 49 else { return false }
+        override func stoppedListening() { release(wasTap: false) }
+
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            guard event.keyCode == 49 else { return false }
             switch event.type {
             case .keyDown:
                 if taken != nil { return true }
                 guard !event.isARepeat,
                       event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
-                      !(window.firstResponder is NSText), !event.isForFocusedControl,
-                      !WindowInputBlock.isBlocked(self), !KeyClaim.isClaimed(event, in: window),
+                      mayTakeKey(event), !event.isForFocusedControl,
                       let onDown
                 else { return false }
                 let take = onDown(isPointerOver)
@@ -105,14 +80,6 @@ struct ViewerSpaceKey: NSViewRepresentable {
             guard let take = taken else { return }
             taken = nil
             if take == .hold { onHoldEnd?(wasTap) }
-        }
-
-        func stopMonitoring() {
-            release(wasTap: false)
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            if let resign { NotificationCenter.default.removeObserver(resign) }
-            resign = nil
         }
     }
 }

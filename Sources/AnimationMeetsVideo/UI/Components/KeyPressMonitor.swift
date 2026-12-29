@@ -11,61 +11,25 @@ import SwiftUI
 /// It also stands aside for the keys a focused view has claimed
 /// (`claimsKeys`): a graph that takes the arrows and Delete with
 /// `onKeyPress` only hears them if no panel's monitor took them first.
-struct KeyPressMonitor: NSViewRepresentable {
+struct KeyPressMonitor: EventMonitoring {
     let handler: (NSEvent) -> Bool
     /// Hears keys a `KeyClaim` has claimed too: for the view that claims
     /// them, whose own monitor takes them while every other leaves them.
     var takesClaimedKeys = false
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        updateNSView(view, context: context)
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.handler = handler
         view.takesClaimedKeys = takesClaimedKeys
-        view.isInDraftCard = context.environment.isInDraftCard
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class MonitorView: NSView, DraftCardMember {
+    final class MonitorView: EventMonitorView {
         var handler: ((NSEvent) -> Bool)?
         var takesClaimedKeys = false
-        var isInDraftCard = false
-        private var monitor: Any?
 
-        /// Only listens for keys; clicks go to the views around it.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var events: NSEvent.EventTypeMask { .keyDown }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                let handled = MainActor.assumeIsolated {
-                    guard let self, let window = self.window, event.window === window,
-                          !(window.firstResponder is NSText),
-                          !WindowInputBlock.isBlocked(self),
-                          self.takesClaimedKeys || !KeyClaim.isClaimed(event, in: window)
-                    else {
-                        return false
-                    }
-                    return self.handler?(event) == true
-                }
-                return handled ? nil : event
-            }
-        }
-
-        func stopMonitoring() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            mayTakeKey(event, takesClaimed: takesClaimedKeys) && handler?(event) == true
         }
     }
 }
@@ -82,30 +46,15 @@ struct KeyPressMonitor: NSViewRepresentable {
 /// outside the view calls `onOutsidePress`, which should let the focus
 /// go: the keys are then the panels' again, as the click suggests. A press
 /// in another view that claims keys leaves the focus for that one to take.
-struct KeyClaim: NSViewRepresentable {
+struct KeyClaim: EventMonitoring {
     let keys: Set<KeyEquivalent>
     let isActive: Bool
     let onOutsidePress: () -> Void
 
-    func makeNSView(context: Context) -> ClaimView {
-        let view = ClaimView()
-        updateNSView(view, context: context)
-        return view
-    }
-
-    func updateNSView(_ view: ClaimView, context: Context) {
-        update(view)
-        view.isInDraftCard = context.environment.isInDraftCard
-    }
-
-    private func update(_ view: ClaimView) {
+    func update(_ view: ClaimView) {
         view.keys = keys
         view.isActive = isActive
         view.onOutsidePress = onOutsidePress
-    }
-
-    static func dismantleNSView(_ view: ClaimView, coordinator: ()) {
-        view.stop()
     }
 
     /// Whether a view in `window` with the keyboard has claimed `event`'s
@@ -145,40 +94,31 @@ struct KeyClaim: NSViewRepresentable {
         return keys.contains(key)
     }
 
-    final class ClaimView: NSView, DraftCardMember {
-        var isInDraftCard = false
+    final class ClaimView: EventMonitorView {
         /// Every claim on screen, for the monitors to ask.
         static let all = NSHashTable<ClaimView>.weakObjects()
 
         var keys: Set<KeyEquivalent> = []
         var isActive = false
         var onOutsidePress: (() -> Void)?
-        private var monitor: Any?
 
-        /// Takes no clicks; it only spans the view that claims the keys.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { .presses }
 
         func claims(_ event: NSEvent) -> Bool {
             isActive && !isHiddenOrHasHiddenAncestor && KeyClaim.claims(keys, event)
         }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            Self.all.add(self)
-            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { self?.pressed(event) }
-                return event
-            }
+        override func startedListening(in window: NSWindow) { Self.all.add(self) }
+        override func stoppedListening() { Self.all.remove(self) }
+
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            pressed(event, in: window)
+            return false
         }
 
-        private func pressed(_ event: NSEvent) {
-            guard isActive, let window, event.window === window else { return }
-            if holds(event) { return }
-            guard Self.all.allObjects.contains(where: { $0 !== self && $0.window === window && $0.holds(event) && !WindowInputBlock.isBlocked($0) }) else {
+        private func pressed(_ event: NSEvent, in window: NSWindow) {
+            guard isActive, !isUnder(event) else { return }
+            guard Self.all.allObjects.contains(where: { $0 !== self && $0.window === window && $0.isUnder(event) && !WindowInputBlock.isBlocked($0) }) else {
                 onOutsidePress?()
                 return
             }
@@ -195,17 +135,6 @@ struct KeyClaim: NSViewRepresentable {
 
         /// How long a view pressed has to take the focus.
         private static let handover = Duration.milliseconds(100)
-
-        /// Whether `event`, in this window, is over the view.
-        private func holds(_ event: NSEvent) -> Bool {
-            !isHiddenOrHasHiddenAncestor && bounds.contains(convert(event.locationInWindow, from: nil))
-        }
-
-        func stop() {
-            Self.all.remove(self)
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-        }
     }
 }
 

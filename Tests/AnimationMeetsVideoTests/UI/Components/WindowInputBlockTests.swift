@@ -10,9 +10,7 @@ import Testing
 @MainActor
 struct WindowInputBlockTests {
     /// A monitor's view, in the card or not.
-    private final class Monitor: NSView, DraftCardMember {
-        var isInDraftCard = false
-    }
+    private typealias Monitor = EventMonitorView
 
     /// A window 200 by 100 with an editor's monitor filling it and the
     /// card's along its bottom 60 points, where the card is.

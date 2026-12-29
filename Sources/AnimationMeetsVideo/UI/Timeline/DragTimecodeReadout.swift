@@ -68,12 +68,11 @@ final class DragTimecodeReadout {
     /// The pointer of the mouse event being handled, in window coordinates.
     private static func eventPointer() -> CGPoint? {
         guard let event = NSApp.currentEvent,
-              [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type),
-              let height = event.window?.contentView?.bounds.height
+              [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type)
         else {
             return nil
         }
-        return CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
+        return event.globalLocation
     }
 }
 

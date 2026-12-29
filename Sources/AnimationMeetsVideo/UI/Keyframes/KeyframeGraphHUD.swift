@@ -101,7 +101,7 @@ final class KeyframeGraphHUDs {
     }
     /// Space in a graph's panel plays or pauses, as it does in the main
     /// window: the viewer's shortcut for it only reaches the key window.
-    @ObservationIgnored private var spaceMonitor: Any?
+    @ObservationIgnored private var spaceMonitor: EventMonitor?
     @ObservationIgnored private var panels: [Subject: GraphPanel] = [:]
     @ObservationIgnored private var observers: [Subject: [NSObjectProtocol]] = [:]
     /// The graphs of each graph panel.
@@ -594,7 +594,7 @@ final class KeyframeGraphHUDs {
     /// graph, for its keyframes.
     private func watchSpace() {
         guard spaceMonitor == nil else { return }
-        spaceMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        spaceMonitor = EventMonitor(.keyDown) { [weak self] event in
             enum Key { case space, loop, edge(LoopRegion.Edge), delete, escape }
             let character = event.charactersIgnoringModifiers?.lowercased() ?? ""
             let key: Key? = switch (event.keyCode, character) {
@@ -608,30 +608,27 @@ final class KeyframeGraphHUDs {
             }
             guard let key, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
                   let window = event.window, !(window.firstResponder is NSText), !event.isForFocusedControl
-            else { return event }
-            let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let subject = self.panels.first(where: { $0.value === window })?.key
-                    ?? self.designerKey.flatMap({ self.designerCard?.window === window ? .designer($0) : nil })
-                else { return false }
-                switch key {
-                case .space:
-                    self.onTogglePlayback()
-                case .loop:
-                    guard let found = self.loopLimits(of: subject) else { return false }
-                    self.toggleLoop(over: found.limits, timeline: found.timeline)
-                case .edge(let edge):
-                    guard let found = self.loopLimits(of: subject), let loop = self.playback?.loop else { return false }
-                    loop.setEdge(edge, to: found.timeline.snappedToFrame(self.playhead), on: found.timeline, within: found.limits)
-                case .delete:
-                    guard self.isLoopSelected, self.playback?.loop.region != nil else { return false }
-                    self.deleteLoop()
-                case .escape:
-                    guard self.isLoopSelected else { return false }
-                    self.isLoopSelected = false
-                }
-                return true
+            else { return false }
+            guard let self, let subject = panels.first(where: { $0.value === window })?.key
+                ?? designerKey.flatMap({ self.designerCard?.window === window ? .designer($0) : nil })
+            else { return false }
+            switch key {
+            case .space:
+                onTogglePlayback()
+            case .loop:
+                guard let found = loopLimits(of: subject) else { return false }
+                toggleLoop(over: found.limits, timeline: found.timeline)
+            case .edge(let edge):
+                guard let found = loopLimits(of: subject), let loop = playback?.loop else { return false }
+                loop.setEdge(edge, to: found.timeline.snappedToFrame(playhead), on: found.timeline, within: found.limits)
+            case .delete:
+                guard isLoopSelected, playback?.loop.region != nil else { return false }
+                deleteLoop()
+            case .escape:
+                guard isLoopSelected else { return false }
+                isLoopSelected = false
             }
-            return handled ? nil : event
+            return true
         }
     }
 
@@ -655,9 +652,9 @@ final class KeyframeGraphHUDs {
         // Kept, every editor that had opened one left a monitor that ran on
         // each key press for the rest of the session (code-review-notes.md,
         // F130).
-        if panels.isEmpty, designerCard == nil, let spaceMonitor {
-            NSEvent.removeMonitor(spaceMonitor)
-            self.spaceMonitor = nil
+        if panels.isEmpty, designerCard == nil {
+            spaceMonitor?.stop()
+            spaceMonitor = nil
         }
     }
 
@@ -725,59 +722,23 @@ private final class GraphHostingView<Content: View>: NSHostingView<Content> {
 /// SwiftUI has no modifier for it. Only scrolling over its view, which
 /// spans the graph and not the card's sidebar, whose scroll view keeps
 /// its own.
-struct GraphScrollMonitor: NSViewRepresentable {
+struct GraphScrollMonitor: EventMonitoring {
     let input: GraphInput
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        updateNSView(view, context: context)
-        return view
-    }
+    func update(_ view: MonitorView) { view.input = input }
 
-    func updateNSView(_ view: MonitorView, context: Context) {
-        view.input = input
-        view.isInDraftCard = context.environment.isInDraftCard
-    }
-
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stop()
-    }
-
-    final class MonitorView: NSView, DraftCardMember {
+    final class MonitorView: EventMonitorView {
         var input: GraphInput?
-        var isInDraftCard = false
-        private var monitor: Any?
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { .scrollWheel }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            monitor = NSEvent.addPointerMonitor(matching: .scrollWheel) { [weak self] event in
-                nonisolated(unsafe) let event = event
-                let taken = MainActor.assumeIsolated { self?.handle(event) ?? false }
-                return taken ? nil : event
-            }
-        }
-
-        private func handle(_ event: NSEvent) -> Bool {
-            guard let input, let window, event.window === window, let content = window.contentView,
-                  !isHiddenOrHasHiddenAncestor, !WindowInputBlock.isBlocked(self),
-                  bounds.contains(convert(event.locationInWindow, from: nil))
-            else { return false }
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            guard let input, let location = event.globalLocation, isUnder(event), !WindowInputBlock.isBlocked(self) else { return false }
             let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
             input.scroll = GraphInput.Scroll(
-                dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale, phase: ScrollInputPhase(event),
-                // SwiftUI's global space: the window's content, top left.
-                location: CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
+                dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale, phase: ScrollInputPhase(event), location: location
             )
             return true
-        }
-
-        func stop() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
         }
     }
 }

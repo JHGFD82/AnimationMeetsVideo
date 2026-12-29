@@ -12,48 +12,26 @@ extension View {
     }
 }
 
-private struct ClickAnywhereMonitor: NSViewRepresentable {
+private struct ClickAnywhereMonitor: EventMonitoring {
     let isActive: Bool
     let outside: Bool
     let action: () -> Void
 
-    func makeNSView(context: Context) -> MonitorView { MonitorView() }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.action = action
         view.outside = outside
-        view.isActive = isActive
+        view.isListening = isActive
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.isActive = false
-    }
-
-    final class MonitorView: NSView {
+    final class MonitorView: EventMonitorView {
         var action: () -> Void = {}
         var outside = false
-        var isActive = false {
-            didSet { if isActive != oldValue { isActive ? startMonitoring() : stopMonitoring() } }
-        }
-        private var monitor: Any?
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { .presses }
 
-        private func startMonitoring() {
-            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated {
-                    guard let self, event.window === self.window else { return }
-                    if self.outside, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { return }
-                    self.action()
-                }
-                return event
-            }
-        }
-
-        private func stopMonitoring() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            if !(outside && bounds.contains(location(of: event))) { action() }
+            return false
         }
     }
 }

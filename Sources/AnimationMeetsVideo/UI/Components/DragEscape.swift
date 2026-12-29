@@ -18,7 +18,7 @@ final class DragEscape {
     /// How many drags are listening for Escape, in the whole process.
     private(set) static var listening = 0
 
-    private var monitor: Any?
+    private var monitor: EventMonitor?
     /// Still taking Escape: not pressed yet, and the button still down.
     private var takesEscape = true
     private let onEscape: () -> Void
@@ -30,20 +30,14 @@ final class DragEscape {
         self.onEscape = onEscape
         self.onRelease = onRelease
         Self.listening += 1
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseUp]) { [weak self] event in
-            // Local monitors run on the main thread.
-            nonisolated(unsafe) let event = event
-            let taken = MainActor.assumeIsolated {
-                guard let self else { return false }
-                if event.type == .leftMouseUp {
-                    // Seen, not taken: the drag's gesture ends on it.
-                    self.buttonCameUp()
-                    return false
-                }
-                guard event.keyCode == 53 else { return false }
-                return self.escapePressed()
+        monitor = EventMonitor([.keyDown, .leftMouseUp]) { [weak self] event in
+            guard let self else { return false }
+            if event.type == .leftMouseUp {
+                // Seen, not taken: the drag's gesture ends on it.
+                buttonCameUp()
+                return false
             }
-            return taken ? nil : event
+            return event.keyCode == 53 && escapePressed()
         }
     }
 
@@ -64,7 +58,7 @@ final class DragEscape {
 
     /// Stops listening. Safe to call again.
     func end() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
         stopTakingEscape()
     }

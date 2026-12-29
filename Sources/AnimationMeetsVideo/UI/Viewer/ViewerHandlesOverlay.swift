@@ -1263,9 +1263,9 @@ private final class HandleDragBook {
     var pressedWithCommand = false
     var pointer = CGPoint.zero
     var escape: DragEscape?
-    private var monitor: Any?
+    private var monitor: EventMonitor?
     private var onFlags: ((NSEvent.ModifierFlags) -> Void)?
-    private var mouseMonitor: Any?
+    private var mouseMonitor: EventMonitor?
     private var onMouse: ((CGPoint) -> Void)?
     /// The system pointer's place on the screens (`NSEvent.mouseLocation`,
     /// y up) as the drag took it, for putting it back.
@@ -1296,16 +1296,14 @@ private final class HandleDragBook {
     func watchModifiers(_ onChange: @escaping (NSEvent.ModifierFlags) -> Void) {
         stopWatching()
         onFlags = onChange
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            // Local monitors run on the main thread.
-            nonisolated(unsafe) let event = event
-            MainActor.assumeIsolated { self?.onFlags?(event.modifierFlags.intersection(.deviceIndependentFlagsMask)) }
-            return event
+        monitor = EventMonitor(.flagsChanged) { [weak self] event in
+            self?.onFlags?(event.modifierFlags.intersection(.deviceIndependentFlagsMask))
+            return false
         }
     }
 
     private func stopWatching() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
         onFlags = nil
     }
@@ -1322,15 +1320,12 @@ private final class HandleDragBook {
         free = FreePointer(at: location)
         grabbedOnScreen = NSEvent.mouseLocation
         onMouse = onMove
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
-            nonisolated(unsafe) let event = event
-            MainActor.assumeIsolated {
-                guard let self, var free = self.free else { return }
-                free.move(dx: Double(event.deltaX), dy: Double(event.deltaY))
-                self.free = free
-                self.onMouse?(free.location)
-            }
-            return event
+        mouseMonitor = EventMonitor(.leftMouseDragged) { [weak self] event in
+            guard let self, var free = self.free else { return false }
+            free.move(dx: Double(event.deltaX), dy: Double(event.deltaY))
+            self.free = free
+            onMouse?(free.location)
+            return false
         }
         NSCursor.hide()
         CGAssociateMouseAndMouseCursorPosition(0)
@@ -1339,7 +1334,7 @@ private final class HandleDragBook {
     /// Shows the pointer again, at `place` in view points when given.
     private func givePointerBack(to place: CGPoint?) {
         guard let free else { return }
-        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor?.stop()
         mouseMonitor = nil
         onMouse = nil
         if let place {
@@ -1383,7 +1378,6 @@ private final class HandleDragBook {
 
     isolated deinit {
         hold?.cancel()
-        if let monitor { NSEvent.removeMonitor(monitor) }
         givePointerBack(to: nil)
     }
 }

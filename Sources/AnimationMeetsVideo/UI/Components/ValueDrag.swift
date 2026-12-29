@@ -104,7 +104,7 @@ struct ValueDragPress {
 final class ValueDragSession {
     private let onMove: (_ dx: Double, _ flags: NSEvent.ModifierFlags) -> Void
     private let onFinish: (_ cancelled: Bool) -> Void
-    private var monitor: Any?
+    private var monitor: EventMonitor?
     private var start: CGPoint?
     private var distance = 0.0
     private var pace = DragPace()
@@ -123,10 +123,8 @@ final class ValueDragSession {
         Self.isActive = true
         NSCursor.hide()
         CGAssociateMouseAndMouseCursorPosition(0)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .keyDown]) { [weak self] event in
-            nonisolated(unsafe) let event = event
-            let consumed = MainActor.assumeIsolated { self?.handle(event) ?? false }
-            return consumed ? nil : event
+        monitor = EventMonitor([.leftMouseDragged, .leftMouseUp, .keyDown]) { [weak self] event in
+            self?.handle(event) ?? false
         }
     }
 
@@ -156,7 +154,7 @@ final class ValueDragSession {
         guard !finished else { return }
         finished = true
         Self.isActive = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
         CGAssociateMouseAndMouseCursorPosition(1)
         if let start { CGWarpMouseCursorPosition(start) }

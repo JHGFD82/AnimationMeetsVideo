@@ -326,23 +326,19 @@ private final class GuideDragBook {
     var pointer = CGPoint.zero
     var snap: SnapDrag?
     var escape: DragEscape?
-    private var monitor: Any?
+    private var monitor: EventMonitor?
 
     /// Calls `onChange` when Command lifts snapping or lets it back.
     func watchCommand(_ onChange: @escaping () -> Void) {
         stopWatching()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            // Local monitors run on the main thread.
-            nonisolated(unsafe) let event = event
-            MainActor.assumeIsolated {
-                if self?.snap?.setCommand(event.modifierFlags.contains(.command)) == true { onChange() }
-            }
-            return event
+        monitor = EventMonitor(.flagsChanged) { [weak self] event in
+            if self?.snap?.setCommand(event.modifierFlags.contains(.command)) == true { onChange() }
+            return false
         }
     }
 
     private func stopWatching() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
     }
 
@@ -353,10 +349,6 @@ private final class GuideDragBook {
         guide = nil
         snap = nil
         began = false
-    }
-
-    isolated deinit {
-        if let monitor { NSEvent.removeMonitor(monitor) }
     }
 }
 

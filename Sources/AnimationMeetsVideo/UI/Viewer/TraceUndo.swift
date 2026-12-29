@@ -6,7 +6,7 @@ import SwiftUI
 /// steps of its history, and are taken back here before it is reached, from
 /// the Edit menu as from ⌘Z. When there is nothing of the outline's to
 /// undo, both go on to whatever undoes next, as if this weren't there.
-struct TraceUndo: NSViewRepresentable {
+struct TraceUndo: EventMonitoring {
     var canUndo: () -> Bool
     var canRedo: () -> Bool
     /// Given what undoes next: the project, or a designer's card.
@@ -16,52 +16,36 @@ struct TraceUndo: NSViewRepresentable {
     var undoTitle: () -> String?
     var redoTitle: () -> String?
 
-    func makeNSView(context: Context) -> HostView { HostView() }
-
-    func updateNSView(_ view: HostView, context: Context) { view.responder.actions = self }
-
-    static func dismantleNSView(_ view: HostView, coordinator: ()) { view.leave() }
+    func update(_ view: HostView) { view.responder.actions = self }
 
     /// Keeps the responder in its window's chain while it is there.
-    final class HostView: NSView {
+    final class HostView: EventMonitorView {
         let responder = TraceUndoResponder()
         private weak var content: NSView?
-        private var monitor: Any?
 
-        /// Clicks go to the views around it.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        /// With the focus on the window itself the menu's Undo starts past
+        /// the content, so ⌘Z is heard here too.
+        override var events: NSEvent.EventTypeMask { .keyDown }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            leave()
-            guard let content = window?.contentView else { return }
+        override func startedListening(in window: NSWindow) {
+            guard let content = window.contentView else { return }
             self.content = content
             responder.view = self
             responder.insert(after: content, in: content)
-            // With the focus on the window itself the menu's Undo starts
-            // past the content, so ⌘Z is heard here too.
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                return MainActor.assumeIsolated { self?.take(event) == true } ? nil : event
-            }
         }
 
-        private func take(_ event: NSEvent) -> Bool {
+        override func stoppedListening() {
+            if let content { responder.remove(from: content) }
+            content = nil
+        }
+
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            guard let window, event.window === window, 
-                  event.charactersIgnoringModifiers?.lowercased() == "z", flags.subtracting(.shift) == .command,
+            guard event.charactersIgnoringModifiers?.lowercased() == "z", flags.subtracting(.shift) == .command,
                   responder.takes(redoing: flags.contains(.shift))
             else { return false }
             responder.perform(redoing: flags.contains(.shift))
             return true
-        }
-
-        func leave() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            if let content { responder.remove(from: content) }
-            content = nil
         }
     }
 }

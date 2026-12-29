@@ -148,48 +148,26 @@ private struct EditorPanelFrame: ViewModifier {
 /// `ActivePanel` where they landed. A gesture on each panel would miss
 /// clicks a button or a clip's own drag takes first. Tab going to a control
 /// in another panel counts too.
-struct ActivePanelMonitor: NSViewRepresentable {
+struct ActivePanelMonitor: EventMonitoring {
     let active: ActivePanel
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.active = active
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.active = active
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class MonitorView: NSView {
+    final class MonitorView: EventMonitorView {
         var active: ActivePanel?
-        private var monitor: Any?
-        private var tabMonitor: Any?
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var events: NSEvent.EventTypeMask { .keyDown }
+        override var pointerEvents: NSEvent.EventTypeMask { .presses }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard window != nil else { return }
-            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { self?.handle(event) }
-                return event
-            }
-            tabMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { self?.tabbed(event) }
-                return event
-            }
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            if event.type == .keyDown { keyWentDown(event, in: window) } else { pressed(event, in: window) }
+            return false
         }
 
-        private func tabbed(_ event: NSEvent) {
-            guard event.keyCode == 48, let window, event.window === window, !WindowInputBlock.isBlocked(self) else { return }
+        private func keyWentDown(_ event: NSEvent, in window: NSWindow) {
+            guard event.keyCode == 48, !WindowInputBlock.isBlocked(self) else { return }
             let before = window.firstResponder
             // Once the window has moved the keyboard.
             Task { [weak self] in
@@ -200,22 +178,16 @@ struct ActivePanelMonitor: NSViewRepresentable {
             }
         }
 
-        private func handle(_ event: NSEvent) {
-            guard let window, event.window === window, let height = window.contentView?.bounds.height else { return }
+        private func pressed(_ event: NSEvent, in window: NSWindow) {
+            guard let point = event.globalLocation else { return }
             if WindowInputBlock.isBlocked(self) {
                 // The Mask Designer: the viewer it leaves working, or the
                 // card, which has the effects panel's rows.
-                guard let panel = DraftCard.panel(at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y), of: window) else { return }
+                guard let panel = DraftCard.panel(at: point, of: window) else { return }
                 if active?.current != panel { active?.current = panel }
                 return
             }
-            active?.click(at: CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y))
-        }
-
-        func stopMonitoring() {
-            for monitor in [monitor, tabMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            tabMonitor = nil
+            active?.click(at: point)
         }
     }
 }

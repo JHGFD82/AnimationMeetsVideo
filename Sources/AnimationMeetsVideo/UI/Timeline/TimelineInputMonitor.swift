@@ -24,7 +24,7 @@ enum PinchAxis {
 /// views for the one under them, about half a millisecond in the editor.
 /// They couldn't be had this way either: a touch belongs to the view that
 /// `hitTest` finds, which is never this one.
-struct TimelineInputMonitor: NSViewRepresentable {
+struct TimelineInputMonitor: EventMonitoring {
     /// Called with the factor to scale by, the axis, the pointer's x in
     /// this view and the pointer in window coordinates (top-left origin,
     /// as SwiftUI's global space).
@@ -40,45 +40,22 @@ struct TimelineInputMonitor: NSViewRepresentable {
     /// no button down, and with nil when it leaves.
     var onHover: (CGFloat?) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
+    func update(_ view: MonitorView) {
         view.onMagnify = onMagnify
         view.onScroll = onScroll
         view.onMagnifyEnded = onMagnifyEnded
         view.onHover = onHover
-        view.isInDraftCard = context.environment.isInDraftCard
-        return view
     }
 
-    func updateNSView(_ view: MonitorView, context: Context) {
-        view.onMagnify = onMagnify
-        view.onScroll = onScroll
-        view.onMagnifyEnded = onMagnifyEnded
-        view.onHover = onHover
-        view.isInDraftCard = context.environment.isInDraftCard
-    }
-
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class MonitorView: NSView, DraftCardMember {
-        /// In a draft card (Beat Match's waveform, the motion designer's
-        /// lanes), where the card's own scrolling and pinching are this
-        /// view's; elsewhere, the block keeps them from it.
-        var isInDraftCard = false
+    /// In a draft card (Beat Match's waveform, the motion designer's
+    /// lanes), the card's own scrolling and pinching are this view's;
+    /// elsewhere, the block keeps them from it.
+    final class MonitorView: EventMonitorView {
         var onMagnify: ((CGFloat, PinchAxis, CGFloat, CGPoint) -> Void)?
         var onScroll: ((CGFloat, CGFloat, NSEvent.ModifierFlags, CGFloat, ScrollInputPhase) -> Bool)?
         var onMagnifyEnded: (() -> Void)?
         var onHover: ((CGFloat?) -> Void)?
-        private var monitor: Any?
-        /// The app going to the background, or the window losing the keys,
-        /// which end the hover: the tracking area is only live in the key
-        /// window, so the pointer leaving after either is never heard, and
-        /// a skim left on took the place of the playhead for Space.
-        private var leaveObservers: [NSObjectProtocol] = []
-
-        override init(frame frameRect: NSRect) {
+        required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             // Has the window send mouse-moved events while the pointer is
             // over this view, and says when it leaves. Added once: with
@@ -93,39 +70,27 @@ struct TimelineInputMonitor: NSViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("not used") }
 
-        /// Only watches events; clicks go to the views around it.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { [.magnify, .scrollWheel, .mouseMoved] }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard let window else { return }
-            let center = NotificationCenter.default
-            let leave: @Sendable (Notification) -> Void = { [weak self] _ in
-                MainActor.assumeIsolated { self?.onHover?(nil) }
-            }
-            leaveObservers = [
-                center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: leave),
-                center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: leave),
-            ]
-            monitor = NSEvent.addPointerMonitor(matching: [.magnify, .scrollWheel, .mouseMoved]) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                let handled = MainActor.assumeIsolated { self?.handle(event) ?? false }
-                return handled ? nil : event
-            }
+        /// The app going to the background, or the window losing the keys,
+        /// end the hover: the tracking area is only live in the key
+        /// window, so the pointer leaving after either is never heard, and
+        /// a skim left on took the place of the playhead for Space.
+        override func startedListening(in window: NSWindow) {
+            observe(NSApplication.didResignActiveNotification) { [weak self] in self?.onHover?(nil) }
+            observe(NSWindow.didResignKeyNotification, of: window) { [weak self] in self?.onHover?(nil) }
         }
 
         override func mouseExited(with event: NSEvent) {
             onHover?(nil)
         }
 
-        private func handle(_ event: NSEvent) -> Bool {
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
             // Scrolling and pinching go on beside a draft card, to look
             // along the timeline; hovering, which skims, doesn't, and the
             // card's own events are the card's.
-            guard let window, event.window === window, !WindowInputBlock.blocks(event, for: self) else { return false }
-            let point = convert(event.locationInWindow, from: nil)
+            guard !WindowInputBlock.blocks(event, for: self) else { return false }
+            let point = location(of: event)
             guard bounds.contains(point) else {
                 if event.type == .mouseMoved { onHover?(nil) }
                 return false
@@ -136,9 +101,7 @@ struct TimelineInputMonitor: NSViewRepresentable {
                 onHover?(point.x)
                 return false
             case .magnify:
-                let height = window.contentView?.bounds.height ?? 0
-                let global = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
-                onMagnify?(1 + event.magnification, PinchAxis(flags: event.modifierFlags), point.x, global)
+                onMagnify?(1 + event.magnification, PinchAxis(flags: event.modifierFlags), point.x, event.globalLocation ?? .zero)
                 if event.phase == .ended || event.phase == .cancelled { onMagnifyEnded?() }
                 return true
             case .scrollWheel:
@@ -149,13 +112,6 @@ struct TimelineInputMonitor: NSViewRepresentable {
             default:
                 return false
             }
-        }
-
-        func stopMonitoring() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-            for observer in leaveObservers { NotificationCenter.default.removeObserver(observer) }
-            leaveObservers = []
         }
     }
 }

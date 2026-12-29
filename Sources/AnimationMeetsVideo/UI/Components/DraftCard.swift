@@ -102,7 +102,7 @@ final class DraftCard {
     @ObservationIgnored private var inputBlock: WindowInputBlock?
     @ObservationIgnored private let responder = DraftCardResponder()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var keyMonitor: EventMonitor?
     @ObservationIgnored private var focusObservation: NSKeyValueObservation?
 
     /// The strip along the card's top: its title, its grip, which resizes
@@ -195,20 +195,16 @@ final class DraftCard {
         // rather than the window behind it. ⌘Z and ⇧⌘Z are the draft's
         // whatever has the focus, even with nothing to undo: what the
         // window undoes is the project behind the card.
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            nonisolated(unsafe) let event = event
-            let taken = MainActor.assumeIsolated { () -> Bool in
-                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil, self.isTopmost else { return false }
-                let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-                switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
-                case ("w", .command): self.onClose()
-                case ("z", .command): self.performUndo()
-                case ("z", [.command, .shift]): self.performUndo(redoing: true)
-                default: return false
-                }
-                return true
+        keyMonitor = EventMonitor(.keyDown) { [weak self] event in
+            guard let self, let window = self.window, event.window === window, window.attachedSheet == nil, isTopmost else { return false }
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
+            case ("w", .command): onClose()
+            case ("z", .command): performUndo()
+            case ("z", [.command, .shift]): performUndo(redoing: true)
+            default: return false
             }
-            return taken ? nil : event
+            return true
         }
         // With the focus on the window itself, as after Return in a field,
         // the Edit menu's Undo starts past the card's responder: the card
@@ -246,7 +242,7 @@ final class DraftCard {
         inputBlock = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor?.stop()
         keyMonitor = nil
         focusObservation = nil
         removeResponder()
@@ -414,12 +410,6 @@ extension EnvironmentValues {
     @Entry var isInDraftCard = false
 }
 
-/// A monitor's view that knows whether it is in a draft card.
-@MainActor
-protocol DraftCardMember: NSView {
-    var isInDraftCard: Bool { get }
-}
-
 /// Which press of the mouse button a drag in a draft card follows. A
 /// sheet opened over the card mid-drag (Cancel's question, say) takes
 /// the button's release, so the drag's end is never heard: its state
@@ -431,14 +421,13 @@ struct DragPress {
     /// Presses of the left button in the app, counted before they reach
     /// any view, once a draft card has opened.
     @MainActor private(set) static var count = 0
-    @MainActor private static var monitor: Any?
+    @MainActor private static var monitor: EventMonitor?
 
     @MainActor static func watchPresses() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addPointerMonitor(matching: .leftMouseDown) { event in
-            // Local monitors run on the main thread.
-            MainActor.assumeIsolated { count += 1 }
-            return event
+        monitor = .pointer(.leftMouseDown) { _ in
+            count += 1
+            return false
         }
     }
 

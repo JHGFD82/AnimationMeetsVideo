@@ -132,52 +132,28 @@ extension View {
     }
 }
 
-private struct PressOutsideMonitor: NSViewRepresentable {
+private struct PressOutsideMonitor: EventMonitoring {
     let keeping: [CGRect]
     let isActive: Bool
     let action: () -> Void
 
-    func makeNSView(context: Context) -> MonitorView { MonitorView() }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.keeping = keeping
         view.action = action
-        view.isActive = isActive
+        view.isListening = isActive
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.isActive = false
-    }
-
-    final class MonitorView: NSView {
+    final class MonitorView: EventMonitorView {
         var keeping: [CGRect] = []
         var action: () -> Void = {}
-        var isActive = false {
-            didSet { if isActive != oldValue { isActive ? start() : stop() } }
-        }
-        private var monitor: Any?
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { .presses }
 
-        private func start() {
-            monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { self?.pressed(event) }
-                return event
-            }
-        }
-
-        private func pressed(_ event: NSEvent) {
-            guard let window, event.window === window, let content = window.contentView else { return }
-            let point = CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
-            if keeping.contains(where: { $0.contains(point) }) { return }
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            guard let point = event.globalLocation, !keeping.contains(where: { $0.contains(point) }) else { return false }
             // After the press has gone where it was aimed.
             DispatchQueue.main.async { [action] in action() }
-        }
-
-        private func stop() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
+            return false
         }
     }
 }

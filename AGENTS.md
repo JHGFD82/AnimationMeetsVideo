@@ -220,9 +220,12 @@ Follow Google's change-description conventions for every commit.
   -Xswiftc -enable-testing`; `build/credits-bench` keeps what it read.
 - Mouse events over the app's windows while another app is active are
   taken before any view hears them (`InactiveMouse`, installed at launch,
-  so not in tests). Add a local monitor of the pointer with
-  `NSEvent.addPointerMonitor`, which leaves them out too: the system may
-  call it before `InactiveMouse`'s own. A view that reads the pointer some other
+  so not in tests). Don't add a local monitor by hand: a view that listens
+  in its window is an `EventMonitorView` (`UI/Components/`), which keeps
+  the rules for typing, draft cards and claimed keys, and an object is
+  given an `EventMonitor`. Both hear the pointer (`pointerEvents`,
+  `.pointer`) without those events: the system may call a monitor before
+  `InactiveMouse`'s own. A view that reads the pointer some other
   way (`NSEvent.mouseLocation`, a timer) checks `NSApp.isActive` itself.
 - Menus follow `docs/menu-bar.md`: a key without Command is shown with
   `menuKey`, never set as a shortcut or written in a title. After a change

@@ -18,7 +18,7 @@ final class StripPointer {
     private let strips = NSHashTable<FilmstripMouseView.MouseView>.weakObjects()
     /// The strip the pointer was last over.
     private weak var hovered: FilmstripMouseView.MouseView?
-    private var monitor: Any?
+    private var monitor: EventMonitor?
     /// The move last heard: it comes from the monitor and again from the
     /// strip's tracking area.
     private var last: NSEvent?
@@ -27,10 +27,10 @@ final class StripPointer {
         strips.add(strip)
         strip.window?.acceptsMouseMovedEvents = true
         guard monitor == nil else { return }
-        monitor = NSEvent.addPointerMonitor(matching: .mouseMoved) { [weak self] event in
+        monitor = .pointer(.mouseMoved) { [weak self] event in
             // Seen, never taken.
             self?.moved(event)
-            return event
+            return false
         }
     }
 
@@ -38,7 +38,7 @@ final class StripPointer {
         strips.remove(strip)
         if hovered === strip { hovered = nil }
         guard strips.allObjects.isEmpty else { return }
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
         last = nil
     }

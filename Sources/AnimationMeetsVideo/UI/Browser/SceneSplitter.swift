@@ -102,7 +102,7 @@ final class SceneSplitter {
     @ObservationIgnored var stripWidth: CGFloat = 560
     /// The editor window it is drawn in, whose keys it takes while open.
     @ObservationIgnored weak var window: NSWindow?
-    @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var keyMonitor: EventMonitor?
 
     private static let skimItem = AnyHashable("sceneSplitter")
     /// The most the strip zooms in to: this many points a frame.
@@ -188,7 +188,7 @@ final class SceneSplitter {
 
     func close() {
         guard isOpen else { return }
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor?.stop()
         keyMonitor = nil
         isOpen = false
         pendingEdit = nil
@@ -569,14 +569,11 @@ final class SceneSplitter {
     /// keys wait meanwhile (`keys`, which the popover claims).
     private func watchKeys() {
         guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, self.isOpen, let window = self.window, event.window === window,
-                      window.attachedSheet == nil, !(window.firstResponder is NSText), self.pendingEdit == nil
-                else { return false }
-                return self.handle(event)
-            }
-            return handled ? nil : event
+        keyMonitor = EventMonitor(.keyDown) { [weak self] event in
+            guard let self, isOpen, let window = self.window, event.window === window,
+                  window.attachedSheet == nil, !(window.firstResponder is NSText), pendingEdit == nil
+            else { return false }
+            return handle(event)
         }
     }
 

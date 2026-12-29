@@ -17,13 +17,16 @@ struct LaneLassoInteractionTests {
         let panelState = EffectsPanelState()
         let lanes: LaneViewport
         let harness: EventHarness
+        /// Keeps the window but the card from the pointer, as a designer's
+        /// card does.
+        private var block: WindowInputBlock?
 
         var picks: LaneKeyframePicks { panelState.keyframes }
         var picked: Int { picks.picked.items.count }
 
         /// A ten-second clip with `count` Transforms, each one's Rotation
-        /// keyed every second.
-        init(transforms count: Int) async throws {
+        /// keyed every second. With `inCard`, the panel is a designer's.
+        init(transforms count: Int, inCard: Bool = false) async throws {
             var project = EditingProject.empty
             let timelineID = project.rootTimelineID
             let added = project.addShapeLayer(.rectangle, to: timelineID, duration: CMTime(value: 10, timescale: 1))
@@ -46,9 +49,15 @@ struct LaneLassoInteractionTests {
                 playheadTime: .zero, state: panelState, onSeek: { _ in }, onSelectTransition: { _ in }
             )
             lanes = panel.lanes
-            harness = EventHarness(panel.environment(state), size: LaneLassoInteractionTests.size)
+            harness = EventHarness(panel.environment(state).environment(\.isInDraftCard, inCard), size: LaneLassoInteractionTests.size)
+            if inCard {
+                let card = CGRect(origin: .zero, size: LaneLassoInteractionTests.size)
+                block = WindowInputBlock(window: harness.window, except: { card }) {}
+            }
             try await harness.settle(300)
         }
+
+        func close() { block?.end() }
 
         /// The keyframes at a second, down the panel.
         func centers(at second: Int64) -> [CGPoint] {
@@ -72,6 +81,19 @@ struct LaneLassoInteractionTests {
         try await stage.harness.settle(250)
         #expect(stage.picked == 9)
         #expect(stage.lanes.scrollX > 0)
+    }
+
+    /// The designers show an effect's lanes in their cards, where a lasso
+    /// was once taken for the window's behind the card, and picked nothing.
+    @Test func aLassoPicksInADesignersCard() async throws {
+        let stage = try await Stage(transforms: 1, inCard: true)
+        defer { stage.close() }
+        let first = try #require(stage.centers(at: 1).first), last = try #require(stage.centers(at: 3).first)
+        let end = CGPoint(x: last.x + 12, y: last.y + 8)
+        try await stage.harness.press(at: CGPoint(x: first.x - 12, y: first.y - 8), dragTo: end)
+        stage.harness.mouse(.leftMouseUp, at: end)
+        try await stage.harness.settle(250)
+        #expect(stage.picked == 3)
     }
 
     @Test func aLassoAtTheBottomScrollsTheEffectsOn() async throws {

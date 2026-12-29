@@ -14,7 +14,7 @@ import AppKit
 /// there, and the rest of a press that began on it wherever the pointer
 /// goes, so a drag in the card can run past its edge. The pointer leaving
 /// it is heard once, so hovering in the card ends. A monitor's view in
-/// the card (`DraftCardMember`) keeps its input; views behind it never
+/// the card (`EventMonitorView`) keeps its input; views behind it never
 /// see its events, though they lie under them (`blocks(_:for:)`).
 ///
 /// Scrolling and pinching outside the card still reach the window
@@ -30,12 +30,12 @@ import AppKit
 /// went on under the dialog, and the local monitors still saw its clicks.
 ///
 /// Other local monitors may run before this one, so those that act on the
-/// pointer or keys (`TimelineInputMonitor`, `KeyPressMonitor` and the
-/// like) also ask `isBlocked` or `blocks(_:for:)`.
+/// pointer or keys (`EventMonitorView`) also ask `isBlocked` or
+/// `blocks(_:for:)`.
 @MainActor
 final class WindowInputBlock {
     private static var active: [ObjectIdentifier: WindowInputBlock] = [:]
-    private static var sheetMonitor: Any?
+    private static var sheetMonitor: EventMonitor?
 
     /// Whether `view` is kept from the pointer and the keys: its window
     /// has a sheet, or a block on it, and the view isn't in the card.
@@ -57,7 +57,7 @@ final class WindowInputBlock {
 
     /// Whether `view` is a monitor's in a draft card.
     private static func isInCard(_ view: NSView) -> Bool {
-        (view as? DraftCardMember)?.isInDraftCard == true
+        (view as? EventMonitorView)?.isInDraftCard == true
     }
 
     /// Pointer events that only look around: scrolling and pinching,
@@ -99,11 +99,7 @@ final class WindowInputBlock {
     /// it. The sheet's own events are aimed at the sheet, so they go on.
     static func blockUnderSheets() {
         guard sheetMonitor == nil else { return }
-        sheetMonitor = NSEvent.addPointerMonitor(matching: pointerEvents) { event in
-            nonisolated(unsafe) let event = event
-            let taken = MainActor.assumeIsolated { event.window?.attachedSheet != nil }
-            return taken ? nil : event
-        }
+        sheetMonitor = .pointer(pointerEvents) { $0.window?.attachedSheet != nil }
     }
 
     private weak var window: NSWindow?
@@ -113,7 +109,7 @@ final class WindowInputBlock {
     /// the viewer, for the Mask Designer, and the browser too for the Shape
     /// Designer.
     private var live: () -> [CGRect] = { [] }
-    private var monitor: Any?
+    private var monitor: EventMonitor?
     /// Whether the button held now went down on the card, whose drag
     /// goes on wherever the pointer goes.
     private var isPressInCard = false
@@ -141,12 +137,7 @@ final class WindowInputBlock {
         self.live = live
         Self.active[ObjectIdentifier(window)] = self
         self.onClick = onClick
-        monitor = NSEvent.addPointerMonitor(matching: Self.pointerEvents) { [weak self] event in
-            // Local monitors run on the main thread.
-            nonisolated(unsafe) let event = event
-            let taken = MainActor.assumeIsolated { self?.handle(event) ?? false }
-            return taken ? nil : event
-        }
+        monitor = .pointer(Self.pointerEvents) { [weak self] event in self?.handle(event) ?? false }
         // Whatever the pointer was doing over the window stops with it.
         NSCursor.arrow.set()
     }
@@ -196,7 +187,7 @@ final class WindowInputBlock {
 
     /// Gives the window its pointer back.
     func end() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
         if let window, Self.active[ObjectIdentifier(window)] === self {
             Self.active.removeValue(forKey: ObjectIdentifier(window))

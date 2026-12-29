@@ -1073,58 +1073,26 @@ private struct MotionSkimLine: View {
 /// Hears a right-click, or Control-click, on the view it backs, in the
 /// view's own coordinates, before the context menu it opens is built. It
 /// only listens: the click goes on to open the menu.
-private struct SecondaryClickMonitor: NSViewRepresentable {
+private struct SecondaryClickMonitor: EventMonitoring {
     let onSecondaryDown: (CGPoint) -> Void
     let onModifiers: (NSEvent.ModifierFlags) -> Void
 
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.onSecondaryDown = onSecondaryDown
-        view.onModifiers = onModifiers
-        return view
-    }
-
-    func updateNSView(_ view: MonitorView, context: Context) {
+    func update(_ view: MonitorView) {
         view.onSecondaryDown = onSecondaryDown
         view.onModifiers = onModifiers
     }
 
-    static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class MonitorView: NSView {
+    final class MonitorView: EventMonitorView {
         var onSecondaryDown: ((CGPoint) -> Void)?
         var onModifiers: ((NSEvent.ModifierFlags) -> Void)?
-        private var monitor: Any?
 
-        // Top-left origin, as the SwiftUI view it backs.
-        override var isFlipped: Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var pointerEvents: NSEvent.EventTypeMask { [.rightMouseDown, .leftMouseDown, .leftMouseDragged] }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard window != nil else { return }
-            monitor = NSEvent.addPointerMonitor(matching: [.rightMouseDown, .leftMouseDown, .leftMouseDragged]) { [weak self] event in
-                // Local monitors run on the main thread.
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { self?.handle(event) }
-                return event
-            }
-        }
-
-        private func handle(_ event: NSEvent) {
-            guard let window, event.window === window else { return }
-            let local = convert(event.locationInWindow, from: nil)
-            if bounds.contains(local) || event.type == .leftMouseDragged { onModifiers?(event.modifierFlags) }
-            guard event.type == .rightMouseDown || event.modifierFlags.contains(.control) else { return }
-            if bounds.contains(local) { onSecondaryDown?(local) }
-        }
-
-        func stopMonitoring() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
+        override func hear(_ event: NSEvent, in window: NSWindow) -> Bool {
+            let local = location(of: event), isOver = bounds.contains(local)
+            if isOver || event.type == .leftMouseDragged { onModifiers?(event.modifierFlags) }
+            if isOver, event.type == .rightMouseDown || event.modifierFlags.contains(.control) { onSecondaryDown?(local) }
+            return false
         }
     }
 }

@@ -57,7 +57,7 @@ enum FieldTextSelection {
 
     private static var watches: [ObjectIdentifier: Watch] = [:]
     private static var notificationObservers: [Any] = []
-    private static var clickMonitor: Any?
+    private static var clickMonitor: EventMonitor?
 
     /// Watches every window that becomes key from now on. A field can only
     /// be edited in the key window.
@@ -89,10 +89,9 @@ enum FieldTextSelection {
         }
         watches[ObjectIdentifier(window)] = watch
         if clickMonitor == nil {
-            clickMonitor = NSEvent.addPointerMonitor(matching: .leftMouseDown) { event in
-                nonisolated(unsafe) let event = event
-                MainActor.assumeIsolated { mouseDown(event) }
-                return event
+            clickMonitor = .pointer(.leftMouseDown) { event in
+                mouseDown(event)
+                return false
             }
         }
     }

@@ -24,14 +24,13 @@ final class EffectsDragSession {
         didSet { current == nil ? stopWatching() : watchForPress() }
     }
 
-    private var monitor: Any?
+    private var monitor: EventMonitor?
 
     private func watchForPress() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            // Local monitors run on the main thread.
-            MainActor.assumeIsolated { self?.mouseWentDown() }
-            return event
+        monitor = .pointer(.presses) { [weak self] _ in
+            self?.mouseWentDown()
+            return false
         }
     }
 
@@ -41,7 +40,7 @@ final class EffectsDragSession {
     }
 
     private func stopWatching() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor?.stop()
         monitor = nil
     }
 }

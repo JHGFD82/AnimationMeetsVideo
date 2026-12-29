@@ -660,8 +660,8 @@ checks, and of work that is correct but in the wrong place.
       concurrency on the render thread. Allocations fixed and held by
       `AudioThreadAllocationTests` (F129); short unfair locks remain for
       the curves and the meter.
-- [ ] Lifetimes: `NSEvent` monitors (`KeyPressMonitor`,
-      `ScrollWheelMonitor`), file monitors, player and audio engine
+- [ ] Lifetimes: `NSEvent` monitors (`EventMonitor`,
+      `EventMonitorView`), file monitors, player and audio engine
       observers, `AudioDevices` notifications and external display windows
       are removed. Open and close the dense project twenty times and
       check with the memory graph and Leaks that each `ProjectSession` is

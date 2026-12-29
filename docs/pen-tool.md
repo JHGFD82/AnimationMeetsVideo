@@ -435,11 +435,12 @@ turned on) and Cancel Path.
   `PathDrawing` draws paths for both overlays.
 - **`KeyHoldMonitor`** (`UI/Components/`, new): key down and key up for
   one key in the view's window, repeats dropped, standing aside while
-  text is typed as `KeyPressMonitor` does. `ViewerCanvas` uses it for
-  Space during a point's drag, and lets it go otherwise: Space is then
-  `ViewerCanvas`'s (`ViewerSpaceKey`), which plays or is the hand for
-  every tool. (The pen first had a hand of its own and Space never
-  played with it picked; the canvas's replaced it.)
+  text is typed or another view has claimed the key, as
+  `KeyPressMonitor` does (`EventMonitorView.mayTakeKey`). `ViewerCanvas`
+  uses it for Space during a point's drag, and lets it go otherwise:
+  Space is then `ViewerCanvas`'s (`ViewerSpaceKey`), which plays or is
+  the hand for every tool. (The pen first had a hand of its own and
+  Space never played with it picked; the canvas's replaced it.)
   `ViewerCanvas` already owns the pinch and the scroll; the hand's drag
   goes through the same `framing.apply(mapping.scrolled(by:))`.
 - **`ViewerToolPicker`** (`UI/Viewer/`) in `ViewerPanel`'s rail and the

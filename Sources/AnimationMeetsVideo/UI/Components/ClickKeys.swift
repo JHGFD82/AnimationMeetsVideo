@@ -13,20 +13,16 @@ import AppKit
 /// Each left press's own keys are noted as it arrives instead.
 @MainActor
 enum ClickKeys {
-    private static var monitor: Any?
+    private static var monitor: EventMonitor?
     private static var record = PressRecord()
 
     /// Starts noting presses. Before the first, the app's or a test
     /// window's; safe to call again.
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addPointerMonitor(matching: [.leftMouseDown, .leftMouseUp]) { event in
-            // Local monitors run on the main thread.
-            nonisolated(unsafe) let event = event
-            MainActor.assumeIsolated {
-                record.note(event.type, flags: event.modifierFlags, clickCount: event.clickCount, at: ProcessInfo.processInfo.systemUptime)
-            }
-            return event
+        monitor = .pointer([.leftMouseDown, .leftMouseUp]) { event in
+            record.note(event.type, flags: event.modifierFlags, clickCount: event.clickCount, at: ProcessInfo.processInfo.systemUptime)
+            return false
         }
     }
 
