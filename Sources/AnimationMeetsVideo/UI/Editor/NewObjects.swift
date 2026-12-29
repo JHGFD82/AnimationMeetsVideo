@@ -44,4 +44,23 @@ final class NewObjects {
     }
 
     func show(layer layerID: UUID) { toShow = Shown(layerID: layerID) }
+
+    /// Shapes go in the design open in the Shape Designer of `graphs`, while
+    /// it is open.
+    func goInDesigns(of graphs: KeyframeGraphHUDs, canvas: ViewerCanvasState, effects: EffectsPanelState, activePanel: ActivePanel) {
+        addToDesign = { shape in
+            guard let design = graphs.effectDesign, design.kind == .shape, let timeline = graphs.project.timeline(holdingClip: design.clipID) else { return }
+            ShapeDesignActions(
+                hud: graphs, key: KeyframeDesignerKey(timelineID: timeline.id, clipID: design.clipID), canvas: canvas, effects: effects
+            ).add(shape)
+            // On to working on what was added.
+            activePanel.current = .sidePanel
+            graphs.designerCard?.focus()
+        }
+        deselectInDesign = {
+            guard graphs.effectDesign?.kind == .shape else { return }
+            canvas.shapePicks.clear()
+            effects.select(effect: nil)
+        }
+    }
 }

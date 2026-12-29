@@ -541,20 +541,7 @@ struct TimelineEditorSurface<Library: View>: View {
             let selection = $selection
             canvas.copies = { [copies = renderer?.viewerCopies] in copies?.index }
             canvas.newObjects = newObjects
-            newObjects.addToDesign = { [graphs, canvas, effectsState, activePanel] shape in
-                guard let design = graphs.effectDesign, design.kind == .shape, let timeline = graphs.project.timeline(holdingClip: design.clipID) else { return }
-                ShapeDesignActions(
-                    hud: graphs, key: KeyframeDesignerKey(timelineID: timeline.id, clipID: design.clipID), canvas: canvas, effects: effectsState
-                ).add(shape)
-                // On to working on what was added.
-                activePanel.current = .sidePanel
-                graphs.designerCard?.focus()
-            }
-            newObjects.deselectInDesign = { [graphs, canvas, effectsState] in
-                guard graphs.effectDesign?.kind == .shape else { return }
-                canvas.shapePicks.clear()
-                effectsState.select(effect: nil)
-            }
+            newObjects.goInDesigns(of: graphs, canvas: canvas, effects: effectsState, activePanel: activePanel)
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)
@@ -562,13 +549,10 @@ struct TimelineEditorSurface<Library: View>: View {
             }
             trail.start(at: timelineID, in: project)
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
-            graphs.onSeek = { time in scrub(to: time) }
-            graphs.onTogglePlayback = { playback.togglePlayback() }
-            graphs.playback = playback
-            graphs.undoManager = undoManager
-            graphs.projectState = projectState
-            graphs.history = history
-            graphs.windowID = windowID
+            graphs.connect(
+                playback: playback, undoManager: undoManager, projectState: projectState, history: history, windowID: windowID,
+                onSeek: { scrub(to: $0) }
+            )
         }
         .onChange(of: musicView, initial: true) { _, _ in
             let project = shown
@@ -593,18 +577,13 @@ struct TimelineEditorSurface<Library: View>: View {
         .onDisappear {
             canvas.stopFollowing(playhead)
             park(timelineID)
-            graphs.closeAll()
+            graphs.disconnect()
             // These hold this surface, whose state holds them: kept, they
             // would keep it, and the project, alive.
             timelineHost.surface = nil
             stillReimport.run = { _ in }
             effectsState.drawWithPen = nil
             effectsState.paintWithBrush = nil
-            graphs.onEdit = { _ in }
-            graphs.onSeek = { _ in }
-            graphs.onTogglePlayback = {}
-            graphs.projectState = nil
-            graphs.history = nil
         }
         .onChange(of: timelineID, initial: true) { _, id in
             shownTimelineID = id
@@ -991,38 +970,5 @@ extension TimelineEditorSurface where Library == EmptyView {
         ) {
             EmptyView()
         }
-    }
-}
-
-/// The key of the project at the last step of a held drag, kept rather
-/// than worked out again at the next (`TimelineEditorSurface.drawHeld`).
-/// Not observed: nothing drawn reads it.
-@MainActor
-private final class LastHeld {
-    var key: CompositionKey?
-}
-
-/// Follows a value drag held to one side of the project (see
-/// `ProjectState`) for the surface. Only this reads `held`, so a step of
-/// the drag runs this body rather than the surface's.
-private struct HeldDragFollower: View {
-    let state: ProjectState
-    /// Shows a step; returns whether the viewer drew it.
-    let draw: (_ held: EditingProject, _ previous: EditingProject?) -> Bool
-    /// The drag is no longer held: it ended, or was let go.
-    let end: (_ drew: Bool) -> Void
-    /// Whether the viewer drew any step of this drag.
-    @State private var drew = false
-
-    var body: some View {
-        Color.clear
-            .onChange(of: state.held) { previous, held in
-                if let held {
-                    if draw(held, previous) { drew = true }
-                } else {
-                    end(drew)
-                    drew = false
-                }
-            }
     }
 }

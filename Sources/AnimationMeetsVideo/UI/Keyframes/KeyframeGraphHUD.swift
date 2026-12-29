@@ -525,6 +525,34 @@ final class KeyframeGraphHUDs {
         }
     }
 
+    /// Works on what the surface shows, from when it appears until
+    /// `disconnect`. `onEdit` is the surface's to set, for each view of the
+    /// project's music it shows.
+    func connect(
+        playback: PlaybackModel, undoManager: UndoManager?, projectState: ProjectState?, history: ProjectHistory?, windowID: UUID?,
+        onSeek: @escaping (CMTime) -> Void
+    ) {
+        self.playback = playback
+        self.undoManager = undoManager
+        self.projectState = projectState
+        self.history = history
+        self.windowID = windowID
+        self.onSeek = onSeek
+        onTogglePlayback = { playback.togglePlayback() }
+    }
+
+    /// Closes every panel and lets go of the surface, which has
+    /// disappeared: what these are set to holds it, and its state holds
+    /// this, so kept they would keep it, and the project, alive.
+    func disconnect() {
+        closeAll()
+        onEdit = { _ in }
+        onSeek = { _ in }
+        onTogglePlayback = {}
+        projectState = nil
+        history = nil
+    }
+
     func closeAll() {
         for panel in Array(panels.values) { panel.close() }
         closeDesigner()
