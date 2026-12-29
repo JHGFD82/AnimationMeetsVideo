@@ -1107,6 +1107,17 @@ has four conditions:
   one buffer, so they are filled on all cores at once. Blocks of 128
   pixels were the fastest or near it but for detailed instances some 14
   pixels across, where 32 or 64 was.
+- **It is left out where the colors say the same.** Opaque paints that
+  overhang are laid one over another, so where that comes to an opacity of
+  1 the pixel is covered, and where it is 0 nothing is there. A block with
+  no pixel in between takes its alpha from its colors and isn't joined,
+  which art over the whole plane never needs. The other blocks are joined
+  whole, not only around the pixels in between: filled over 32 pixels
+  rather than 128, an edge is now and then rounded to 1 part in 255 beside.
+  1,056 pictures and 22 frames of a real project came out the same to the
+  bit as with every block joined, and that project's fills, 673 instances
+  of ten rings, take 14 ms and not 45 at 1080p on an M2 Max (28 December
+  2026).
 - **It gives alpha, not color**, so the instances are filled twice. Once
   joined, for the alpha. Once each on its own, with its own
   [coloring](#alternating-colors) or gradient: added up on a Cut to Cell

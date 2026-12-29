@@ -108,6 +108,33 @@ import Testing
         }
     }
 
+    /// Opaque paints say themselves what they cover where no pixel is covered
+    /// in part. The same shapes in one color are filled as one everywhere, and
+    /// cover the same to the bit: art with gaps, art over the whole plane, and
+    /// art that covers some of the picture's blocks and not others. Only a
+    /// pixel covered by 1 part in 255 may have no color of its own to show.
+    @Test(arguments: settings) func paintsCoverWhatTheirShapesDo(_ setting: Setting) throws {
+        let color = [0.8, 0.4, 0.2, 1.0], other = [0.1, 0.1, 0.1, 1.0]
+        func rings(_ sizes: [Double], _ inner: [Double]) -> [Effect] {
+            sizes.enumerated().map {
+                PatternFixture.ellipse(CGSize(width: $1, height: $1), at: CGPoint(x: 11, y: -7), $0.isMultiple(of: 2) ? color : inner)
+            }
+        }
+        for (index, move) in PatternFixture.moves(4, seed: 31).enumerated() {
+            for sizes in [[40.0, 20], [90, 60, 30], [240, 200, 120, 60]] {
+                let drawn = try [other, color].map { inner in
+                    var fixture = setting.fixture
+                    fixture.addShape(rings(sizes, inner), cut: false)
+                    fixture.pattern.offset = move
+                    return try fixture.draw()
+                }
+                let off = zip(drawn[0].pixels, drawn[1].pixels).count { $0.w != $1.w && !($0.w == 0 && $1.w < 0.004) }
+                #expect(off == 0, "\(index) \(sizes): \(off) pixels")
+                #expect(drawn[0].pixels != drawn[1].pixels, "\(index) \(sizes): one color")
+            }
+        }
+    }
+
     /// Footage and stills: cut from a larger picture, and one that ends on
     /// the cell's edge.
     @Test(arguments: settings) func footageIsWhole(_ setting: Setting) throws {

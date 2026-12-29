@@ -157,17 +157,30 @@ enum PatternFill {
         var share: UnsafeMutableRawPointer?
     }
 
+    /// A paint, its color made once rather than for each instance.
+    private struct Paint {
+        var paint: PatternArt.Paint
+        var color: CGColor
+
+        init(_ paint: PatternArt.Paint) {
+            self.paint = paint
+            let c = paint.color
+            color = CGColor(colorSpace: ShapeRendering.space, components: [c[0], c[1], c[2], 1]) ?? PatternFill.black
+        }
+    }
+
     private struct Job: @unchecked Sendable {
         var paths: PatternPaths
         var instances: [PlacedInstance]
         var bins: Bins
         /// The paint of each of the paths' shapes, for each coloring.
-        var paints: [[PatternArt.Paint]]
+        var paints: [[Paint]]
         var resting: CGPath?
         var restingReversed: CGPath?
     }
 
     private static let gray = CGColorSpaceCreateDeviceGray()
+    private static let black = CGColor(colorSpace: ShapeRendering.space, components: [0, 0, 0, 1]) ?? CGColor(gray: 0, alpha: 1)
 
     private static func fill(
         _ paths: PatternPaths, for instances: [PlacedInstance], colorings: [ColorChange], added: Bool, resting: CGPath?, on raster: PatternRaster,
@@ -179,7 +192,7 @@ enum PatternFill {
         let boxes = instances.map { paths.box.applying($0.transform).insetBy(dx: -1, dy: -1) }
         let job = Job(
             paths: paths, instances: instances, bins: bins(boxes, side: side, columns: columns, rows: rows),
-            paints: colorings.map { change in paths.shapes.map { change == .none ? $0.paint : $0.paint.changed(by: change) } },
+            paints: colorings.map { change in paths.shapes.map { Paint(change == .none ? $0.paint : $0.paint.changed(by: change)) } },
             resting: resting, restingReversed: resting?.reversedDirection()
         )
         let memory = Memory(covered: covered.contents(), color: color?.contents(), share: share?.contents())
@@ -192,6 +205,29 @@ enum PatternFill {
                 )
             }
         }
+    }
+
+    /// Covers `block` as the opaque paints in `color` do, if they leave no
+    /// pixel of it covered in part; false, with nothing done, if they do.
+    /// That spares joining every instance's paths, which takes about the
+    /// square of their points, wherever art covers the plane. Part of a block
+    /// isn't filled alone: Core Graphics rounds an edge otherwise there.
+    private static func cover(_ block: CGRect, asIn color: UnsafeMutableRawPointer, width: Int, into covered: UnsafeMutableRawPointer) -> Bool {
+        let colors = color.assumingMemoryBound(to: UInt16.self), covered = covered.assumingMemoryBound(to: Float.self)
+        let one = Float16(1).bitPattern
+        let rows = Int(block.minY)..<Int(block.maxY), columns = Int(block.minX)..<Int(block.maxX)
+        for row in rows {
+            for pixel in (row * width + columns.lowerBound)..<(row * width + columns.upperBound) {
+                let alpha = colors[pixel * 4 + 3]
+                guard alpha == one || alpha == 0 else { return false }
+            }
+        }
+        for row in rows {
+            for pixel in (row * width + columns.lowerBound)..<(row * width + columns.upperBound) {
+                covered[pixel] = colors[pixel * 4 + 3] == one ? 1 : 0
+            }
+        }
+        return true
     }
 
     /// A block's part of the pictures. Its edges are whole pixels', so none
@@ -219,7 +255,8 @@ enum PatternFill {
         }
         let instances = members.map { job.instances[Int(job.bins.list[$0])] }
         let grayInfo = CGImageAlphaInfo.none.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        if let whole = context(memory.covered, bytes: 4, bits: 32, gray, grayInfo) {
+        func coverAsOne() {
+            guard let whole = context(memory.covered, bytes: 4, bits: 32, gray, grayInfo) else { return }
             let joined = CGMutablePath()
             for instance in instances {
                 joined.addPath(instance.isFlipped ? job.paths.coveredReversed ?? job.paths.covered : job.paths.covered, transform: instance.transform)
@@ -230,6 +267,13 @@ enum PatternFill {
             whole.setFillColor(gray: 1, alpha: 1)
             whole.addPath(joined)
             whole.fillPath()
+        }
+        // Opaque paints laid one over another may say what is covered
+        // themselves, and are asked once they are drawn.
+        let isAsked = memory.color != nil && memory.share == nil && !added
+        if !isAsked { coverAsOne() }
+        defer {
+            if isAsked, let color = memory.color, !cover(block, asIn: color, width: width, into: memory.covered) { coverAsOne() }
         }
         // Core Graphics stops at 1, and the two halves of an edge can come to
         // a little more, so what is added is added at half.
@@ -272,24 +316,23 @@ enum PatternFill {
                     // before it, by how much it covers: laid over them, it
                     // would be thicker where two meet.
                     color.setBlendMode(.destinationOut)
-                    color.setFillColor(CGColor(colorSpace: ShapeRendering.space, components: [0, 0, 0, 1]) ?? CGColor(gray: 0, alpha: 1))
+                    color.setFillColor(black)
                     color.addPath(area)
                     color.fillPath()
                     color.setBlendMode(.plusLighter)
                 }
                 color.addPath(area)
-                if let gradient = paint.gradient {
+                if let gradient = paint.paint.gradient {
                     color.saveGState()
                     color.clip()
-                    let place = paint.gradientPlace
+                    let place = paint.paint.gradientPlace
                     color.concatenate(place)
                     GradientRendering.draw(
                         gradient, in: color, covering: shape.area.boundingBoxOfPath.applying(place.inverted()), space: ShapeRendering.space
                     )
                     color.restoreGState()
                 } else {
-                    let c = paint.color
-                    color.setFillColor(CGColor(colorSpace: ShapeRendering.space, components: [c[0], c[1], c[2], 1]) ?? CGColor(gray: 0, alpha: 1))
+                    color.setFillColor(paint.color)
                     color.fillPath()
                 }
             }
