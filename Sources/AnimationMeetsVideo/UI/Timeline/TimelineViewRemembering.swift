@@ -22,7 +22,7 @@ extension TimelineView {
     func showParkedViewport(of timelineID: UUID) {
         let parked = viewMemory?.parked(timelineID)
         viewportModel.show(parked)
-        let focusing = focus.map { $0.timelineID == timelineID && $0.id != shownFocusID } ?? false
+        let focusing = focus.map { $0.timelineID == timelineID && !shownFocus.hasShown($0) } ?? false
         if !focusing {
             let offsets = parked?.areaOffsets.mapValues { CGFloat($0) } ?? [:]
             restoreAreaOffsets(Dictionary(uniqueKeysWithValues: LayerKind.allCases.map { ($0, offsets[$0] ?? 0) }))

@@ -27,13 +27,13 @@ extension TimelineView {
     /// Whether a volume or parameter row is showing. Only a revealed layer
     /// is asked whether it has one, which walks its clips.
     var showsLayerRows: Bool {
-        guard !volumeRevealed.isEmpty || parameterFilter != nil else { return false }
+        guard revealed.isAnyShown else { return false }
         return timeline.layers.contains { showsVolume(of: $0) || showsParameterRows(of: $0) }
     }
 
     /// The column's widths as shown: those a drag is changing, if any.
     var namesColumnWidths: NamesColumnWidths {
-        liveNamesColumn ?? NamesColumnWidths(names: CGFloat(savedNamesWidth), rows: CGFloat(savedRowNamesWidth))
+        liveLayout.names ?? NamesColumnWidths(names: CGFloat(savedNamesWidth), rows: CGFloat(savedRowNamesWidth))
     }
 
     /// How wide the column of layer names is: wider while a volume or
@@ -49,15 +49,15 @@ extension TimelineView {
         let withRows = showsLayerRows
         widths.resize(to: width, withRows: withRows, in: total)
         namesColumnMoved(to: widths.shown(withRows: withRows), in: total)
-        liveNamesColumn = widths
+        liveLayout.names = widths
     }
 
     /// Keeps the widths a drag left, now that it has ended.
     func commitNamesColumn() {
-        guard let liveNamesColumn else { return }
-        savedNamesWidth = Double(liveNamesColumn.names)
-        savedRowNamesWidth = Double(liveNamesColumn.rows)
-        self.liveNamesColumn = nil
+        guard let widths = liveLayout.names else { return }
+        savedNamesWidth = Double(widths.names)
+        savedRowNamesWidth = Double(widths.rows)
+        liveLayout.names = nil
     }
 
     /// Keeps the tracks where they are in the window for a column now

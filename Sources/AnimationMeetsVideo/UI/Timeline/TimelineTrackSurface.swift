@@ -49,7 +49,7 @@ extension TimelineView {
         // drag snaps, so moving it doesn't change what the rows compare.
         let snapKey = SnapKey(
             editCount: project.editCount, timelineID: timelineID, snapping: snapping,
-            pixelsPerSecond: viewport.pixelsPerSecond, beatMarkersVersion: beatMarkersVersion
+            pixelsPerSecond: viewport.pixelsPerSecond, beatMarkersVersion: beats.version
         )
 
         VStack(alignment: .leading, spacing: 0) {
@@ -109,14 +109,14 @@ extension TimelineView {
                         labelColumnWidth: labelColumnWidth,
                         isResizable: kind != shownAreas.first,
                         onResize: { dy in
-                            let start = boundaryDragStart ?? areaHeights
-                            boundaryDragStart = start
-                            var layout = liveAreaLayout ?? areaLayout
+                            let start = liveLayout.boundaryStart ?? areaHeights
+                            liveLayout.boundaryStart = start
+                            var layout = shownAreaLayout
                             layout.moveBoundary(above: kind, by: dy, from: start, available: areasAvailable)
-                            liveAreaLayout = layout
+                            liveLayout.areas = layout
                         },
                         onResizeEnded: {
-                            boundaryDragStart = nil
+                            liveLayout.boundaryStart = nil
                             commitLiveAreaLayout()
                         },
                         hasUnusedLayers: !timeline.unusedLayers(kind).isEmpty,
@@ -162,7 +162,7 @@ extension TimelineView {
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .topLeading) {
             if hasRail {
-                TimelineTrackOverlay(parent: self, width: trackWidth, height: trackHeight, beatMarkersVersion: beatMarkersVersion)
+                TimelineTrackOverlay(parent: self, width: trackWidth, height: trackHeight, beatMarkersVersion: beats.version)
                     .offset(x: labelColumnWidth)
                     .allowsHitTesting(false)
             }
@@ -235,7 +235,7 @@ private struct ShownColumn: Equatable {
 }
 
 /// What the snap targets are built from. The beat markers go by their
-/// version (`TimelineView.beatMarkersVersion`), since choosing another
+/// version (`ShownBeats.version`), since choosing another
 /// beat layer changes them without an edit, and comparing the markers
 /// themselves on every scroll step would cost a walk over every beat.
 private struct SnapKey: Equatable {
@@ -318,12 +318,12 @@ struct TimelineTrackOverlay: View {
         let viewport = parent.viewport(width: width)
         ZStack(alignment: .topLeading) {
             FrameGridOverlay(
-                frameRate: parent.timeline.frameRate, markers: parent.beatMarkers, framing: parent.project.beatFraming, viewport: viewport,
+                frameRate: parent.timeline.frameRate, markers: parent.beats.markers, framing: parent.project.beatFraming, viewport: viewport,
                 rulerHeight: parent.rulerHeight, height: height
             )
-            if !parent.beatMarkers.isEmpty {
+            if !parent.beats.markers.isEmpty {
                 BeatMarkerOverlay(
-                    markers: parent.beatMarkers, framing: parent.project.beatFraming, frameRate: parent.timeline.frameRate, viewport: viewport,
+                    markers: parent.beats.markers, framing: parent.project.beatFraming, frameRate: parent.timeline.frameRate, viewport: viewport,
                     rulerHeight: parent.rulerHeight, height: height
                 )
             }

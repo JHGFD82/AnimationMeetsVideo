@@ -53,27 +53,14 @@ struct TimelineView: View {
     @Environment(NewObjects.self) var newObjects: NewObjects?
     /// The last layer made for a new object that was scrolled to.
     @State var shownNewLayerID: UUID?
-    /// The last `focus` shown, so a redraw doesn't zoom to it again.
-    @State var shownFocusID: UUID?
-    /// The focus whose clip is lit, until its light has faded.
-    @State var highlightedFocus: TimelineClipFocus?
-    /// Layers showing their rows under their clips: a Sound or Music
-    /// layer's volume, and the parameters its clips have put in the
-    /// timeline (docs/parameter-rows.md).
-    @State var volumeRevealed: Set<UUID> = []
+    /// How far `focus` has been shown.
+    @State var shownFocus = ShownFocus()
+    /// Which rows the layers show under their clips.
+    @State var revealed = RevealedRows()
     /// Whether keyframing a control puts it in the rows, and whether the
     /// rows are hidden for a compact timeline.
     @AppStorage(Preferences.addsKeyframedParameters) var addsKeyframedParameters = true
     @AppStorage(Preferences.hidesParameterRows) var hidesParameterRows = false
-    /// U's or UU's filter over the parameter rows, while one is on.
-    @State var parameterFilter: ParameterRowFilter?
-    /// When U was last pressed, to tell UU from two presses.
-    @State var lastParameterFilterPress: Date?
-    /// Layers showing their video clips' linked audio.
-    @State var audioRevealed: Set<UUID> = []
-    /// Layers whose sound shows each channel apart: the clips of sound
-    /// layers, or the linked audio lane of video layers.
-    @State var channelsRevealed: Set<UUID> = []
     /// Which areas show, how they share the height, and each one's layer
     /// height (its vertical zoom).
     @AppStorage(Preferences.timelineAreaLayout) private var savedAreaLayout = TimelineAreaLayout()
@@ -91,30 +78,22 @@ struct TimelineView: View {
     /// footage has some.
     private var hasSound: Bool { project.offersSound(timeline) }
     private var areaLayoutBinding: Binding<TimelineAreaLayout> { Binding(get: { areaLayout }, set: { areaLayout = $0 }) }
-    /// The layout while a boundary drag, the layer height slider or a
-    /// vertical pinch is under way, written to `areaLayout` (and so to the
-    /// defaults) once, when it ends; nil otherwise.
-    @State var liveAreaLayout: TimelineAreaLayout?
-    /// Whether the layer height slider is being dragged. A change without a
-    /// drag (VoiceOver, the keyboard) has no end to wait for.
-    @State private var isDraggingLayerHeight = false
+    /// What a gesture is changing of the layout, until it ends.
+    @State var liveLayout = LiveTimelineLayout()
 
     /// The layout as shown: the one a gesture is changing, if any.
-    var shownAreaLayout: TimelineAreaLayout { liveAreaLayout ?? areaLayout }
+    var shownAreaLayout: TimelineAreaLayout { liveLayout.areas ?? areaLayout }
 
     /// Keeps what a gesture did to the layout, now that it has ended.
     func commitLiveAreaLayout() {
-        guard let liveAreaLayout else { return }
-        areaLayout = liveAreaLayout
-        self.liveAreaLayout = nil
+        guard let layout = liveLayout.areas else { return }
+        areaLayout = layout
+        liveLayout.areas = nil
     }
     /// How wide the column of layer names is (`NamesColumnWidths`), and the
-    /// widths while its edge is dragged, saved once when that ends.
+    /// widths while its edge is dragged (`liveLayout`), saved once when that ends.
     @AppStorage(Preferences.timelineNamesWidth) var savedNamesWidth = Double(NamesColumnWidths.defaultNames)
     @AppStorage(Preferences.timelineRowNamesWidth) var savedRowNamesWidth = Double(NamesColumnWidths.defaultRows)
-    @State var liveNamesColumn: NamesColumnWidths?
-    /// Area heights when a drag of the boundary between two areas began.
-    @State var boundaryDragStart: [LayerKind: CGFloat]?
     @State var geometryStore = TimelineGeometryStore()
     /// The editor's active panel; Delete goes to the effects panel only
     /// while it is the active one.
@@ -138,20 +117,10 @@ struct TimelineView: View {
     /// The chosen layer's markers, worked out again only when what they
     /// depend on changes. The view's body runs on every playback tick and
     /// scroll, and a long song has thousands of beats to collect and sort.
-    @State var beatMarkers: [BeatMarker] = []
-    /// Counts each time `beatMarkers` is worked out, for what is built
-    /// from them (the snap targets) to tell they changed without comparing
-    /// every beat. Read by `TimelineTrackSurface`, so not private.
-    @State var beatMarkersVersion: UInt64 = 0
-    /// The layer whose header is being dragged, and how far.
-    @State var layerDrag: (id: UUID, dy: CGFloat)?
-    /// The height of the layer being resized when the drag began.
-    @State var layerResize: (id: UUID, startHeight: CGFloat)?
-    /// The layer of a clip being dragged, drawn above the others so the
-    /// clip stays visible over the layer it is moving to.
-    @State var draggingClipLayerID: UUID?
-    /// Clips moving aside for the clip being dragged, by layer.
-    @State var pushedClips: (layerID: UUID, clips: [UUID: PushedClip])?
+    /// Read by `TimelineTrackSurface`, so not private.
+    @State var beats = ShownBeats()
+    /// What a drag under way shows across the layers.
+    @State var drags = TimelineDrags()
     /// The incoming clip of the joining transition whose footage is open.
     @State var expandedJoint: UUID?
     @State private var headerBarHeight: CGFloat = 32
@@ -168,9 +137,6 @@ struct TimelineView: View {
     /// The clip last clicked or Command-clicked, where a Shift-click's
     /// range of clips begins.
     @State var selectionAnchor: UUID?
-    /// Where the clips picked together are being dragged, for the rows
-    /// to draw them there; nil when no group is being dragged.
-    @State var groupMove: GroupMovePreview?
     /// The press in the empty part of the tracks, and its lasso.
     @State var lasso = LassoState()
     @State var tool: TimelineTool = .arrow
@@ -178,9 +144,7 @@ struct TimelineView: View {
     @State var toolHold: ToolHold?
     /// The edge or cut picked with the Trim tool, for the keys to move.
     @State var editPoint: EditPoint?
-    /// The marker being named, and the name typed for it so far.
-    @State var renamingMarker: PlacedMarker?
-    @State var markerName = ""
+    @State var markerRenaming = MarkerRenaming()
     /// The sections selected in the lane under the ruler, by themselves or
     /// with `groupSelection`, which may then be of a single clip.
     @State var pickedSections = SelectionSet<UUID>()
@@ -333,7 +297,7 @@ struct TimelineView: View {
                     // panel opens its layer's rows, so it shows.
                     .onChange(of: parameterRows) { old, new in
                         for (clipID, keys) in new.picked where !keys.isSubset(of: old.picked[clipID] ?? []) {
-                            if let layer = timeline.layers.first(where: { $0.clips.contains { $0.id == clipID } }) { volumeRevealed.insert(layer.id) }
+                            if let layer = timeline.layers.first(where: { $0.clips.contains { $0.id == clipID } }) { revealed.setShown(true, of: layer.id) }
                         }
                     }
                     // Turned off, adding keyframed parameters leaves the
@@ -346,17 +310,17 @@ struct TimelineView: View {
                     }
                 TimelineToolPicker(current: tool, tool: $tool)
                     .equatable()
-                if let parameterFilter {
+                if let filter = revealed.filter {
                     Button {
-                        self.parameterFilter = nil
+                        revealed.setFilter(nil)
                     } label: {
-                        Label(parameterFilter.note, systemImage: "xmark.circle.fill")
+                        Label(filter.note, systemImage: "xmark.circle.fill")
                             .font(Design.Typeface.label)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Design.accent)
                     .help("Showing only these parameters' rows; press U or Escape to go back to the rows picked")
-                    .accessibilityLabel("\(parameterFilter.note), on")
+                    .accessibilityLabel("\(filter.note), on")
                     .accessibilityHint("Shows the rows picked again")
                 }
                 Spacer()
@@ -370,13 +334,13 @@ struct TimelineView: View {
                     vertical: Binding(
                         get: { shownAreaLayout.shownLayerHeightFraction },
                         set: {
-                            var layout = liveAreaLayout ?? areaLayout
+                            var layout = shownAreaLayout
                             layout.setShownLayerHeightFraction($0)
-                            if isDraggingLayerHeight { liveAreaLayout = layout } else { areaLayout = layout }
+                            if liveLayout.isDraggingLayerHeight { liveLayout.areas = layout } else { areaLayout = layout }
                         }
                     ),
                     onEditingChanged: { editing in
-                        isDraggingLayerHeight = editing
+                        liveLayout.isDraggingLayerHeight = editing
                         if !editing { commitLiveAreaLayout() }
                     }
                 )
@@ -416,7 +380,7 @@ struct TimelineView: View {
                             get: { shownAreaLayout.showsLoop },
                             set: { shown in
                                 areaLayout.showsLoop = shown
-                                liveAreaLayout?.showsLoop = shown
+                                liveLayout.areas?.showsLoop = shown
                             }
                         )) {
                             Image(systemName: Design.Symbol.loop)
@@ -551,8 +515,8 @@ struct TimelineView: View {
         }
         .focusedSceneValueUnlessDrafting(\.timelineEditActions, editActions)
         .messageAlert("The Freeze Frame Wasn’t Added", message: $freezeFrameError)
-        .alert("Rename Marker", isPresented: $renamingMarker.isPresent) {
-            TextField("Name", text: $markerName)
+        .alert("Rename Marker", isPresented: $markerRenaming.marker.isPresent) {
+            TextField("Name", text: $markerRenaming.name)
             Button("Rename", action: commitMarkerName)
             Button("Cancel", role: .cancel) {}
         }
@@ -618,12 +582,10 @@ struct TimelineView: View {
             // The key changes with every edit, which mostly leaves the
             // beats where they were; a new version would redraw the
             // timeline for nothing.
-            guard markers != beatMarkers else { return }
-            beatMarkers = markers
-            beatMarkersVersion &+= 1
+            if markers != beats.markers { beats.show(markers) }
         }
-        .onChange(of: beatMarkers, initial: true) { _, markers in
-            beatClicks.beats = markers.map { BeatClickPlayer.Tick(time: $0.time, isDownbeat: $0.isDownbeat) }
+        .onChange(of: beats.version, initial: true) { _, _ in
+            beatClicks.beats = beats.markers.map { BeatClickPlayer.Tick(time: $0.time, isDownbeat: $0.isDownbeat) }
         }
         .onChange(of: clickOnBeats, initial: true) { _, on in beatClicks.isEnabled = on }
         .onChange(of: beatClickFrequency, initial: true) { _, hertz in beatClicks.frequency = hertz }
@@ -636,7 +598,7 @@ struct TimelineView: View {
             groupSelection = []
             pickedSections.clear()
             isLoopSelected = false
-            highlightedFocus = nil
+            shownFocus.putOut()
             editPoint = nil
         }
         // After this update, so a focus that also switched the timeline
@@ -701,7 +663,7 @@ struct TimelineView: View {
                         groupSelection, sections: pickedSectionIDs, in: timelineID, toward: delta, across: nil
                     ) ?? .zero
                 },
-                onPreview: { delta in groupMove = delta.map { GroupMovePreview(delta: $0) } },
+                onPreview: { delta in drags.group = delta.map { GroupMovePreview(delta: $0) } },
                 onMove: { delta in _ = moveGroup(by: delta) }
             ),
             frameRate: timeline.frameRate,
@@ -711,7 +673,7 @@ struct TimelineView: View {
 
     /// The sections picked, for their lane to draw and drag.
     var sectionPicks: SectionPicks {
-        SectionPicks(ids: pickedSections.items, isGroup: pickedSections.count + groupSelection.count > 1, movedBy: groupMove?.delta)
+        SectionPicks(ids: pickedSections.items, isGroup: pickedSections.count + groupSelection.count > 1, movedBy: drags.group?.delta)
     }
 
     func drawnBeats(_ viewport: TimelineViewport) -> [CMTime] {
@@ -720,7 +682,7 @@ struct TimelineView: View {
 
     /// The beat markers drawn, and so snapped to, at a zoom.
     func drawnBeats(pixelsPerSecond: CGFloat) -> [CMTime] {
-        BeatMarkerOverlay.drawnMarkers(beatMarkers, pixelsPerSecond: pixelsPerSecond).map(\.time)
+        BeatMarkerOverlay.drawnMarkers(beats.markers, pixelsPerSecond: pixelsPerSecond).map(\.time)
     }
 
     func snapTolerance(_ viewport: TimelineViewport) -> CMTime {
@@ -728,16 +690,16 @@ struct TimelineView: View {
     }
 
     func toggleLinkedAudio(_ layer: TimelineLayer) {
-        if audioRevealed.contains(layer.id) { audioRevealed.remove(layer.id) } else { audioRevealed.insert(layer.id) }
+        revealed.toggleLinkedAudio(of: layer.id)
     }
 
     func toggleChannels(_ layer: TimelineLayer) {
-        if channelsRevealed.contains(layer.id) { channelsRevealed.remove(layer.id) } else { channelsRevealed.insert(layer.id) }
+        revealed.toggleChannels(of: layer.id)
     }
 
     /// The disclosure arrow shows the layer's volume row, or hides it.
     func toggleExpanded(_ layer: TimelineLayer) {
-        if showsVolume(of: layer) { volumeRevealed.remove(layer.id) } else { volumeRevealed.insert(layer.id) }
+        revealed.setShown(!showsVolume(of: layer), of: layer.id)
     }
 
     /// Puts an adjustment layer at the top of the stack and selects its clip.

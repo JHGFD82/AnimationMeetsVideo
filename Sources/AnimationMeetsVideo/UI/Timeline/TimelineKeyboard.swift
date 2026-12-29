@@ -173,8 +173,8 @@ extension TimelineView {
         // U, as After Effects': the animated parameters; pressed twice
         // quickly, the changed ones; again, the rows picked.
         if key == "u", !flags.contains(.shift) { return pressParameterFilter() }
-        if event.keyCode == 53, parameterFilter != nil {
-            parameterFilter = nil
+        if event.keyCode == 53, revealed.filter != nil {
+            revealed.setFilter(nil)
             return true
         }
         if key == "v", !flags.contains(.shift) { return toggleSelectedClipsEnabled() }
@@ -297,8 +297,8 @@ extension TimelineView {
             addAdjustmentLayer: { addAdjustmentLayer() },
             record: timeline.isPattern ? nil : { takeRecording.isShown = true },
             toggleVolumeRows: { _ = toggleVolumeRows() },
-            parameterFilter: parameterFilter,
-            setParameterFilter: { parameterFilter = $0 }
+            parameterFilter: revealed.filter,
+            setParameterFilter: { revealed.setFilter($0) }
         )
     }
 
@@ -477,15 +477,8 @@ extension TimelineView {
     /// U: the animated parameters' rows on every layer, the changed ones'
     /// when pressed again within 0.4 s, or back to the rows picked.
     func pressParameterFilter() -> Bool {
-        let now = Date()
-        if parameterFilter == .animated, let last = lastParameterFilterPress, now.timeIntervalSince(last) < 0.4 {
-            parameterFilter = .changed
-            lastParameterFilterPress = nil
-        } else {
-            parameterFilter = parameterFilter == nil ? .animated : nil
-            lastParameterFilterPress = now
-        }
-        AccessibilityNotification.Announcement(parameterFilter?.note ?? "Parameter rows picked").post()
+        revealed.pressFilter()
+        AccessibilityNotification.Announcement(revealed.filter?.note ?? "Parameter rows picked").post()
         return true
     }
 
@@ -497,10 +490,8 @@ extension TimelineView {
             targets = timeline.layers.filter { project.layerPlaysAudio($0) }
         }
         guard !targets.isEmpty else { return false }
-        let hiding = targets.allSatisfy { volumeRevealed.contains($0.id) }
-        for layer in targets {
-            if hiding { volumeRevealed.remove(layer.id) } else { volumeRevealed.insert(layer.id) }
-        }
+        let hiding = targets.allSatisfy { revealed.layers.contains($0.id) }
+        for layer in targets { revealed.setShown(!hiding, of: layer.id) }
         return true
     }
 }

@@ -307,15 +307,11 @@ extension TimelineView {
     }
 
     private func beginRenamingMarker(_ marker: PlacedMarker) {
-        markerName = marker.name
-        renamingMarker = marker
+        markerRenaming = MarkerRenaming(marker)
     }
 
-    /// An empty name is one too: the marker goes without.
     func commitMarkerName() {
-        guard let marker = renamingMarker else { return }
-        let name = markerName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard name != marker.name else { return }
-        host.dispatch(.editProject { $0.renameMarker(marker.id, in: timelineID, to: name) })
+        guard let (id, name) = markerRenaming.change else { return }
+        host.dispatch(.editProject { $0.renameMarker(id, in: timelineID, to: name) })
     }
 }

@@ -15,7 +15,7 @@ extension TimelineView {
     /// A line where a layer dragged in this area (`blocks`) will land.
     @ViewBuilder
     func layerDropIndicator(_ blocks: [LayerBlock]) -> some View {
-        if let drag = layerDrag, let position = dropPosition(forLayer: drag.id, dy: drag.dy, among: blocks) {
+        if let drag = drags.layer, let position = dropPosition(forLayer: drag.id, dy: drag.dy, among: blocks) {
             let others = blocks.filter { $0.id != drag.id }
             let y = position < others.count ? others[position].top : blocks.last?.bottom ?? 0
             InsertionLine()
@@ -33,10 +33,10 @@ extension TimelineView {
     /// counts toward the drag. Option shows the copy pointer.
     func dragLayer(_ layer: TimelineLayer, by dy: CGFloat) {
         let scroller = areaScroller(layer.kind)
-        if layerDrag?.id != layer.id { scroller.begin() }
-        layerDrag = (layer.id, dy + scroller.scrolled)
+        if drags.layer?.id != layer.id { scroller.begin() }
+        drags.layer = .init(id: layer.id, dy: dy + scroller.scrolled)
         CopyDragCursor.update()
-        autoScroll.trackVertically(in: layer.kind) { layerDrag = (layer.id, dy + scroller.scrolled) }
+        autoScroll.trackVertically(in: layer.kind) { drags.layer = .init(id: layer.id, dy: dy + scroller.scrolled) }
     }
 
     /// Drops a dragged layer where the line shows, or with Option a copy
@@ -53,7 +53,7 @@ extension TimelineView {
                 host.dispatch(.moveLayerTo(id, position))
             }
         }
-        layerDrag = nil
+        drags.layer = nil
     }
 
     /// Escape during a layer's drag: the layers stay as they are, and the
@@ -63,7 +63,7 @@ extension TimelineView {
         scroller.onScroll = nil
         scroller.end()
         CopyDragCursor.end()
-        layerDrag = nil
+        drags.layer = nil
     }
 
     /// Where a clip dragged with the pointer at `pointer` (window
@@ -219,11 +219,9 @@ extension TimelineView {
         let hover = preview.flatMap { $0.newLayerHasRow ? nil : $0.newLayer.map { NewLayerHover(hovering: $0.kind) } }
         if hover != newLayerHover { newLayerHover = hover }
         let next = preview.flatMap { preview in
-            preview.pushed.isEmpty ? nil : (layerID: preview.layerID ?? layerID, clips: preview.pushed)
+            preview.pushed.isEmpty ? nil : TimelineDrags.Pushed(layerID: preview.layerID ?? layerID, clips: preview.pushed)
         }
-        if next?.layerID != pushedClips?.layerID || next?.clips != pushedClips?.clips {
-            pushedClips = next
-        }
+        if next != drags.pushed { drags.pushed = next }
     }
 
     /// The clips on `layer` that `move` pushes right, and where to.

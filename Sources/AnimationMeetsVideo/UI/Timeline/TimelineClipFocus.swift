@@ -22,13 +22,12 @@ extension TimelineView {
     /// area is shown if it was hidden; the area scrolls to it when the
     /// highlight is laid out (`area`).
     func showFocusedClip() {
-        guard let focus, focus.id != shownFocusID, focus.timelineID == timelineID,
+        guard let focus, !shownFocus.hasShown(focus), focus.timelineID == timelineID,
               let layer = timeline.layer(id: focus.layerID), let clip = layer.clips.first(id: focus.clipID)
         else { return }
-        shownFocusID = focus.id
         areaLayout.setShown(layer.kind, true)
         apply(currentViewport.fitting(clip.startOffset.seconds, clip.endOffset.seconds, margin: Self.focusMargin))
-        highlightedFocus = focus
+        shownFocus.show(focus)
     }
 
     /// The white light over the focused clip, laid out in the tracks' own
@@ -36,11 +35,9 @@ extension TimelineView {
     /// among them.
     @ViewBuilder
     func focusHighlight(_ blocks: [LayerBlock], pixelsPerSecond: CGFloat) -> some View {
-        if let focus = highlightedFocus, let block = blocks.first(where: { $0.id == focus.layerID }),
+        if let focus = shownFocus.lit, let block = blocks.first(where: { $0.id == focus.layerID }),
            let clip = block.layer.clips.first(id: focus.clipID) {
-            ClipFocusHighlight {
-                if highlightedFocus?.id == focus.id { highlightedFocus = nil }
-            }
+            ClipFocusHighlight { shownFocus.faded(focus.id) }
             .frame(
                 width: max(2, CGFloat(clip.placedDuration.seconds) * pixelsPerSecond),
                 height: block.clipRowHeight

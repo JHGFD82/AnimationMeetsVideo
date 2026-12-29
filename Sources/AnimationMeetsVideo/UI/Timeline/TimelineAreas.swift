@@ -76,9 +76,9 @@ extension TimelineView {
                 !$0.transition.kind.isAudio && (project.playsAudio($0.outgoing) || project.playsAudio($0.incoming))
             } ?? false
             let hasLinkedAudio = project.layerHasLinkedAudio(layer)
-            let showsLinkedAudio = audioRevealed.contains(layer.id) && hasLinkedAudio
+            let showsLinkedAudio = revealed.linkedAudio.contains(layer.id) && hasLinkedAudio
             let canShowChannels = layer.kind == .video ? showsLinkedAudio : true
-            let showsChannels = channelsRevealed.contains(layer.id) && canShowChannels
+            let showsChannels = revealed.channels.contains(layer.id) && canShowChannels
             // Linked audio is shown under video, at a little over half its
             // height, or tall enough for two channels when they're apart.
             let lane = max(22, (layerHeight * 0.6).rounded())
@@ -86,13 +86,13 @@ extension TimelineView {
             let playsAudio = project.layerPlaysAudio(layer)
             let parameterGroups = project.parameterRows(
                 on: layer, rows: rows, addsKeyframed: addsKeyframedParameters, selected: selected,
-                filter: parameterFilter, frame: timeline.frameSize
+                filter: revealed.filter, frame: timeline.frameSize
             )
             let hasVolume = layer.kind.isAudio && playsAudio
             let hasProperties = hasVolume || !parameterGroups.isEmpty
-            let showsVolume = volumeRevealed.contains(layer.id) && hasVolume
+            let showsVolume = revealed.layers.contains(layer.id) && hasVolume
             // U and UU show their rows on every layer.
-            let showsParameters = (volumeRevealed.contains(layer.id) || parameterFilter != nil) && !parameterGroups.isEmpty
+            let showsParameters = revealed.showsParameters(of: layer.id) && !parameterGroups.isEmpty
                 && !hidesParameterRows
             let clipRowHeight = Self.clipRowHeight(of: layer, height: layerHeight, showsChannels: showsChannels)
             let height = clipRowHeight
@@ -119,7 +119,7 @@ extension TimelineView {
                 showsVolume: showsVolume,
                 parameterGroups: parameterGroups,
                 showsParameters: showsParameters,
-                showsVolumeLines: volumeRevealed.contains(layer.id) && playsAudio,
+                showsVolumeLines: revealed.layers.contains(layer.id) && playsAudio,
                 height: height
             ))
             top += height
@@ -145,10 +145,10 @@ extension TimelineView {
 
     /// Whether `layer` shows parameter rows now.
     func showsParameterRows(of layer: TimelineLayer) -> Bool {
-        guard volumeRevealed.contains(layer.id) || parameterFilter != nil, !hidesParameterRows else { return false }
+        guard revealed.showsParameters(of: layer.id), !hidesParameterRows else { return false }
         return !project.parameterRows(
             on: layer, rows: parameterRows, addsKeyframed: addsKeyframedParameters, selected: selectedClipIDs,
-            filter: parameterFilter, frame: timeline.frameSize
+            filter: revealed.filter, frame: timeline.frameSize
         ).isEmpty
     }
 
@@ -166,7 +166,7 @@ extension TimelineView {
     }
 
     func showsVolume(of layer: TimelineLayer) -> Bool {
-        volumeRevealed.contains(layer.id) && layer.kind.isAudio && project.layerPlaysAudio(layer)
+        revealed.layers.contains(layer.id) && layer.kind.isAudio && project.layerPlaysAudio(layer)
     }
 
     // MARK: - Actions
@@ -265,7 +265,7 @@ extension TimelineView {
             // A clip focused from Find All comes to the middle of its area,
             // once its highlight is laid out to scroll to. Only the area
             // holding it has the ID.
-            .onChange(of: highlightedFocus?.id) { _, id in
+            .onChange(of: shownFocus.lit?.id) { _, id in
                 guard let id else { return }
                 Task { scroller.scrollTo(id, anchor: .center) }
             }
@@ -293,7 +293,7 @@ extension TimelineView {
             ForEach(blocks) { block in
                 let layer = block.layer
                 let index = block.index
-                let isDragged = layerDrag?.id == layer.id
+                let isDragged = drags.layer?.id == layer.id
                 VStack(alignment: .leading, spacing: 0) {
                     LayerHeaderRow(
                         number: index + 1,
@@ -302,7 +302,7 @@ extension TimelineView {
                         height: block.clipRowHeight,
                         canMoveUp: index > 0,
                         canMoveDown: index < blocks.count - 1,
-                        isExpanded: block.hasProperties ? volumeRevealed.contains(layer.id) : nil,
+                        isExpanded: block.hasProperties ? revealed.layers.contains(layer.id) : nil,
                         onToggleExpanded: { toggleExpanded(layer) },
                         isAudioExpanded: block.hasLinkedAudio ? block.showsLinkedAudio : nil,
                         onToggleAudio: { toggleLinkedAudio(layer) },
@@ -392,7 +392,7 @@ extension TimelineView {
                     if !layer.isAdjustment {
                         LayerResizeDivider(
                             onChanged: { dy, flags in resizeLayer(block, by: dy, flags: flags) },
-                            onEnded: { layerResize = nil },
+                            onEnded: { drags.resize = nil },
                             onStep: { step in
                                 areaLayout.setHeight(areaLayout.height(of: layer.id, kind: layer.kind) + step, of: layer.id, kind: layer.kind)
                             }
@@ -409,7 +409,7 @@ extension TimelineView {
                 .background(index.isMultiple(of: 2) ? Color.clear : Color.white.opacity(0.018))
                 .background(Design.Surface.base.color)
                 .shadow(color: .black.opacity(isDragged ? 0.45 : 0), radius: 6, y: 2)
-                .offset(y: isDragged ? layerDrag?.dy ?? 0 : 0)
+                .offset(y: isDragged ? drags.layer?.dy ?? 0 : 0)
                 .zIndex(isDragged ? 1 : 0)
             }
             Color.clear.frame(height: newLayerRowHeight)
@@ -483,10 +483,10 @@ extension TimelineView {
     /// with Option-Shift every shown layer, all to the same height.
     private func resizeLayer(_ block: LayerBlock, by dy: CGFloat, flags: NSEvent.ModifierFlags) {
         let layer = block.layer
-        if layerResize?.id != layer.id {
-            layerResize = (layer.id, areaLayout.height(of: layer.id, kind: layer.kind))
+        if drags.resize?.id != layer.id {
+            drags.resize = .init(id: layer.id, startHeight: areaLayout.height(of: layer.id, kind: layer.kind))
         }
-        guard let start = layerResize?.startHeight else { return }
+        guard let start = drags.resize?.startHeight else { return }
         // A layer showing its channels draws its row twice as tall.
         let height = start + dy / (layer.kind != .video && block.showsChannels ? 2 : 1)
         if flags.contains(.option), flags.contains(.shift) {
@@ -636,7 +636,7 @@ extension TimelineView {
         let groupSpansLayers = Set(timeline.layers.filter { $0.clips.contains { groupSelection.contains($0.id) } }.map(\.id)).count > 1
         // Rows compare these, so a row is handed only what is on its own
         // layer: selecting or pushing on another layer leaves it as it was.
-        let pushed = pushedClips
+        let pushed = drags.pushed
         let musicMarks = kind == .music ? selectedMusicMarks : [:]
         let locked = lockedClipIDs
         let openTimeline = openTimelineAction
@@ -661,11 +661,11 @@ extension TimelineView {
                         groupSpansLayers: groupSpansLayers,
                         locked: locked.isEmpty ? [] : Set(layer.clips.lazy.map(\.id).filter(locked.contains)),
                         isOnePicture: timeline.isOnePicture,
-                        groupMove: groupSelected[layer.id] == nil ? nil : groupMove?.delta,
-                        groupOffsetY: groupMove?.targets[layer.id]?.offsetY ?? 0,
+                        groupMove: groupSelected[layer.id] == nil ? nil : drags.group?.delta,
+                        groupOffsetY: drags.group?.targets[layer.id]?.offsetY ?? 0,
                         resolveGroupMove: { resolveGroupMove($0, from: layer.id, pointer: $1) },
                         onGroupMovePreview: { move in
-                            groupMove = move
+                            drags.group = move
                             layerEdge.show(move?.edge)
                         },
                         onMoveGroup: { moveGroup(by: $0, across: $1) },
@@ -696,7 +696,7 @@ extension TimelineView {
                             return made
                         },
                         onDraggingClip: { dragging in
-                            draggingClipLayerID = dragging ? layer.id : nil
+                            drags.clipLayerID = dragging ? layer.id : nil
                             if !dragging { layerEdge.show(nil) }
                         },
                         pushed: pushed?.layerID == layer.id ? pushed?.clips ?? [:] : [:],
@@ -912,9 +912,7 @@ extension TimelineView {
                 // The same banding as the header column, so a layer reads
                 // as one band all the way across the window.
                 .background(block.index.isMultiple(of: 2) ? Color.clear : Color.white.opacity(0.018))
-                // Clips drawn over another row stay above it, the one
-                // being dragged above the rest.
-                .zIndex(draggingClipLayerID == layer.id ? 2 : groupMove?.targets[layer.id] != nil ? 1 : 0)
+                .zIndex(drags.zIndex(ofLayer: layer.id))
             }
             // Fills the rest of the area, so media dropped anywhere below the
             // layers (or in an empty area) gets a new layer of its kind there.

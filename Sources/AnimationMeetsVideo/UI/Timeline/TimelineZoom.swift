@@ -28,10 +28,10 @@ extension TimelineView {
         var band = viewportModel.layerHeightBand
         // Kept to one side until the pinch ends (`commitLiveAreaLayout`).
         band.zoom(by: Double(factor), about: anchor, pinching: pinching) { factor in
-            var layout = liveAreaLayout ?? areaLayout
+            var layout = shownAreaLayout
             let before = layout.layerHeight(kind)
             layout.setLayerHeight(kind, before * CGFloat(factor))
-            liveAreaLayout = layout
+            liveLayout.areas = layout
             return Double(layout.layerHeight(kind) / before)
         }
         viewportModel.layerHeightBand = band
