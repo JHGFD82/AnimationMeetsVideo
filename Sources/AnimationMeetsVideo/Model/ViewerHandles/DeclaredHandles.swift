@@ -115,6 +115,14 @@ struct DeclaredHandles: ViewerHandleSet {
 
     // MARK: Editing
 
+    /// A handle of an effect's Size grows it from its center, or its anchor,
+    /// already.
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption {
+        guard let index = Self.index(of: handle), let handles = located(context)?.viewer.handles, handles.indices.contains(index) else { return .finer }
+        let sets = handles[index].sets
+        return !sets.isEmpty && sets.allSatisfy { $0.component != nil && $0.control.name == "Size" } ? .nothing : .finer
+    }
+
     /// The handle dragged on screen by the drag's movement: Shift keeps it
     /// to the axis it is nearer, Option takes a tenth of it.
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {

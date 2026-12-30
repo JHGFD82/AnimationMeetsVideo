@@ -254,6 +254,15 @@ struct ShapeHandles: ViewerHandleSet {
 
     // MARK: Editing
 
+    /// Its size grows from its Position both ways, so there is no other
+    /// middle for Option to scale from.
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption {
+        switch Part(handle) {
+        case .width, .height, .size, .radius: .nothing
+        default: .finer
+        }
+    }
+
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
         guard let part = Part(drag.handle), let shape = located(context),
               abs(shape.matrix.a * shape.matrix.d - shape.matrix.b * shape.matrix.c) > 1e-12

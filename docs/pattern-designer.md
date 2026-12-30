@@ -721,16 +721,16 @@ from their center, so there is no "from center" modifier.
 
 | Handle | Drag | Shift | Option |
 | --- | --- | --- | --- |
-| Cell corner | Width and Height | Keeps the proportions; on a Size layout, nothing | Finer |
-| Cell edge | Width or Height | — | Finer |
+| Cell corner | Width and Height | Keeps the proportions; on a Size layout, nothing | Nothing |
+| Cell edge | Width or Height | — | Nothing |
 | Cell Stagger, Lean | The one value | Round values: 0, 25, 50% or 0°, 15°, 30°, 45° | Finer |
 | Offset, Contents | Position | Along an axis or a stride, whichever is nearer the drag | Finer |
 | Scale corner, either move | Scale | Frees the proportions | Nothing |
 | Rotation ring, either move | Rotation | Steps of 15° | Nothing |
-| Solid corner, edge | Size | Keeps the proportions | Finer |
+| Solid corner, edge | Size | Keeps the proportions | Nothing |
 
-Option does nothing on Scale and Rotation, as on a clip's own handles
-([viewer-handles.md](viewer-handles.md)).
+Option does nothing on a size, Scale or Rotation, as on a clip's own
+handles ([viewer-handles.md](viewer-handles.md)).
 
 Offset scales and turns about the center of the home instance's cell,
 Contents about the center of the bounds.

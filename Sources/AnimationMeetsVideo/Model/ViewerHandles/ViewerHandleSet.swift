@@ -261,6 +261,16 @@ struct ViewerOutline: Equatable {
     var style: Style
 }
 
+/// What Option does to a handle's drag (`ViewerHandleSet.optionUse(of:_:)`).
+enum HandleOption: Sendable {
+    /// A tenth of the pointer's movement, catching on nothing.
+    case finer
+    /// Scales from the middle, in place of the side across.
+    case fromCenter
+    /// Nothing: it sizes from its center already.
+    case nothing
+}
+
 /// A drag on a handle so far. `start` and `now` are in frame pixels;
 /// `swept` is the angle the pointer has turned round the handle's pivot
 /// since the press, added up as it goes (`move(to:about:holdingWithin:)`),
@@ -270,6 +280,7 @@ struct HandleDrag: Equatable {
     var start: CGPoint
     var now: CGPoint
     var shift = false
+    /// Option is held, and does something to this handle (`hold(option:for:)`).
     var option = false
     /// The drag is in the loupe (`FineDrag`), which slows the pointer
     /// itself: values go in their finest steps (tenths of a pixel for the
@@ -295,6 +306,16 @@ struct HandleDrag: Equatable {
         previous = start
         self.shift = shift
         self.option = option
+    }
+
+    /// Option is down or up, for a handle it does `use` to. In the loupe,
+    /// which it slows instead (`FineDrag`), it only says where to scale from.
+    mutating func hold(option down: Bool, for use: HandleOption) {
+        option = switch use {
+        case .finer: down && !fine
+        case .fromCenter: down
+        case .nothing: false
+        }
     }
 
     /// The pointer moved to `point`. About `pivot`, the sweep grows by the
@@ -448,7 +469,9 @@ protocol ViewerHandleSet {
     /// `context`, which is the clip from before the drag; nil when the
     /// drag has changed nothing yet.
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit?
-    /// The same for one press of an arrow key.
+    /// What Option does to a drag of `handle`.
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption
+    /// The same as `edit` for one press of an arrow key.
     func nudge(_ handle: HandleID, _ direction: NudgeDirection, step: NudgeStep, _ context: HandleContext) -> HandleEdit?
     /// The places a drag of `handle` moves that can catch on others, where
     /// they are with the clip in `context`; empty for a drag that doesn't
@@ -467,6 +490,7 @@ protocol ViewerHandleSet {
 }
 
 extension ViewerHandleSet {
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption { .finer }
     func snapFeatures(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] { [] }
     func snapTargets(_ handle: HandleID, _ context: HandleContext) -> [SnapFeature] { [] }
 }

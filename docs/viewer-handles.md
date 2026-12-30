@@ -304,9 +304,17 @@ What keeps it readable:
   double-click sends it home. To scale from a corner, drop the anchor
   on that corner and drag the one opposite.
 
-There is no Option on a scale handle. "From the center" is what a clip
-does until its anchor is moved, and once it is moved, the anchor is the
-point asked for.
+There is no Option on a clip's scale handle. "From the center" is what a
+clip does until its anchor is moved, and once it is moved, the anchor is
+the point asked for.
+
+**Option never slows a scale.** Each handle says what Option does to it
+(`ViewerHandleSet.optionUse`): finer, by default; nothing for one that
+sizes from its center or anchor already (a shape's Width, Height, Size
+and Radius, an effect's Size, a pattern's cell); and **from the center**
+for the box round a path's picked points, which scales from the corner
+across otherwise. In the loupe that box's hint says so. The arrows with
+Option, and the loupe, are the fine ways to size those.
 
 ### Keyframes
 
@@ -1205,7 +1213,7 @@ Where the code (steps 1 to 11) differs from the plan above:
   with the point handles for the effect selected: drawn as diamonds,
   over the round points, and asked first for a press. Guides are drawn
   dashed, apart from the clip's box. A handle with Shift moves on one
-  axis and with Option a tenth, as a point does. Places are offsets
+  axis and with Option a tenth, as a point does, but for one of a Size. Places are offsets
   from the frame's middle, as point controls are, and expressions gain
   `sin`, `cos`, `atan2`, `deg` and `sqrt` for turning ones. VoiceOver
   adjusts a handle across and down, for the axes its sets read.

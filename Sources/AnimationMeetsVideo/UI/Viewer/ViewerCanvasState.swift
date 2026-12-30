@@ -251,6 +251,8 @@ final class ViewerCanvasState {
         var center: CGPoint
         /// Whether Option slows it further.
         var isFiner: Bool
+        /// Whether Option scales from the middle instead.
+        var optionCenters = false
     }
 }
 

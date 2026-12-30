@@ -36,8 +36,8 @@ struct SnapDrag {
     }
 
     /// `set`'s edit for `drag`, carried on to what it caught on, and the
-    /// lines to draw for that. A finer drag (Option, the loupe) catches on
-    /// nothing, as the anchor's doesn't.
+    /// lines to draw for that. A drag Option changes, or one in the
+    /// loupe, catches on nothing, as the anchor's doesn't.
     func edit(_ drag: HandleDrag, _ context: HandleContext, by set: any ViewerHandleSet) -> (edit: HandleEdit?, marks: [SnapMark]) {
         var drag = drag
         drag.releases = isLifted

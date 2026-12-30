@@ -123,7 +123,7 @@ With a Path picked, by the arrow in the viewer
   picks them all.
 - **Their box.** Two or more picked get a dashed box
   (`PathPointBoxHandles`). A corner scales them from the corner across,
-  with Shift alike both ways; the round handle over it turns them about
+  with Shift alike both ways and with Option from their middle; the round handle over it turns them about
   their middle, with Shift by 15°. Tangents go along. Tab reaches the
   box's two values, which the arrows change by a percent and a degree.
 
