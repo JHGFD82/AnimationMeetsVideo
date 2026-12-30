@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import Foundation
 import SwiftUI
 import Testing
@@ -103,5 +104,86 @@ import Testing
         try await waitUntil("the start sheet") { window.attachedSheet != nil }
         let sheet = try #require(window.attachedSheet)
         try await waitUntil("the sheet to allow quitting") { !sheet.preventsApplicationTerminationWhenModal }
+    }
+
+    // MARK: - The loading screen
+
+    /// A package with a video on its timeline, or one with nothing in it.
+    private func makePackage(in folder: URL, withVideo: Bool) async throws -> URL {
+        let package = folder.appending(path: "Cut.amv", directoryHint: .isDirectory)
+        try ProjectStore.preparePackage(at: package)
+        var project = EditingProject.empty
+        if withVideo {
+            let file = folder.appending(path: "shot.mov")
+            try await ReviewFixtures.writeMovie(
+                to: file, picture: .held(hold: 2), timing: .constant(CMTime(value: 1, timescale: 24)), count: 24
+            )
+            project.importClip(try await MediaImporter.importClip(at: file, packageURL: package), intoTimeline: project.rootTimelineID)
+        }
+        try await ProjectStore.save(project, to: package)
+        return package
+    }
+
+    /// The loading screen stays while the viewer is black, and goes once it
+    /// has the project's first picture, or at once for a project with
+    /// nothing to show. Not by giving up, which is put off here.
+    @Test(arguments: [true, false]) func theLoadingScreenGoesOnceTheProjectShows(withVideo: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-loading-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = try await makePackage(in: folder, withVideo: withVideo)
+
+        let session = ProjectSession(opening: ProjectOpening(longestDrawing: .seconds(3_600)))
+        session.presentAlert = { title, message in Issue.record("\(title): \(message)") }
+        let playback = PlaybackModel()
+        let editor = EditorView(
+            project: Bindable(session.projectState).value, history: session.history, analysis: session.analysis,
+            replacement: session.replacement, packageURL: nil, playback: playback, viewMemory: session.viewMemory
+        )
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: editor.environment(session.projectState).environment(session.autosaveStatus).environment(session.opening))
+        window.orderFront(nil)
+        defer {
+            session.close()
+            playback.clearItem()
+            window.contentView = nil
+            window.close()
+        }
+        #expect(session.opening.step == nil)
+        #expect(await session.open(package))
+        #expect(session.opening.name == "Cut")
+        #expect(session.opening.step == .drawing)
+        try await waitUntil("the loading screen to go") { session.opening.step == nil }
+        #expect((playback.player.currentItem != nil) == withVideo)
+    }
+
+    /// A project that can't be opened leaves no loading screen over the
+    /// start sheet.
+    @Test func theLoadingScreenGoesWhenAProjectFailsToOpen() async throws {
+        let session = ProjectSession()
+        session.presentAlert = { _, _ in }
+        defer { session.close() }
+        #expect(!(await session.open(URL(fileURLWithPath: "/nowhere/Gone.amv"))))
+        #expect(session.opening.step == nil)
+        #expect(session.openingURL == nil)
+    }
+
+    /// Files are counted as they are read, whatever order the counts come
+    /// in, and a picture that never comes isn't waited for for good.
+    @Test func openingCountsFilesAndGivesUpOnAPicture() async throws {
+        let opening = ProjectOpening(longestDrawing: .milliseconds(1))
+        opening.began(URL(fileURLWithPath: "/Movies/Cut.amv"))
+        opening.read(0, of: 3)
+        opening.read(2, of: 3)
+        opening.read(1, of: 3)
+        #expect(opening.filesRead == 2)
+        #expect(opening.fileCount == 3)
+        opening.loaded()
+        #expect(opening.step == .drawing)
+        try await waitUntil("the picture to be given up on") { opening.step == nil }
+        // A count that comes late doesn't bring it back.
+        opening.read(3, of: 3)
+        #expect(opening.step == nil)
     }
 }

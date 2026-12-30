@@ -147,9 +147,20 @@ Project asks where to save before the editor opens and writes the
 package and an empty `project.json` right away. New Project, Open Project and Open Recent use the window in front
 while its start sheet is up, and a new window otherwise; a project
 already open brings its window forward, since the window group keeps one
-window per package. While a project loads, the start sheet says it is
-opening and offers nothing else to choose, and asking for it again,
-there or from the Finder, waits for the same opening.
+window per package. Asking again for a project while it opens, as from the
+Finder, waits for the same opening.
+
+While a project opens, a loading screen covers its window
+(`ProjectLoadingCover`), in place of the start sheet if that was up: the
+app's mark, whose playhead moves along it as the media files are read, the
+project's name, and what is being done. It stays after the project is in
+the editor until the viewer has its first picture (`ProjectOpening`), so
+the editor doesn't come up on a black viewer, but for 5 seconds at most,
+since the rest of the editor works before a heavy timeline is drawn. Its
+words wait a quarter of a second, so a small project opens without them
+flashing. A project that can't be opened says why, and the start sheet
+comes back. The loading screen hasn't been tried by hand in the running
+app yet.
 
 An open project's package can be renamed or moved in the Finder. The
 window finds where it went from its `.lock`, which it holds open and

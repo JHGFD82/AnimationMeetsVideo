@@ -11,10 +11,13 @@ extension ProjectStore {
     /// tests can run without real footage. `projectFile` reads
     /// the edit from another file, such as a backup, instead of
     /// `project.json`; paths in it are still relative to the package.
+    /// `onFileRead` hears how many of the project's media files have been
+    /// read, and of how many, from 0.
     static func load(
         from packageURL: URL,
         projectFile: URL? = nil,
-        importMedia: (@Sendable (URL) async throws -> MediaClip)? = nil
+        importMedia: (@Sendable (URL) async throws -> MediaClip)? = nil,
+        onFileRead: (@Sendable (_ count: Int, _ total: Int) -> Void)? = nil
     ) async throws -> ProjectLoadResult {
         try validatePackage(at: packageURL)
         let fileURL = projectFile ?? packageURL.appending(path: projectFileName)
@@ -42,7 +45,8 @@ extension ProjectStore {
         // An animated picture brought in before they played stays a still
         // until it is reimported as a video.
         let toRead = zip(file.assets, urls).map { (url: $1, asStill: $0.kind == MediaKind.image.rawValue) }
-        let read = await severalAtOnce(toRead) { url, asStill in
+        onFileRead?(0, toRead.count)
+        let read = await severalAtOnce(toRead, onDone: { onFileRead?($0, toRead.count) }) { url, asStill in
             do {
                 let clip = if let importMedia { try await importMedia(url) } else {
                     try await MediaImporter.importClip(at: url, packageURL: packageURL, asStill: asStill)

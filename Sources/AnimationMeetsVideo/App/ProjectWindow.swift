@@ -22,8 +22,8 @@ struct ProjectWindow: View {
 
     @Binding var url: URL?
     @State private var session = ProjectSession()
-    /// Set once this window has tried to open its project, so the start
-    /// sheet doesn't flash up before that.
+    /// Set once this window has tried to open its project, so neither the
+    /// start sheet nor an empty editor flashes up before that.
     @State private var opened = false
     /// Tells this window from the others, for which shows the effect
     /// package prompt's alerts.
@@ -44,15 +44,17 @@ struct ProjectWindow: View {
             .equatable()
             .environment(session.projectState)
             .environment(session.autosaveStatus)
+            .environment(session.opening)
             .environment(\.scriptWindow, session.scriptWindow)
+            .accessibilityHidden(!opened || session.opening.step != nil)
+            .overlay { ProjectLoadingCover(opening: session.opening, isStarting: !opened) }
             .projectDialogs(session: session, window: nil)
             .newEffectPackagePrompt(isHost: NewEffectPackagePrompt.shared.hostWindow == windowID)
             .onExternalProjectChange { await session.checkForExternalProjectChange() }
             .frame(minWidth: 1_100, minHeight: 700)
-            .sheet(isPresented: Binding(get: { opened && session.isEmpty }, set: { _ in })) {
+            .sheet(isPresented: Binding(get: { opened && session.isEmpty && session.openingURL == nil }, set: { _ in })) {
                 ProjectStartView(
                     recents: RecentProjects(stored: recentProjectsStored).urls.filter { FileManager.default.fileExists(atPath: $0.path) },
-                    opening: session.openingURL,
                     onNew: {
                         Task {
                             if let created = await ProjectSession.createProject() { open(created) }

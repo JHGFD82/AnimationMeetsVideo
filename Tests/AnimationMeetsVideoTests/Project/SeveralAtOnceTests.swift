@@ -19,6 +19,10 @@ struct SeveralAtOnceTests {
         #expect(values == (0..<40).map { $0 * 2 })
         #expect(running.withLock { $0.most } <= 4)
         #expect(await severalAtOnce([Int]()) { $0 }.isEmpty)
+        // Each is counted as it is done.
+        var counts: [Int] = []
+        _ = await severalAtOnce(Array(0..<10), onDone: { counts.append($0) }) { $0 }
+        #expect(counts == Array(1...10))
     }
 
     /// What a build has read for it ahead: the files its timeline and those

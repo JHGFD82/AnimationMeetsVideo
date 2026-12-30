@@ -49,6 +49,9 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Holds value drags to one side of the project, for the viewer to
     /// follow (see `HeldDragFollower`); absent in previews and tests.
     @Environment(ProjectState.self) private var projectState: ProjectState?
+    /// The project's way to the screen, under the loading screen until its
+    /// first picture; set only in the project's own window.
+    @Environment(ProjectOpening.self) private var opening: ProjectOpening?
     @Environment(\.projectHistory) private var history
     /// The Pattern Designer, which may have this window on a pattern; absent
     /// where there is none, as on the external display.
@@ -146,6 +149,13 @@ struct TimelineEditorSurface<Library: View>: View {
         guard patternSession != nil else { return false }
         guard timeline?.hasClips == true else { return true }
         return pipeline.map { $0.pictureTimelineID != timelineID } ?? false
+    }
+
+    /// The project just opened has its first picture in the viewer, or none
+    /// is coming: the loading screen can go.
+    private var showsOpenedProject: Bool {
+        guard opening?.step == .drawing, let pipeline else { return false }
+        return pipeline.pictureTimelineID != nil || pipeline.buildError != nil || timeline?.hasClips != true
     }
 
     private var minTimelineHeight: CGFloat { patternSession == nil ? 140 : 240 }
@@ -279,6 +289,9 @@ struct TimelineEditorSurface<Library: View>: View {
         followingViewer(editor)
             .environment(\.timelineViewMemory, viewMemory)
             .environment(\.musicView, musicView)
+            .onChange(of: showsOpenedProject) { _, isShown in
+                if isShown { opening?.ended() }
+            }
     }
 
     /// The project as `shown`, read and written where it is kept, for the

@@ -407,11 +407,26 @@ struct UISnapshots {
             ProjectStartView(recents: recents, onNew: {}, onOpen: {}),
             "project-start", size: CGSize(width: 560, height: 470)
         )
-        // One of them chosen, while it loads.
-        try SnapshotSupport.render(
-            ProjectStartView(recents: recents, opening: recents[0], onNew: {}, onOpen: {}),
-            "project-start-opening", size: CGSize(width: 560, height: 470)
-        )
+    }
+
+    /// The loading screen over a window: before the project file is read,
+    /// partway through its media, with a name too long for its line, and
+    /// waiting for the first picture.
+    @Test func projectLoading() async throws {
+        for (suffix, name, step, read, count) in [
+            ("start", "Music Video", ProjectOpening.Step.reading, 0, 0),
+            ("media", "Music Video", .reading, 37, 120),
+            ("long-name", "Spring Season Opening, Third Cut With The Director\u{2019}s Notes", .reading, 1, 1),
+            ("drawing", "Music Video", .drawing, 120, 120),
+        ] {
+            try await SnapshotSupport.render(
+                ProjectLoadingView(name: name, step: step, filesRead: read, fileCount: count)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Design.Surface.base.color)
+                    .preferredColorScheme(.dark),
+                "project-loading-\(suffix)", size: CGSize(width: 1100, height: 700), settle: .seconds(1)
+            )
+        }
     }
 
     /// The Effects Library's transitions, the Audio ones last.

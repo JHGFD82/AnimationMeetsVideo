@@ -49,6 +49,8 @@ final class ProjectSession {
     /// The project being opened here, until it is (`projectURL`) or has
     /// failed to: loading can take many seconds, with the session empty.
     private(set) var openingURL: URL?
+    /// How far that is, until its first picture is in the viewer.
+    let opening: ProjectOpening
     /// Those who asked for the project being opened meanwhile, told how it
     /// went once it has.
     @ObservationIgnored private var waitingForOpening: [CheckedContinuation<Bool, Never>] = []
@@ -86,7 +88,8 @@ final class ProjectSession {
 
     static let autosaveInterval: Duration = .seconds(60)
 
-    init() {
+    init(opening: ProjectOpening = ProjectOpening()) {
+        self.opening = opening
         let initial = EditingProject.empty
         projectState = ProjectState(initial)
         savedProject = initial
@@ -364,8 +367,11 @@ final class ProjectSession {
             return await withCheckedContinuation { waitingForOpening.append($0) }
         }
         openingURL = url
+        opening.began(url)
         let opened = await load(url)
         openingURL = nil
+        // It didn't open; one that did waits for its picture (`loaded`).
+        if opening.step == .reading { opening.ended() }
         let waiting = waitingForOpening
         waitingForOpening = []
         for caller in waiting { caller.resume(returning: opened) }
@@ -388,7 +394,9 @@ final class ProjectSession {
             let lock = try ProjectLock.acquire(at: url)
             let saved: ProjectLoadResult
             do {
-                saved = try await ProjectStore.load(from: url)
+                saved = try await ProjectStore.load(from: url, onFileRead: { [opening] count, total in
+                    Task { @MainActor in opening.read(count, of: total) }
+                })
             } catch {
                 lock.release()
                 if !hadLockFile { try? FileManager.default.removeItem(at: lockFile) }
@@ -456,6 +464,8 @@ final class ProjectSession {
             projectLock = lock
             fileMonitor.track(package: url, from: baseline)
             setProjectURL(url)
+            // With the project, before anything said about it below.
+            opening.loaded()
             ProjectWindows.shared.remember(url)
             analysis.reset(
                 tracks: result.changeScores, references: result.references,
@@ -923,6 +933,7 @@ final class ProjectSession {
         projectLock = nil
         DetectedBeats.shared.remove(owner: ObjectIdentifier(analysis))
         ProjectWindows.shared.unregister(self)
+        opening.ended()
         isClosed = true
     }
 

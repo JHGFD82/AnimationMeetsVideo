@@ -144,7 +144,9 @@ final class ProjectWindows {
             // that one forward.
             openWindow(value: url)
         } else if let session, session.isEmpty, session.openingURL == nil {
-            Task { await session.open(url) }
+            // At once, so the start sheet goes, or never comes, with no
+            // moment in which nothing is opening yet.
+            Task.immediate { await session.open(url) }
         } else {
             openWindow(value: url)
         }
