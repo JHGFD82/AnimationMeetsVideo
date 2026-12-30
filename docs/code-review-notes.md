@@ -3599,6 +3599,13 @@ once more whole-suite runs show no stall.
 alone at once and in the next whole-suite run. Not reproduced; with
 the check still run alone, a recurrence would argue for gating
 `BackwardsPieceTests` with it.
+*A stall again (2026-12-29, once of two runs alone, at `684d7b5b`):*
+`FrameIdentityTests` stood for over 9 minutes in the export read of
+"29.97 on 24.000 at -37.5%", which had given 25 frames. The compositor had
+finished all it was asked for, and AVFoundation asked for no more. The next
+run passed in 127 s, and the probe stalled in none of 660 reads of that
+case, so whatever is left is rare; F250 may be the same. The Mac's screen
+was locked, which wasn't tried apart.
 
 **F140 — An export of a retimed clip whose length ends past its last
 frame writes a frame more.** *Observed (2026-11-29):* a clip of 112
