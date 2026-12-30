@@ -98,7 +98,8 @@ Smooth, and Remove Point for the point picked.
   there. A place that the footage leaves no room for at this length is
   dimmed, and its help says so.
 - What the kind can be set to, the same controls as the inspector's
-  (`TransitionSettingsControls`).
+  (`TransitionSettingsControls`), scrolling where a kind has many, as
+  Glitch does. The die beside **Seed** tries another pattern.
 
 ## The center
 

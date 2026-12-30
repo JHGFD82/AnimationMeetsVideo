@@ -1532,6 +1532,67 @@ struct UISnapshots {
         )
     }
 
+    /// Glitch, with every option it has, at the inspector's width.
+    @Test func glitchSettings() throws {
+        var options = TransitionKind.glitch.defaultOptions
+        options.set(.noise, to: 0.3, on: .glitch)
+        options.set(.seed, to: 42, on: .glitch)
+        try SnapshotSupport.render(
+            TransitionSettingsControls(transition: ClipTransition(kind: .glitch, duration: CMTime(value: 1, timescale: 1), options: options), videos: []) { _ in }
+                .padding().background(Design.Surface.base.color),
+            "glitch-settings", size: CGSize(width: 300, height: 520)
+        )
+    }
+
+    /// Transitions with options set, across, as they go: what their options
+    /// and the newer kinds look like. Two sheets.
+    @Test func transitionOptionSheets() throws {
+        typealias Row = (name: String, kind: TransitionKind, change: (inout TransitionOptions) -> Void)
+        func with(_ kind: TransitionKind, _ numbers: [TransitionNumber: Double], _ change: @escaping (inout TransitionOptions) -> Void = { _ in }) -> Row {
+            (numbers.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.name) \($0.key.text($0.value))" }.joined(separator: ", "), kind, { options in
+                for (number, value) in numbers { options.set(number, to: value, on: kind) }
+                change(&options)
+            })
+        }
+        let corner = CGPoint(x: 0.2, y: 0.25)
+        let kinds: [Row] = [
+            with(.zoom, [:]) { $0.center = corner }, with(.zoom, [.turns: 0.5, .overshoot: 1, .fade: 0]) { $0.center = corner },
+            with(.zoom, [.blur: 1, .beforeZoom: 1]) { $0.center = corner }, with(.spin, [.turns: 2, .fade: 0]) { $0.center = corner },
+            with(.wipe, [.tilt: 30, .softness: 0.4]), with(.wipe, [.tilt: -20, .border: 1]) { $0.color = .white },
+            with(.iris, [.turns: 0.25]) { $0.shape = .star }, with(.iris, [.softness: 0.6]) { $0.shape = .heart }, with(.iris, [.reversed: 1]) { $0.shape = .hexagon },
+            with(.clockWipe, [.hands: 3, .softness: 0.3]), with(.blinds, [.stagger: 1, .softness: 0.5]), with(.grid, [.cellFade: 0.1]) { $0.order = .center },
+            with(.matteWipe, [.grain: 0.9, .softness: 0.3, .seed: 3]), with(.halftone, [:]), with(.halftone, [.stagger: 1]) { $0.direction = .down },
+        ]
+        let more: [Row] = [
+            with(.whipPan, [:]), with(.slices, [:]), with(.doors, [:]), with(.doors, [.reversed: 1, .depth: 1]) { $0.direction = .up }, with(.speedLines, [:]),
+            with(.lightLeak, [:]), with(.cube, [.depth: 1, .pullBack: 0.6]), with(.flip, [.pullBack: 1]) { $0.color = .white }, with(.pageCurl, [.curl: 1, .tilt: 30]),
+            with(.push, [.blur: 1]), with(.split, [.settle: 1]), with(.pixelate, [.hold: 0.6]),
+        ]
+        let glitches: [Row] = [
+            with(.glitch, [:]), with(.glitch, [.seed: 7]), with(.glitch, [.noise: 1]), with(.glitch, [.edges: 1, .tears: 0]), with(.glitch, [.wobble: 1, .tears: 0]),
+            with(.glitch, [.blocks: 40]), with(.glitch, [.scanLines: 1, .colorCrush: 0.9]), with(.glitch, [.roll: 1]), with(.glitch, [.colorSplit: 1, .splitAngle: 60]),
+            with(.glitch, [.flash: 1]), with(.glitch, [.noise: 0.4, .edges: 0.8, .blocks: 25, .wobble: 0.5, .scanLines: 0.6, .colorCrush: 0.4, .roll: 0.6, .flash: 0.4]) { $0.amount = 1 },
+        ]
+        let samples = TransitionSamples.pair()
+        let steps = [0.12, 0.27, 0.42, 0.5, 0.58, 0.73, 0.88]
+        for (sheet, rows) in [("transition-options", kinds), ("transition-new-kinds", more), ("transition-glitch", glitches)] {
+            let view = VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    let options = { var options = row.kind.defaultOptions; row.change(&options); return options }()
+                    HStack(spacing: 6) {
+                        Text("\(row.kind.name)\n\(row.name)").font(.system(size: 10)).foregroundStyle(.white).frame(width: 130, alignment: .leading)
+                        ForEach(steps, id: \.self) { step in
+                            let picture = TransitionPreview.picture(row.kind, options, at: .leading, progress: step, of: samples)
+                            if let image = picture.image { Image(decorative: image, scale: 1) }
+                        }
+                    }
+                }
+            }
+            .padding(8).background(.black)
+            try SnapshotSupport.render(view, sheet, size: CGSize(width: 1440, height: CGFloat(rows.count) * 106 + 16))
+        }
+    }
+
     /// The inspector for a clip of a PDF with three pages, its Page at 2.
     @Test func pageInspector() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "amv-page-\(UUID().uuidString)", directoryHint: .isDirectory)

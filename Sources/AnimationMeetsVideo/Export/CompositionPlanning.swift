@@ -386,6 +386,7 @@ extension CompositionExporter {
                 }
                 if let reveal = transition.lumaReveal {
                     text += " r\(number(reveal.progress)) \(reveal.keysIncoming)"
+                    if reveal.softness != LumaReveal.plain || reveal.darkestFirst { text += " \(number(reveal.softness)) \(reveal.darkestFirst)" }
                 }
             }
             return text

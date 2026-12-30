@@ -51,7 +51,7 @@ struct TransitionColor: Equatable, Sendable {
 
 /// The shape an iris opens in.
 enum IrisShape: String, CaseIterable, Identifiable, Sendable {
-    case circle, diamond, box
+    case circle, diamond, box, hexagon, star, heart
 
     var id: Self { self }
 
@@ -60,13 +60,16 @@ enum IrisShape: String, CaseIterable, Identifiable, Sendable {
         case .circle: "Circle"
         case .diamond: "Diamond"
         case .box: "Box"
+        case .hexagon: "Hexagon"
+        case .star: "Star"
+        case .heart: "Heart"
         }
     }
 }
 
 /// The order a grid's cells turn over in.
 enum GridOrder: String, CaseIterable, Identifiable, Sendable {
-    case random, diagonal
+    case random, diagonal, center
 
     var id: Self { self }
 
@@ -74,6 +77,7 @@ enum GridOrder: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .random: "Random"
         case .diagonal: "Diagonal"
+        case .center: "Center Out"
         }
     }
 }
@@ -159,6 +163,9 @@ struct TransitionOptions: Equatable, Sendable {
     var fringing = 0.0
     /// How much the middle swells, as through a lens, from 0 to 1.
     var bulge = 0.0
+    /// The numbers set to something else than their kind's default
+    /// (`TransitionNumber`).
+    var numbers: [TransitionNumber: Double] = [:]
 
     static let countRange = 2...32
 
@@ -173,6 +180,9 @@ struct TransitionOptions: Equatable, Sendable {
         options.amount = amount.clamped(between: 0, and: 1)
         options.fringing = fringing.clamped(between: 0, and: 1)
         options.bulge = bulge.clamped(between: 0, and: 1)
+        if !numbers.isEmpty {
+            options.numbers = numbers.reduce(into: [:]) { held, entry in held[entry.key] = entry.key.clamped(entry.value) }
+        }
         return options
     }
 }

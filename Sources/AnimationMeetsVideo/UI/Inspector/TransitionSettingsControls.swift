@@ -10,13 +10,77 @@ struct TransitionSettingsControls: View {
 
     var body: some View {
         let settings = transition.kind.settings
-        if !settings.isEmpty {
+        // A circle looks the same however it is turned.
+        let isRound = transition.kind == .iris && transition.options.shape == .circle
+        let numbers = transition.kind.numbers.filter { !(isRound && $0 == .turns) }
+        if !settings.isEmpty || !numbers.isEmpty {
             VStack(alignment: .leading, spacing: Design.Space.close) {
                 ForEach(settings, id: \.self) { setting in
                     control(for: setting)
                 }
+                ForEach(numbers) { row(for: $0) }
+                Button("Reset Options") { onChange(transition.kind.defaultOptions) }
+                    .help("Put every option of \(transition.kind.name) back as it starts")
+                    .disabled(transition.options == transition.kind.defaultOptions)
             }
         }
+    }
+
+    @ViewBuilder
+    private func row(for number: TransitionNumber) -> some View {
+        let kind = transition.kind
+        let value = Binding(
+            get: { transition.options.value(number, on: kind) },
+            set: { value in
+                var options = transition.options
+                options.set(number, to: value, on: kind)
+                onChange(options)
+            }
+        )
+        if number.unit == .toggle {
+            Toggle(number.name, isOn: Binding(get: { value.wrappedValue > 0.5 }, set: { value.wrappedValue = $0 ? 1 : 0 }))
+                .toggleStyle(.checkbox)
+                .font(Design.Typeface.label)
+                .help(number.help)
+        } else if number == .seed {
+            seedRow(value)
+        } else {
+            NumberSlider(name: number.name, value: value, range: number.range, text: number.text, rounded: { round($0, for: number) })
+                .help(number.help)
+        }
+    }
+
+    /// Whole degrees, quarter turns and whole percents under the slider.
+    private func round(_ value: Double, for number: TransitionNumber) -> Double {
+        switch number.unit {
+        case .percent: (value * 100).rounded() / 100
+        case .turns: (value * 4).rounded() / 4
+        case .degrees, .whole, .toggle: value.rounded()
+        }
+    }
+
+    private func seedRow(_ value: Binding<Double>) -> some View {
+        let number = TransitionNumber.seed
+        return HStack(spacing: Design.Space.step) {
+            Text(number.name)
+                .font(Design.Typeface.label)
+                .foregroundStyle(Design.textTertiary)
+                .frame(width: NumberSlider.nameWidth, alignment: .leading)
+            NumericField(
+                value: value.wrappedValue, unit: "", fractionDigits: 0, dragStep: 1, dragRange: number.range, accessibilityName: number.name
+            ) { value.wrappedValue = $0 }
+            Button {
+                // Never the one it has.
+                let picked = Double(Int.random(in: 0...9998))
+                value.wrappedValue = picked < value.wrappedValue ? picked : picked + 1
+            } label: {
+                Image(systemName: "dice")
+            }
+            .accessibilityLabel("Another Pattern")
+            .help("Try another pattern")
+            Spacer(minLength: 0)
+        }
+        .help(number.help)
     }
 
     @ViewBuilder
@@ -36,7 +100,7 @@ struct TransitionSettingsControls: View {
         case .color:
             HeldColorWell(name: "Color", selection: colorBinding, supportsOpacity: false)
                 .font(Design.Typeface.label)
-                .help("The color it passes through")
+                .help(kind.colorHelp)
         case .center:
             fractionSlider("Center across", value: centerBinding(\.x))
             fractionSlider("Center down", value: centerBinding(\.y))
@@ -44,7 +108,6 @@ struct TransitionSettingsControls: View {
             Picker("Shape", selection: binding(\.shape)) {
                 ForEach(IrisShape.allCases) { Text($0.name).tag($0) }
             }
-            .pickerStyle(.segmented)
         case .count:
             Stepper(value: binding(\.count), in: TransitionOptions.countRange) {
                 Text("\(kind.countName): \(transition.options.count)")
@@ -82,7 +145,7 @@ struct TransitionSettingsControls: View {
     }
 
     private func fractionSlider(_ name: String, value: Binding<Double>) -> some View {
-        FractionSlider(name: name, value: value)
+        NumberSlider(name: name, value: value, range: 0...1, text: TransitionNumber.fade.text)
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<TransitionOptions, Value>) -> Binding<Value> {
@@ -126,26 +189,43 @@ struct TransitionSettingsControls: View {
     }
 }
 
-/// A slider from 0 to 1 labeled with its name and value in percent. A
-/// drag is held to one side of the project (`HeldSlider`), and the
-/// percent follows it.
-private struct FractionSlider: View {
+private extension TransitionKind {
+    var colorHelp: String {
+        switch self {
+        case .wipe: "The color of the line along its edge, once Edge line is over 0%"
+        case .flip, .cube: "The color behind the pictures as they turn"
+        case .speedLines: "The color of the lines"
+        case .lightLeak: "The color of the light"
+        default: "The color it passes through"
+        }
+    }
+}
+
+/// A slider labeled with its name and its value as `text` writes it. A
+/// drag is held to one side of the project (`HeldSlider`), and the text
+/// follows it.
+private struct NumberSlider: View {
     let name: String
     let value: Binding<Double>
+    let range: ClosedRange<Double>
+    let text: (Double) -> String
+    var rounded: (Double) -> Double = { $0 }
+
+    static let nameWidth = 92.0
 
     @State private var dragged: Double?
 
     var body: some View {
-        let percent = Int(((dragged ?? value.wrappedValue) * 100).rounded())
+        let shown = text(dragged ?? value.wrappedValue)
         HStack(spacing: Design.Space.step) {
             Text(name)
                 .font(Design.Typeface.label)
                 .foregroundStyle(Design.textTertiary)
-                .frame(width: 92, alignment: .leading)
-            HeldSlider(value: value.wrappedValue, range: 0...1, onDrag: { dragged = $0 }) { value.wrappedValue = $0 }
+                .frame(width: Self.nameWidth, alignment: .leading)
+            HeldSlider(value: value.wrappedValue, range: range, rounded: rounded, onDrag: { dragged = $0 }) { value.wrappedValue = $0 }
                 .accessibilityLabel(name)
-                .accessibilityValue("\(percent) percent")
-            Text("\(percent)%")
+                .accessibilityValue(shown)
+            Text(shown)
                 .font(Design.Typeface.numericSmall)
                 .foregroundStyle(Design.textSecondary)
                 .frame(width: 36, alignment: .trailing)

@@ -762,6 +762,31 @@ private struct Sandbox {
         #expect(clip.transitionIn == zoom)
     }
 
+    /// Every number of every kind, and in the file only those set.
+    @Test func roundTripKeepsEveryNumberSetOnATransition() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let t = project.timelines.firstIndex { $0.id == project.rootTimelineID }!
+        for kind in TransitionKind.allCases where !kind.numbers.isEmpty {
+            var options = kind.defaultOptions
+            for number in kind.numbers {
+                options.set(number, to: kind.standard(number) == number.range.upperBound ? number.range.lowerBound : number.range.upperBound, on: kind)
+            }
+            let set = ClipTransition(kind: kind, duration: CMTime(value: 1, timescale: 1), options: options)
+            let plain = ClipTransition(kind: kind, duration: CMTime(value: 1, timescale: 1))
+            project.timelines[t].layers[0].clips[0].transitionIn = set
+            project.timelines[t].layers[0].clips[0].transitionOut = plain
+            try await ProjectStore.save(project, to: sandbox.packageURL)
+            let json = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+            #expect(json.components(separatedBy: "\"settings\"").count == 2, "\(kind)")
+            let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+            let clip = try #require(loaded.project.timeline(id: project.rootTimelineID)?.layers.first?.clips.first { $0.id == clipID })
+            #expect(clip.transitionIn == set, "\(kind)")
+            #expect(clip.transitionOut == plain, "\(kind)")
+        }
+    }
+
     @Test func transitionsSavedBeforeDirectionsWereSettingsKeepTheirDirection() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }

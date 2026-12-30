@@ -315,7 +315,8 @@ struct ProjectFile: Codable {
     /// after them are written only for kinds that offer them: `color` is
     /// `[r, g, b]` from 0 to 1, `center` `[x, y]` as fractions of the frame
     /// from its top left, `matte` `"noise"` or the ID of a clip whose frame
-    /// is the map. Kinds saved before a wipe's or slide's direction was a
+    /// is the map. `settings` holds the numbers set to something else than
+    /// their default, by name (`TransitionNumber`). Kinds saved before a wipe's or slide's direction was a
     /// setting (`"wipeLeft"`, `"slideRight"`) are read with that direction.
     /// `audioCrossfade` is an `AudioCrossfade` name, absent when the
     /// transition follows the project's.
@@ -335,6 +336,7 @@ struct ProjectFile: Codable {
         var zoomMotion: String?
         var fringing: Double?
         var bulge: Double?
+        var settings: [String: Double]?
         var audioCrossfade: String?
 
         init(_ transition: ClipTransition) {
@@ -344,6 +346,8 @@ struct ProjectFile: Codable {
             lead = transition.lead == .zero ? nil : TimeEntry(transition.lead)
             audioCrossfade = transition.audioCrossfade?.rawValue
             let options = transition.options
+            let numbers = transition.kind.numbers.compactMap { number in options.numbers[number].map { (number.rawValue, $0) } }
+            settings = numbers.isEmpty ? nil : Dictionary(uniqueKeysWithValues: numbers)
             for setting in transition.kind.settings {
                 switch setting {
                 case .direction: direction = options.direction.rawValue
@@ -391,6 +395,9 @@ struct ProjectFile: Codable {
             if offered.contains(.bulge), let bulge { options.bulge = bulge }
             if offered.contains(.matte), let matte {
                 options.matte = UUID(uuidString: matte).map(MatteSource.clip) ?? .noise
+            }
+            for number in saved.kind.numbers {
+                if let value = settings?[number.rawValue] { options.set(number, to: value, on: saved.kind) }
             }
             return ClipTransition(
                 kind: saved.kind,
@@ -2168,6 +2175,7 @@ extension ProjectFile {
             .optional("amount", .number), .optional("matte", .string),
             .optional("zoomMotion", .choice(ZoomMotion.allCases.map(\.rawValue), noun: "zoom motion")),
             .optional("fringing", .number), .optional("bulge", .number),
+            .optional("settings", .object(object(TransitionNumber.allCases.map { .optional($0.rawValue, .number) }))),
             .optional("audioCrossfade", .choice(AudioCrossfade.allCases.map(\.rawValue), noun: "audio crossfade")),
         ]))
         let music = JSONShape.object(object([

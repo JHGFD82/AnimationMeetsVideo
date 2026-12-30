@@ -1311,7 +1311,7 @@ clip and the reach of its joints, and drawn there by groups that share
 those clips, one above the layer for its frames before the cut and one
 below for the frames under its neighbor's transition.
 
-There are 25 kinds of picture in five groups (dissolves, wipes, moves,
+There are 31 kinds of picture in five groups (dissolves, wipes, moves,
 3D, stylized), and three of sound (Audio) for clips with no picture;
 what each does, its settings (set in the inspector under the
 transition's length) and how it is drawn are in

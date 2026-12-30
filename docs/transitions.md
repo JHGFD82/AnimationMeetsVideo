@@ -1,6 +1,8 @@
 # Transitions
 
-Status: **implemented**. 25 kinds of picture in five categories, each
+Status: **implemented**; the options and the six kinds added on 2026-12-30
+(Light Leak, Halftone, Whip Pan, Slices, Doors, Speed Lines) not yet tried
+by hand. 31 kinds of picture in five categories, each
 with the settings it needs, drawn the same in the viewer, background
 renders and export, and three of sound in a sixth (see
 [Sound](#sound)). How transitions are placed, joined across cuts, resized and
@@ -29,52 +31,81 @@ on (see [Two pictures](#two-pictures)).
 | Kind | What it does | Settings |
 | --- | --- | --- |
 | Cross Dissolve | Fades one picture into the other. | |
-| Film Dissolve | The picture after shows brightest parts first (`LumaReveal`). | |
-| Dip to Color | Fades out to a color, then in from it. | Color (black) |
-| Additive Dissolve | Each picture stays at full strength through its half, so the middle is both added, as a film lab's. | |
-| Channel Dissolve | Red crosses over first and blue last, so color fringes pass through. | |
-| Blur Dissolve | Both pictures blur toward the middle while they cross, up to 6% of the width at full amount. | Blur (50%) |
+| Film Dissolve | The picture after shows brightest parts first (`LumaReveal`). | Soft edge, reverse (darkest first) |
+| Dip to Color | Fades out to a color, then in from it. | Color (black), hold |
+| Additive Dissolve | Each picture stays at full strength through its half, so the middle is both added, as a film lab's. | Glow |
+| Channel Dissolve | Red crosses over first and blue last, so color fringes pass through. | Spread (50%), reverse (blue first) |
+| Blur Dissolve | Both pictures blur toward the middle while they cross, up to 6% of the width at full amount. | Blur (50%), glow |
+| Light Leak | Glows of a color sweep across as light spilled on film does, while the pictures dissolve behind them. | Color (orange), direction (right), brightness (70%), soft edge, seed |
 
 ### Wipes: a shape uncovers the picture after; neither picture moves
 
 | Kind | What it does | Settings |
 | --- | --- | --- |
-| Wipe | A straight edge moves across. | Direction (right) |
-| Iris | A shape grows from a point until it covers the frame. | Shape: circle, diamond or box; center |
-| Clock Wipe | A hand sweeps clockwise from twelve o'clock. | Center |
-| Blinds | Strips across the way it moves, each opening from its side. | Direction (right), strips (8) |
-| Grid | Cells turn over one after another, each over 30% of the transition. | Columns (8), order: random or diagonal from the top left |
-| Matte Wipe | Reveals the brightest parts of a map first. | Map: noise (a pixel dissolve) or the first frame of a video in the project |
+| Wipe | A straight edge moves across. | Direction (right), tilt, soft edge, edge line and its color (black) |
+| Iris | A shape grows from a point until it covers the frame. | Shape: circle, diamond, box, hexagon, star or heart; center, soft edge, turns, reverse (closes on the picture before) |
+| Clock Wipe | A hand sweeps clockwise from twelve o'clock. | Center, start angle, hands (1), soft edge, reverse (counterclockwise) |
+| Blinds | Strips across the way it moves, each opening from its side. | Direction (right), strips (8), stagger (one after another), soft edge |
+| Grid | Cells turn over one after another, one at a time or several. | Columns (8), order: random, diagonal from the top left or center out; cell fade (30% of the transition), seed |
+| Matte Wipe | Reveals the brightest parts of a map first. | Map: noise (a pixel dissolve) or the first frame of a video in the project; soft edge, grain size (50%), seed, reverse (darkest first) |
+| Halftone | Dots in rows, as in print, grow until they meet, those on one side first. | Direction (right), dots across (24), stagger (50%) |
 
 ### Moves: the pictures move flat on the screen
 
 | Kind | What it does | Settings |
 | --- | --- | --- |
-| Slide | The clip slides in over the picture under it, or out off it. | Direction (right) |
-| Push | Both move together, the picture after pushing the other off. | Direction (right) |
-| Split | The picture before opens in two halves: sideways for left or right, up and down for up or down. | Direction (right) |
-| Zoom | The clip grows from the center as it fades in. | |
+| Slide | The clip slides in over the picture under it, or out off it. | Direction (right), overshoot, fade (0%) |
+| Push | Both move together, the picture after pushing the other off. | Direction (right), blur |
+| Split | The picture before opens in two halves: sideways for left or right, up and down for up or down. | Direction (right), next settles (the one after starts larger) |
+| Zoom | The clip grows from its center as it fades in, or shrinks to it as it fades out. | Center, start size (0%), fade (100%), turns (0), overshoot, blur, before zooms (the other picture grows too, up to three times) |
 | Cross Zoom | The pictures rush past with a zoom blur. In & Out: the one before rushes toward the camera and the one after settles out of the same rush. Forward: the one before grows to three times its size and the one after grows into place from a third. Back: the reverse. | Motion (In & Out), center, blur (50%), color fringing (0%), bulge (0%) |
-| Spin | The clip turns once about the center while it grows and fades. | |
+| Spin | The clip turns about its center while it grows and fades. | Center, turns (1), start size (0%), fade (100%), overshoot |
+| Whip Pan | The camera whips round: both pictures rush by, blurred along the way, and change where it is quickest. | Direction (right), blur (60%) |
+| Slices | The picture before is cut in slices that slide off the one after. | Direction (right), slices (8), stagger (50%), alternate ways (on) |
 
 ### 3D: the pictures move in space, in perspective
 
 | Kind | What it does | Settings |
 | --- | --- | --- |
-| Flip | Turns over like a card, the picture before on its front and the one after on its back. | Direction (right): left or right turns about an upright axis, up or down about a level one |
-| Cube | Two faces of a cube turn a quarter turn; the pictures travel in the direction set. | Direction (right) |
-| Page Curl | The picture before peels away like a page. | Direction (right) |
+| Flip | Turns over like a card, the picture before on its front and the one after on its back. | Direction (right): left or right turns about an upright axis, up or down about a level one; perspective (50%), pull back, color behind (black) |
+| Cube | Two faces of a cube turn a quarter turn; the pictures travel in the direction set. | Direction (right), perspective (50%), pull back, color behind (black) |
+| Page Curl | The picture before peels away like a page. | Direction (right), curl size (50%), tilt |
+| Doors | The picture before opens as two doors onto the one after: away from us for right and down, toward us for left and up; hung at the sides for left and right, at the top and bottom for up and down. | Direction (right), perspective (50%), reverse (the one after closes over the one before) |
 
 ### Stylized: the pictures themselves are altered
 
 | Kind | What it does | Settings |
 | --- | --- | --- |
-| Pixelate | Blocks grow to their largest halfway, where the pictures change, then shrink. Up to a tenth of the width at full size. | Block size (50%) |
-| Ripple | Rings spread from a point and carry the picture after in. | Center, wave height (50%) |
-| Glitch | Color channels pull apart and bands tear sideways, most in the middle; the cut is halfway. | Intensity (50%) |
+| Pixelate | Blocks grow to their largest halfway, where the pictures change, then shrink. Up to a tenth of the width at full size. | Block size (50%), hold |
+| Ripple | Rings spread from a point and carry the picture after in. | Center, wave height (50%), wave width (50%) |
+| Speed Lines | Lines rush in from the edges as in a comic, and the cut is under them. | Color (black), center, coverage (70%), lines (60), seed |
+| Glitch | Color channels pull apart and bands tear sideways, most in the middle; the cut is halfway. | Intensity (50%) and those [below](#glitch) |
 | Morph | Both pictures are pulled along the motion between them while they dissolve, so a shape moves across instead of fading twice. | Motion (100%) |
 
 Moves and 3D kinds start with the Easy Ease curve, the rest with Linear.
+
+### Glitch
+
+Each part of the glitch is set on its own, and all of them follow
+Intensity, which rises to the middle and falls again:
+
+| Setting | What it does |
+| --- | --- |
+| Color split (50%), split angle (0°) | Red and blue part, up to 4% of the width each way |
+| Tears (6), tear height (50%), tear distance (50%) | Bands torn sideways, more and more of them from the picture after |
+| Blocks (0) | Blocks on a grid that show the wrong part of either picture, as in a damaged video |
+| Edge distortion (0%) | The picture's own outlines torn sideways in small jagged steps, with what is even left as it is |
+| Wobble (0%) | Rows swinging from side to side |
+| Vertical roll (0%) | The picture now and then jumps up or down and comes round again |
+| Noise (0%) | Static |
+| Scan lines (0%) | Every other line darkened |
+| Color crush (0%) | Fewer shades of each color, down to two |
+| Flashes (0%) | Now and then brighter, or negative. Strong ones can trouble people sensitive to flashing light |
+| Changes (24) | How many times the breaks change over the transition |
+| Seed (0) | Another number gives other breaks; the die picks one |
+
+With the rest at their defaults it is the glitch as it was before it had
+them.
 
 ## Settings
 
@@ -89,8 +120,23 @@ transition's entry in `project.json`:
 
 Centers are fractions of the frame from its top left; colors are red,
 green and blue from 0 to 1, in the timeline's encoded values. Changing a
-transition's kind keeps the settings both kinds offer. Projects saved
-when each wipe and slide direction was its own kind (`wipeLeft`,
+transition's kind keeps the settings both kinds offer.
+
+Settings that are one number, or a switch, are in a table
+(`TransitionNumber`: its name, range, unit and help), and each kind lists
+those it offers (`TransitionKind.numbers`) with its default
+(`TransitionKind.standard`). The inspector's rows, the project file, the
+clamping and the render key all go by it, so a new one is a case there and
+what draws it. Only those set to something else than the default are kept,
+saved (under `settings`) and in the key, so an old project draws as it did
+and its renders stay good, and **a default must never be changed**. **Reset
+Options** puts all of a transition's options back.
+
+```json
+{ "kind" : "glitch", "duration" : "1s", "amount" : 0.5, "settings" : { "noise" : 0.4, "seed" : 42 } }
+```
+
+Projects saved when each wipe and slide direction was its own kind (`wipeLeft`,
 `slideRight`, ...) load as Wipe or Slide with that direction.
 
 ## Rendering
@@ -102,7 +148,10 @@ export, below the clip's effect stack (see [effects.md](effects.md)).
 
 Cross Dissolve, Wipe, Slide, Zoom and Spin set the opacity, transform and
 crop of the clip's finished picture (`EdgeTransitions.effect`). The film
-dissolve keys it on brightness (`LumaReveal`).
+dissolve keys it on brightness (`LumaReveal`). A Wipe with a tilt, a soft
+edge or an edge line, and a Zoom that blurs or zooms the picture before,
+need both pictures instead
+(`TransitionKind.drawsTwoPictures(with:)`).
 
 At a joined cut the clip is on the same layer as the one it joins, and a
 see-through clip drawn over that would let it show until the transition
@@ -138,7 +187,7 @@ and after is its layers drawn over that.
 
 - **Wipes** draw a mask with Core Graphics (`TransitionMasks`), at most
   640 points wide and scaled up smoothly, and show the picture after
-  through it.
+  through it. A Wipe's tilted or soft edge is a gradient at full size.
 - **Matte Wipe** maps are noise, generated by Core Image and the same
   every time, or a video's first frame. Video frames are loaded while
   the composition is built (`MatteMaps`), since the compositor draws
@@ -152,7 +201,8 @@ and after is its layers drawn over that.
   The video counts as used by the timeline: removing it from the project
   is asked about, and pasting the clip into another project brings it.
 - **Flip and Cube** turn each picture in space, project its corners from
-  a camera twice the frame's size away, and place it with Core Image's
+  a camera twice the frame's size away (from four times at 0%
+  Perspective to once at 100%), and place it with Core Image's
   perspective transform. Page Curl and Ripple use Core Image's own
   transitions. Ripple's waves only move the pictures, which go on past
   their edges for it, and light nothing (F256).
@@ -163,7 +213,9 @@ and after is its layers drawn over that.
   undoing it. Color fringing scales each color about the center, on the
   two pictures mixed. Both, like the blur, are strongest halfway.
 - **Glitch** draws its breaks from a fixed sequence that changes 24 times
-  over the transition, so every render of a frame is the same.
+  over the transition unless set otherwise, and depends on the seed and the
+  moment alone, so every render of a frame is the same
+  (`TransitionGlitch.swift`).
 - **Morph** measures, for each frame, the motion at each point of that
   frame (`BlockMatchFlow`): the move that best lines up the picture
   before, looked at back along the share of the move made, with the
@@ -210,7 +262,7 @@ leave it as it is.
   timeline the clip is in, even on a clip its stack has scaled down.
 - It is drawn after the clip's Shutter, so motion blur covers the clip's
   own motion but not the transition's.
-- Additive Dissolve, Channel Dissolve, Glitch, Flip and Cube, and a Cross
+- Additive Dissolve, Channel Dissolve, Light Leak, Glitch, Doors, Flip and Cube, and a Cross
   Zoom with color fringing, draw over black where their pictures are
   transparent, so they are opaque.
 - A Morph between shots that share nothing moves little and looks like
@@ -224,4 +276,4 @@ leave it as it is.
 
 - A matte wipe that plays its video along with the transition, or reads
   another layer, rather than one still frame.
-- Softness for Wipe, Iris and Clock Wipe edges.
+- Keyframes on a transition's options.
