@@ -170,20 +170,25 @@ extension EditingProject {
         return ids
     }
 
-    /// Duplicates a clip of shapes as a shape of its own: on a new layer
-    /// over it for as long as it lasts, so nothing on the timeline moves,
-    /// and listed in the browser beside it. Copies are listed as one with
-    /// what they came from.
+    /// Duplicates a clip of shapes as a shape of its own, listed in the
+    /// browser beside it, where copies are listed as one with what they
+    /// came from. It goes where a copy would (`addCopy`), for as long as
+    /// the original where there is room: put right over the original, as it
+    /// once was, the two looked like one, and the one underneath like a
+    /// title that wouldn't go away.
     @discardableResult
-    mutating func duplicateShapes(_ clipID: UUID, in timelineID: UUID) -> (layerID: UUID, clipID: UUID)? {
-        guard let bundle = clipBundle(clipID, in: timelineID), bundle.clip.source == .graphic, let tIndex = timelines.firstIndex(id: timelineID),
-              let made = paste(bundle, in: timelineID, newLayer: bundle.layerKind, at: bundle.clip.startOffset)
+    mutating func duplicateShapes(
+        _ shapesID: UUID, in sourceID: UUID, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil,
+        leastSeconds: Double = 0
+    ) -> NewObject? {
+        guard let original = clipAndLayer(shapesID, in: sourceID)?.clip,
+              let made = addCopy(ofShapes: shapesID, in: sourceID, to: timelineID, from: start, beside: clipID, onLayer: layerID, leastSeconds: leastSeconds)
         else { return nil }
-        if let from = timelines[tIndex].layers.firstIndex(id: made.layerID) {
-            let layer = timelines[tIndex].layers.remove(at: from)
-            timelines[tIndex].layers.insert(layer, at: timelines[tIndex].layers.firstIndex(id: bundle.layerID) ?? 0)
+        let isArt = timeline(id: timelineID)?.isPattern == true
+        editClip(made.clipID, in: timelineID) { clip in
+            clip.copyOf = clip.id
+            if !isArt, original.placedDuration < clip.placedDuration { clip.trimEnd = CMTimeAdd(clip.trimStart, original.placedDuration) }
         }
-        editClip(made.clipID, in: timelineID) { $0.copyOf = $0.id }
         return made
     }
 

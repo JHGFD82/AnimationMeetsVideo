@@ -64,21 +64,23 @@ import Testing
         #expect(project.placedShapes(activeIn: main).count == 3)
     }
 
-    /// A duplicate is listed beside what it is like, moves nothing, and is
-    /// what its own copies are listed with.
+    /// A duplicate is listed beside what it is like, goes where it is asked
+    /// for rather than over the original, moves nothing, and is what its own
+    /// copies are listed with.
     @Test func aDuplicateIsAShapeOfItsOwn() throws {
         var project = EditingProject.empty
         let main = project.rootTimelineID
         let added = project.addShapeLayer(.star, to: main)
         let star = try #require(added)
+        project.editClip(star.clipID, in: main) { $0.trimEnd = CMTime(value: 2, timescale: 1) }
         let before = try #require(project.clipAndLayer(star.clipID, in: main)?.clip)
-        let made = project.duplicateShapes(star.clipID, in: main)
+        let there = CMTime(value: 10, timescale: 1)
+        let made = project.duplicateShapes(star.clipID, in: main, to: main, from: there, beside: star.clipID)
         let copy = try #require(made)
-        let layers = try #require(project.timeline(id: main)?.layers)
-        #expect(layers.map(\.id) == [copy.layerID, star.layerID])
         #expect(project.clipAndLayer(star.clipID, in: main)?.clip == before)
         let clip = try #require(project.clipAndLayer(copy.clipID, in: main)?.clip)
-        #expect(clip.startOffset == before.startOffset && clip.endOffset == before.endOffset)
+        #expect(clip.startOffset == there)
+        #expect(clip.placedDuration == before.placedDuration)
         #expect(Set(project.placedShapes(activeIn: main).map(\.clipID)) == [star.clipID, copy.clipID])
 
         project.duplicateClip(copy.clipID, in: main)

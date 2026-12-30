@@ -212,7 +212,7 @@ private struct ShapeAssetTile: View, Equatable {
         .contextMenu {
             if actions.design != nil { Button("\(designer.name)…", action: open) }
             Button(actions.addName) { actions.add(shape) }
-            if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
+            if let duplicate = actions.duplicate { Button("Duplicate at the Playhead") { duplicate(shape) } }
             if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
             if let delete = actions.delete {
                 Divider()
@@ -231,7 +231,7 @@ private struct ShapeAssetTile: View, Equatable {
                 Button("Skim Forward") { skim?.skim(skimTarget, by: 1) }
                 Button("Skim Back") { skim?.skim(skimTarget, by: -1) }
             }
-            if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
+            if let duplicate = actions.duplicate { Button("Duplicate at the Playhead") { duplicate(shape) } }
             if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
             if let delete = actions.delete { Button("Delete \(shape.type.noun)") { delete(shape) } }
         }

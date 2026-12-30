@@ -92,6 +92,7 @@ struct ClipsTab: View {
     /// Puts a copy of one of the project's shapes at the playhead; nil to
     /// list no shapes or patterns.
     var onAddShape: ((PlacedShape) -> Void)? = nil
+    var onDuplicateShape: ((PlacedShape) -> Void)? = nil
     /// Opens one of them in its designer, on the timeline it is on.
     var onDesignShape: ((PlacedShape) -> Void)?
     /// Puts a pattern on the active timeline.
@@ -1806,7 +1807,7 @@ struct ClipsTab: View {
             press: { clipPress.claim() }, pick: { pick(.shape($0.id)) },
             focus: { shape, focused in noteFocus(.shape(shape.id), focused) },
             design: onDesignShape,
-            duplicate: { project.duplicateShapes($0.clipID, in: $0.timelineID) },
+            duplicate: onDuplicateShape,
             findAll: { findAll(.of($0)) },
             delete: designedPattern == nil ? { delete($0) } : nil
         )

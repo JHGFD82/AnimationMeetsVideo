@@ -220,10 +220,12 @@ something else is apart.
   shape, and a shape drawn in a pattern leads no other, so that a duplicated
   pattern can be varied.
 - A copy on another timeline is its own: changing one leaves the other.
-- **Duplicate** in its menu makes another shape like it, with a tile of its
-  own (`EditingProject.duplicateShapes`). A shape is always on a timeline,
-  so the duplicate goes there too, on a new layer right over it for as long
-  as it lasts; nothing else moves. Stills and sounds have Duplicate as well:
+- **Duplicate at the Playhead** in its menu makes another shape like it,
+  with a tile of its own (`EditingProject.duplicateShapes`). A shape is
+  always on a timeline, so the duplicate goes on the one shown, where a
+  copy would, and is selected; it lasts as long as the original where there
+  is room, five seconds at most. (It once went on a new layer right over
+  the original, where the two looked like one.) Stills and sounds have Duplicate as well:
   the same file listed twice, each with its own name, info and keywords
   (`duplicateMedia`).
 - Its picture is skimmed as a clip is (see "Skimming").
