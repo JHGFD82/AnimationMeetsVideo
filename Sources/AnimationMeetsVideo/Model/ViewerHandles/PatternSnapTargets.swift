@@ -113,7 +113,8 @@ extension PenTool.Outcome {
     /// whose handles it then has; `dragged`, that one takes the placed one's.
     mutating func joinPlaced(_ target: PenTarget, _ setting: PenTool.Setting, plane: PatternPlane?, dragged: Bool) {
         let target = made.map { PenTarget(clipID: $0.clipID, effectID: $0.effectID) } ?? target
-        guard let plane, let picked, let located = PenTool.locate(target, in: project, setting) else { return }
+        // One whose keyframes have points of their own takes no Joins.
+        guard let plane, let picked, let located = PenTool.locate(target, in: project, setting), !located.control.hasOwnPoints else { return }
         let met = plane.met([picked], of: located.path, located.control.joins, toFrame: located.toFrame, own: target.effectID)
         guard !met.isEmpty else { return }
         project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in

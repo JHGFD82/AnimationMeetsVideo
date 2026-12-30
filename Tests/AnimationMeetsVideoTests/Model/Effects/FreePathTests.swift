@@ -135,7 +135,7 @@ import Testing
         #expect(path.isStraight(1) && path.isStraight(2) && path.isStraight(3))
     }
 
-    @Test func keyframesBlendWithEqualCountsAndHoldWithUnequal() {
+    @Test func keyframesBlendWhateverTheirCounts() {
         var control = EffectControl(kind: .path)
         let start = CMTime(value: 0, timescale: 24), end = CMTime(value: 24, timescale: 24)
         let half = CMTime(value: 12, timescale: 24)
@@ -146,11 +146,13 @@ import Testing
         control.setPath(one, at: start)
         control.setPath(other, at: end)
         #expect(control.freePath(at: half).vertices[1].point.x == 150)
-        // A third point at the end: the earlier holds until it.
+        // A third point at the end comes out of the earlier's.
         var three = other
         three.vertices.append(Vertex(CGPoint(x: 300, y: 0)))
         control.setPath(three, at: end)
-        #expect(control.freePath(at: half) == one)
+        #expect(control.freePath(at: start) == one)
+        #expect(control.freePath(at: half).vertices.count == 3)
+        #expect(control.freePath(at: half).vertices.allSatisfy { $0.point.y == 0 })
         #expect(control.freePath(at: end) == three)
     }
 

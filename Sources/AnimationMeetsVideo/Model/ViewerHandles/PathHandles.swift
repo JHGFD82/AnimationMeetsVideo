@@ -63,6 +63,10 @@ struct PathHandles: ViewerHandleSet {
         /// rest of the stack.
         var toFrame: CGAffineTransform
         var sourceTime: CMTime
+        /// What a Path Mask's Position, Scale and Rotation make of it, which
+        /// `toFrame` has in it, and the middle they are about.
+        var placement = MaskPlacement()
+        var middle = CGPoint.zero
 
         /// A place in the frame as a place in the path's coordinates; nil
         /// when the stack scales it to nothing.
@@ -79,6 +83,16 @@ struct PathHandles: ViewerHandleSet {
         }
 
         func frame(_ point: CGPoint) -> CGPoint { point.applying(toFrame) }
+
+        /// The same without the mask's own Position, Scale and Rotation: where
+        /// its outline is as it is placed, which a trace follows.
+        private var fromMask: CGAffineTransform { placement.isIdentity ? toFrame : placement.transform(about: middle).inverted().concatenating(toFrame) }
+
+        func toMask(_ point: CGPoint) -> CGPoint? {
+            toPath(point).map { placement.isIdentity ? $0 : $0.applying(placement.transform(about: middle)) }
+        }
+
+        func maskToFrame(_ point: CGPoint) -> CGPoint { point.applying(fromMask) }
     }
 
     /// The path of the effect with ID `effectID` where the viewer shows
@@ -88,13 +102,12 @@ struct PathHandles: ViewerHandleSet {
         guard let found = PointControlHandles.locate(effectID, context), applies(to: found.effect),
               let control = found.effect.control(.path)
         else { return nil }
-        let origin = found.effect.pathOrigin(at: context.sourceTime, center: context.center)
-        let toFrame = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(found.matrix)
         // A joined point is where its Join has it.
-        let path = control.freePath(at: context.sourceTime)
+        let path = control.freePath(at: context.sourceTime), placement = found.effect.maskPlacement(at: context.sourceTime)
+        let toFrame = found.effect.pathToFrame(path, at: context.sourceTime, center: context.center).concatenating(found.matrix)
         return Located(
             effect: found.effect, control: control, path: context.plane?.joining(path, control.joins, toFrame: toFrame) ?? path,
-            toFrame: toFrame, sourceTime: context.sourceTime
+            toFrame: toFrame, sourceTime: context.sourceTime, placement: placement, middle: placement.isIdentity ? .zero : path.middle
         )
     }
 
@@ -356,12 +369,21 @@ struct PathHandles: ViewerHandleSet {
             let name = "Point \(index + 1)"
             let kind = path.kind(of: index)
             var actions = [
-                HandleAction(name: "Add Point After") { context in edit(context, name: "Add Point") { Self.addingPoint(after: index, to: &$0) } },
-                HandleAction(name: "Remove Point") { context in edit(context, name: "Remove Point") { $0.mapPath { $0.remove(index) } } },
+                HandleAction(name: "Add Point After") { context in
+                    edit(context, name: "Add Point") { Self.addingPoint(after: index, to: &$0, at: context.sourceTime) }
+                },
+                HandleAction(name: "Remove Point") { context in
+                    edit(context, name: "Remove Point") { $0.removePoints([index], at: context.sourceTime) }
+                },
                 HandleAction(name: kind == .linear ? "Make Ease" : "Make Linear") { context in
                     edit(context, name: "Convert Point") { control in Self.converting(index, of: &control, at: context.sourceTime) }
                 },
             ]
+            if located.control.canDifferByKeyframe {
+                actions.insert(HandleAction(name: "Remove Point from All Keyframes") { context in
+                    edit(context, name: "Remove Point") { $0.removePoints([index], at: context.sourceTime, everywhere: true) }
+                }, at: 2)
+            }
             if located.control.isJoined(index) {
                 actions.append(HandleAction(name: "Release Join") { context in
                     edit(context, name: "Release Join") { $0.releaseJoins(of: [index]) }
@@ -397,17 +419,18 @@ struct PathHandles: ViewerHandleSet {
 
     /// A point added after `index`: halfway along the stretch after it, or
     /// past the end of an open path, as far again as the last stretch
-    /// went; on every keyframe, so they keep one count.
-    static func addingPoint(after index: Int, to control: inout EffectControl) {
+    /// went; on every keyframe.
+    static func addingPoint(after index: Int, to control: inout EffectControl, at time: CMTime) {
+        let shown = control.freePath(at: time)
+        guard shown.vertices.indices.contains(index) else { return }
+        if index < shown.segmentCount {
+            control.addPoint(onSegment: index, at: 0.5, time: time)
+            return
+        }
         control.mapPath { path in
-            guard path.vertices.indices.contains(index) else { return }
-            if index < path.segmentCount {
-                path.split(segment: index, at: 0.5)
-            } else {
-                let last = path.vertices[index].point
-                let before = index > 0 ? path.vertices[index - 1].point : CGPoint(x: last.x - 40, y: last.y)
-                path.vertices.insert(FreePath.Vertex(CGPoint(x: (2 * last.x - before.x).rounded(), y: (2 * last.y - before.y).rounded())), at: index + 1)
-            }
+            guard let last = path.vertices.last?.point else { return }
+            let before = path.vertices.count > 1 ? path.vertices[path.vertices.count - 2].point : CGPoint(x: last.x - 40, y: last.y)
+            path.vertices.append(FreePath.Vertex(CGPoint(x: (2 * last.x - before.x).rounded(), y: (2 * last.y - before.y).rounded())))
         }
     }
 
@@ -431,8 +454,9 @@ struct PathHandles: ViewerHandleSet {
     /// An edit of the path control, from the clip in `context`.
     private func edit(_ context: HandleContext, name: String, _ change: (inout EffectControl) -> Void) -> HandleEdit? {
         var result = context.clip
-        guard let index = result.effects.index(of: effectID) else { return nil }
+        guard let index = result.effects.index(of: effectID), let middle = Self.locate(effectID, context)?.middle else { return nil }
         result.effects[index].changeControl(.path, change)
+        result.effects[index].settlePath(from: middle, at: context.sourceTime)
         result = context.carryingHandles(result, effectID)
         guard result != context.clip else { return nil }
         return HandleEdit(change: { $0 = result }, readout: name, actionName: name)
@@ -472,6 +496,7 @@ struct PathHandles: ViewerHandleSet {
             $0.joins = control.joins
             $0.pointIDs = control.pointIDs
         }
+        result.effects[index].settlePath(from: located.middle, at: context.sourceTime)
         let first = moving.min() ?? 0, place = path.vertices[first].point
         var text = readout ?? "Point \(first + 1) \(HandleFormat.pair(Double(place.x), Double(place.y)))"
         if made > 0 || !control.joins.isEmpty && moving.contains(where: control.isJoined) { text += ", joined" }
@@ -484,6 +509,7 @@ struct PathHandles: ViewerHandleSet {
         var result = context.clip
         guard let index = result.effects.index(of: effectID) else { return nil }
         result.effects[index].changeControl(.path) { $0.setPath(path, at: context.sourceTime) }
+        result.effects[index].settlePath(from: located.middle, at: context.sourceTime)
         result = context.carryingHandles(result, effectID)
         return HandleEdit(change: { $0 = result }, readout: readout, actionName: actionName)
     }

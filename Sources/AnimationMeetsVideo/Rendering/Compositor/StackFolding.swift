@@ -350,9 +350,7 @@ struct PathMaskStep: Equatable, Sendable {
     /// nothing: its path off, open or of fewer than two points, or mixed in
     /// at 0%.
     init?(_ effect: Effect, at time: CMTime, center: CGPoint) {
-        guard let control = effect.control(.path), control.enabled else { return nil }
-        let path = control.freePath(at: time)
-        guard path.encloses else { return nil }
+        guard let control = effect.control(.path), control.enabled, let path = effect.placedMaskPath(at: time), path.encloses else { return nil }
         func single(_ kind: ControlKind) -> Double {
             guard let control = effect.control(kind), control.enabled else { return kind.defaultValues.first ?? 0 }
             return kind.clamped(control.values(at: time).first ?? 0)

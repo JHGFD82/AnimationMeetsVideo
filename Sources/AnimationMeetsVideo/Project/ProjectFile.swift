@@ -445,6 +445,10 @@ struct ProjectFile: Codable {
         var generatedBy: UUID?
         /// `true` for a hold keyframe; absent otherwise.
         var hold: Bool?
+        /// Paths only: which each of its points is (`PathPoints`), empty when
+        /// they are matched to the keyframe before by shape; absent when they
+        /// go by number.
+        var points: [UUID]?
 
         init<V>(_ keyframe: Keyframe<V>, value: Value) {
             time = TimeEntry(keyframe.time)
@@ -657,7 +661,11 @@ struct ProjectFile: Codable {
                 value = .text(control.choice ?? control.kind.defaultChoice ?? "")
             } else if control.kind.isPath {
                 if control.number.isAnimated {
-                    keyframes = control.number.keyframes.map { KeyframeEntry($0, value: ControlValueEntry(path: $0.value)) }
+                    keyframes = control.number.keyframes.map { keyframe in
+                        var entry = KeyframeEntry(keyframe, value: ControlValueEntry(path: keyframe.value))
+                        entry.points = keyframe.value.points?.ids
+                        return entry
+                    }
                 } else {
                     value = ControlValueEntry(path: control.number.value)
                 }
@@ -694,6 +702,9 @@ struct ProjectFile: Codable {
                 return control
             }
             control.number = number(default: control.number.value)
+            // One saved when a path with another number of points was jumped
+            // to goes on doing so.
+            if kind.isPath { control.holdJumps(turning: effect == .pathMask || effect == .subjectMask) }
             if kind.takesGradient {
                 // A gradient's numbers, or a color's four: whichever its
                 // paint says, else a new control's.
@@ -714,7 +725,15 @@ struct ProjectFile: Codable {
 
         /// Its numbers, keyframed or not, or `fallback` when it has none.
         func number(default fallback: ComponentValue) -> AnimatedValue<ComponentValue> {
-            let frames = (keyframes ?? []).compactMap { entry in entry.value.components.map(entry.keyframe) }
+            let frames = (keyframes ?? []).compactMap { entry -> Keyframe<ComponentValue>? in
+                guard var value = entry.value.components else { return nil }
+                if let ids = entry.points {
+                    // As many as it has points, each its own; else by shape.
+                    let fits = ids.count * FreePath.numbersPerVertex == value.values.count && Set(ids).count == ids.count
+                    value.points = PathPoints(ids: fits ? ids : [], closed: closed == true)
+                }
+                return entry.keyframe(value)
+            }
             return AnimatedValue(value?.components ?? frames.first?.value ?? fallback, keyframes: frames)
         }
     }
@@ -2006,11 +2025,11 @@ extension ProjectFile {
         ]))
 
         static let ease = JSONShape.object(object([.required("influence", .number), .required("speed", .number)]))
-        static func keyframe(_ value: JSONShape) -> JSONShape {
+        static func keyframe(_ value: JSONShape, extra: [O.Field] = []) -> JSONShape {
             .object(object([
                 .required("time", .time), .required("value", value),
                 .optional("easeIn", ease), .optional("easeOut", ease), .optional("generatedBy", .uuid), .optional("hold", .bool),
-            ]))
+            ] + extra))
         }
         /// A Keyframing effect's setup; only an Expression's has `reads`,
         /// and only Strobe Keys' a `pattern`.
@@ -2057,7 +2076,8 @@ extension ProjectFile {
             if kind.isChoice {
                 fields.append(.required("value", value))
             } else {
-                fields += [.optional("value", value), .optional("keyframes", .array(keyframe(value)))]
+                let extra: [O.Field] = kind.isPath ? [.optional("points", .array(.uuid))] : []
+                fields += [.optional("value", value), .optional("keyframes", .array(keyframe(value, extra: extra)))]
             }
             if kind.isLinkable { fields.append(.optional("linked", .bool)) }
             if kind == .cornerRadius { fields.append(.optional("squircle", .bool)) }

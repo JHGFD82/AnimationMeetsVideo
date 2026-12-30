@@ -1900,7 +1900,9 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   what it caught on, and are worked out as the clip is drawn
   (`[Effect].joined`), after its keyframes and the rest of its stack,
   whole pieces first. In the file they are `points` and `joins` on a Path
-  control and `holds` on a Position, absent without any.
+  control and `holds` on a Position, absent without any. A path whose
+  keyframes have points of their own takes no Joins
+  ([mask-path-keyframes.md](mask-path-keyframes.md)).
 - **What a Join holds.** A point: at a turning point, on a mirror line, on
   two that cross, or at the image of another point of its path, and
   between two such points the curve too. A piece: one of the corners,

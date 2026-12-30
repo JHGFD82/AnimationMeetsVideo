@@ -371,6 +371,10 @@ control with the keyboard keeps Space to press it.
   (see [subject-mask.md](subject-mask.md#the-brush)).
 - **The chip** saying a Path or Path Mask waits for its path is read
   once as it appears; a refusal ("Select a clip to mask.") is read too.
+- **Show Matches** (the pen's Tool Options) has its drag on [ and ], and
+  on each point the actions Match with Previous Point and Match with Next
+  Point; the point's hint says where it comes from, and the words shown
+  where there are no matches are read.
 - **The tool picker** in the viewer's rail is labelled "Viewer Tool"
   with Arrow and Pen; beside it while the pen is picked, "New Path"
   (Shape or Mask) and the "Path Color" well with its color's name.

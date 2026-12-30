@@ -230,7 +230,8 @@ extension EffectControl {
     /// `ids` are those they get where another path may know them by theirs
     /// (`Effect.pathPointIDs`).
     mutating func join(_ found: [PatternMeeting], count: Int, linkingHandles: Bool = false, ids: [UUID]? = nil) {
-        guard kind.isPath, !found.isEmpty else { return }
+        // Joins go by one list of points for every keyframe.
+        guard kind.isPath, !found.isEmpty, !hasOwnPoints else { return }
         if pointIDs.count != count {
             pointIDs = ids.flatMap { $0.count == count ? $0 : nil } ?? (0..<count).map { _ in UUID() }
             joins = []
@@ -311,6 +312,15 @@ extension Effect {
         let values = position.values(at: time)
         return values.count == 2 ? CGPoint(x: center.x + values[0], y: center.y + values[1]) : center
     }
+
+    /// From the coordinates of `path`, its own at `time`, to the frame's
+    /// where the effect is: what a Path Mask's Position, Scale and Rotation
+    /// make of it, and where its points are measured from.
+    func pathToFrame(_ path: FreePath, at time: CMTime, center: CGPoint) -> CGAffineTransform {
+        let origin = pathOrigin(at: time, center: center), placement = maskPlacement(at: time)
+        let whole = placement.isIdentity ? CGAffineTransform.identity : placement.transform(about: path.middle)
+        return whole.concatenating(CGAffineTransform(translationX: origin.x, y: origin.y))
+    }
 }
 
 extension [Effect] {
@@ -328,10 +338,9 @@ extension [Effect] {
             guard let control = self[index].control(.path),
                   let matrix = StackFolding.placement(after: index, effects: stack, anchorPoint: anchorPoint, at: time, center: center)
             else { continue }
-            let origin = stack[index].pathOrigin(at: time, center: center)
-            let path = plane.joining(
-                control.freePath(at: time), control.joins, toFrame: CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(matrix)
-            )
+            let drawn = control.freePath(at: time), placement = stack[index].maskPlacement(at: time)
+            let toFrame = stack[index].pathToFrame(drawn, at: time, center: center).concatenating(matrix)
+            let path = placement.settled(plane.joining(drawn, control.joins, toFrame: toFrame), from: placement.isIdentity ? .zero : drawn.middle)
             effects[index].changeControl(.path) { $0.number = AnimatedValue(ComponentValue(values: path.values)) }
         }
         return effects

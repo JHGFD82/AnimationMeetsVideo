@@ -123,10 +123,10 @@ extension TraceTool {
         init?(from a: CGPoint, to b: CGPoint, _ aim: Aim) {
             let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
             guard rect.width >= 1, rect.height >= 1,
-                  let middle = aim.located.toPath(CGPoint(x: rect.midX, y: rect.midY)),
-                  let corner = aim.located.toPath(rect.origin),
-                  let right = aim.located.toPath(CGPoint(x: rect.maxX, y: rect.minY)),
-                  let below = aim.located.toPath(CGPoint(x: rect.minX, y: rect.maxY))
+                  let middle = aim.located.toMask(CGPoint(x: rect.midX, y: rect.midY)),
+                  let corner = aim.located.toMask(rect.origin),
+                  let right = aim.located.toMask(CGPoint(x: rect.maxX, y: rect.minY)),
+                  let below = aim.located.toMask(CGPoint(x: rect.minX, y: rect.maxY))
             else { return nil }
             func tenth(_ value: Double) -> Double { (value * 10).rounded() / 10 }
             center = CGPoint(x: tenth(middle.x), y: tenth(middle.y))

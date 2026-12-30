@@ -529,9 +529,9 @@ extension Effect {
     }
 
     /// Whether `control` is part of a drawn mask's shape, rather than how
-    /// its edge or strength is.
+    /// its edge or strength is, or where a Path Mask's whole shape is put.
     func isMaskShape(_ control: EffectControl) -> Bool {
-        isDrawnMask && ![.maskFeather, .maskExpand, .maskKeep, .amount].contains(control.kind)
+        isDrawnMask && ![.maskFeather, .maskExpand, .maskKeep, .amount].contains(control.kind) && !MaskPlacement.controls.contains(control.kind)
             && !["maskFeather", "maskExpand", "maskKeep", "amount"].contains(control.kind.savedName)
     }
 

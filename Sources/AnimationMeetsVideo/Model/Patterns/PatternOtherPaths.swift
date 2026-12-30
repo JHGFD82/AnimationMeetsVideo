@@ -220,12 +220,11 @@ extension [Effect] {
             guard self[index].enabled, let control = self[index].control(.path),
                   let matrix = StackFolding.placement(after: index, effects: stack, anchorPoint: anchorPoint, at: time, center: center)
             else { return nil }
-            let origin = stack[index].pathOrigin(at: time, center: center)
             var path = control.freePath(at: time)
             guard !path.isEmpty else { return nil }
             let ids = self[index].pathPointIDs(count: path.vertices.count)
             for i in path.vertices.indices { path.vertices[i].id = ids[i] }
-            return (self[index], path, CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(matrix))
+            return (self[index], path, stack[index].pathToFrame(path, at: time, center: center).concatenating(matrix))
         }
     }
 
@@ -252,7 +251,10 @@ extension PatternPlane {
         for (effect, path, toFrame) in effects.placedPaths(in: self, anchorPoint: anchorPoint, at: time, center: center) {
             let drawn = path.applying(toFrame)
             others[effect.id] = OtherPath(
-                clipID: clipID, drawn: drawn, joined: drawn, joins: effect.control(.path)?.joins ?? [], toFrame: toFrame, sourceTime: time, isShown: isShown
+                clipID: clipID, drawn: drawn, joined: drawn, joins: effect.control(.path)?.joins ?? [], toFrame: toFrame, sourceTime: time,
+                // One whose keyframes have points of their own has none that
+                // is there throughout to be joined to.
+                isShown: isShown && effect.control(.path)?.hasOwnPoints != true
             )
         }
     }

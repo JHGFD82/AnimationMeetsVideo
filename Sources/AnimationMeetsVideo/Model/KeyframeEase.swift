@@ -120,9 +120,13 @@ extension Vector2: KeyframeComponents {
 /// Any parameter's value as its components.
 struct ComponentValue: Interpolatable, Hashable {
     var values: [Double]
+    /// For a path: which of its points each is, where its keyframes don't go
+    /// point for point by number.
+    var points: PathPoints?
 
     static func interpolate(_ from: ComponentValue, _ to: ComponentValue, fraction: Double) -> ComponentValue {
-        ComponentValue(values: zip(from.values, to.values).map { Double.interpolate($0, $1, fraction: fraction) })
+        if from.points != nil || to.points != nil { return PathBlend.blend(from, to, fraction: fraction) }
+        return ComponentValue(values: zip(from.values, to.values).map { Double.interpolate($0, $1, fraction: fraction) })
     }
 }
 

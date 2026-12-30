@@ -2281,6 +2281,55 @@ extension ProjectStoreTests {
         #expect(open.freePath(at: .zero).vertices == path.vertices)
     }
 
+    /// Keyframes with points of their own keep them, and one matched by shape
+    /// that it is; those of a path from before go on jumping, as Hold.
+    @Test func roundTripKeepsAKeyframesOwnPoints() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let timelineID = project.rootTimelineID
+        let points = [CGPoint(x: -20, y: -10), CGPoint(x: 20, y: -10), CGPoint(x: 30, y: 20), CGPoint(x: 0, y: 30)]
+        let four = FreePath(vertices: points.map { .init($0) }, closed: true)
+        let three = FreePath(vertices: points.dropLast().map { .init($0) }, closed: true)
+        let later = CMTime(value: 1, timescale: 1)
+        var masks: [UUID] = []
+        for _ in 0..<3 {
+            let added = project.addEffect(.pathMask, toClip: clipID, in: timelineID)
+            masks.append(try #require(added))
+        }
+        for (index, id) in masks.enumerated() {
+            project.editEffect(id, ofClip: clipID, in: timelineID) { effect in
+                effect.changeControl(.maskRotation) { $0.number.value = ComponentValue(values: [Double(index)]) }
+                effect.changeControl(.path) { control in
+                    control.number.setAnimated(true, at: .zero)
+                    control.setPath(four, at: .zero)
+                    switch index {
+                    case 0:
+                        control.setPath(four, at: later)
+                        control.removePoints([1], at: later)
+                    case 1: control.redrawPath(three, at: later)
+                    default: control.number.set(ComponentValue(values: three.values), at: later)
+                    }
+                }
+            }
+        }
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter).project
+        func effect(_ index: Int, of project: EditingProject) throws -> Effect {
+            try #require(project.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: masks[index]))
+        }
+        for index in 0..<2 {
+            let read = try effect(index, of: loaded), saved = try effect(index, of: project)
+            #expect(read.control(.path)?.number.keyframes == saved.control(.path)?.number.keyframes)
+            #expect(read.maskPlacement(at: .zero).rotation == Double(index))
+            let ids = read.control(.path)?.number.keyframes.last?.value.points?.ids
+            #expect(ids?.count == (index == 0 ? 3 : 0))
+        }
+        let old = try #require(effect(2, of: loaded).control(.path))
+        #expect(old.number.keyframes.map(\.hold) == [true, false])
+        #expect(old.freePath(at: CMTime(value: 1, timescale: 2)).vertices.count == 4)
+    }
+
     @Test func roundTripKeepsASubjectMasksFixes() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }

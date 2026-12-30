@@ -17,6 +17,11 @@ final class ViewerCanvasState {
     /// What the pen keeps between presses: Shape or Mask, the path it
     /// works on, and what its draw added (see docs/pen-tool.md).
     var pen = PenState()
+    /// Whether the pen shows where a path's points go from the keyframe
+    /// before (Show Matches), and the points paired by hand there, which
+    /// pairing another leaves be.
+    var showsMatches = false
+    @ObservationIgnored var matchPins: (effectID: UUID, time: CMTime, points: Set<UUID>)?
     /// A press of the pen is under way, which a pinch or a scroll leaves
     /// alone, as it does a handle's drag.
     var isPenPressed = false

@@ -33,6 +33,13 @@ enum PathDrawing {
         context.stroke(path, with: .color(color.opacity(alpha)), lineWidth: 1)
     }
 
+    /// From a point to where it comes from on the keyframe before: dashed, so
+    /// it isn't taken for an outline.
+    static func matchLine(_ path: Path, color: Color, in context: inout GraphicsContext) {
+        context.stroke(path, with: .color(casing), lineWidth: 2.5)
+        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+    }
+
     /// A point at `place` (view points): hollow, or filled when picked.
     static func vertex(at place: CGPoint, picked: Bool, color: Color, alpha: Double = 1, in context: inout GraphicsContext) {
         let side = 7.0

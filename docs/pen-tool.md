@@ -108,7 +108,7 @@ says which before the press:
 | The first point of the path being drawn | Pen with a ring | Closes it. |
 | The last point of the path being drawn | Pen with a caret | Removes its out tangent. |
 | An end of an open path that isn't being drawn | Pen with a slash | **Carries on** drawing from that end. |
-| Any other point | Pen with a minus | **Removes** it. The points either side keep their tangents. |
+| Any other point | Pen with a minus | **Removes** it, on an animated path from the playhead's keyframe only. The points either side keep their tangents. |
 | A stretch between points | Pen with a plus | **Adds** a point there. The path keeps its shape (the curve is split, not bent). |
 
 With **Command** held the pen is the arrow for as long as it is held:
@@ -280,10 +280,12 @@ undo step.
 
 **Keyframes.** A path is one value, keyframed whole. Moving a point or a
 tangent sets a keyframe at the playhead where the path is animated, and
-only there, as every handle does. **Adding or removing a point acts on
-every keyframe**, at the same place along the same stretch, so a
-keyframed path keeps one count of points and blends everywhere.
-Closing is not keyframed.
+only there, as every handle does. **Adding a point acts on every
+keyframe**, at the same place along the same stretch. **Removing one acts
+on the playhead's keyframe**, or with ⌥⌫ on every one. Keyframes blend
+whatever points each has
+([mask-path-keyframes.md](mask-path-keyframes.md)). Closing is not
+keyframed.
 
 A path a Keyframing effect drives, or on a clip the Motion Designer has
 locked, refuses the pen's presses with the notices those give today.
@@ -292,6 +294,8 @@ locked, refuses the pen's presses with the notices those give today.
 
 - **Path Mask** is in the Effects Library's Keying & Masks, after Corner
   Mask (`BuiltInEffects.libraryOrder`). Its controls: **Path**,
+  **Position**, **Scale** and **Rotation** (the whole mask, about its
+  middle; [mask-path-keyframes.md](mask-path-keyframes.md)),
   **Feather** (pixels, centered on the edge, as the other masks'),
   **Expand** (pixels; negative shrinks), **Keep** (Inside or Outside)
   and **Amount**.
@@ -333,11 +337,9 @@ point with an in and an out tangent, and whether it is closed.
   keyframes, eases, copies, pastes and goes into presets as every
   control does. `closed` is a flag on the control, beside `linked` and
   `squircle`.
-- Between two keyframes with the same number of vertices every number
-  blends. With different numbers the earlier holds until the next
-  (`ComponentValue.interpolate` would cut the longer short, so the path
-  control reads its value through a rule of its own). The pen never
-  makes such keyframes; a hand-edited file or a script can.
+- Between two keyframes every number blends, each point to the same one
+  on the next, or to its counterpart on the next's outline
+  ([mask-path-keyframes.md](mask-path-keyframes.md)).
 - `FreePath` does the geometry, with no views: the `CGPath`; splitting a
   stretch at a point (de Casteljau, keeping the shape); removing a
   vertex; the nearest point on the path to a place; a vertex's kind
@@ -371,8 +373,8 @@ Additions, so the format version stays, as for the other shapes
 ([graphic-layers.md](graphic-layers.md#saving)): effects of kind
 `"path"` and `"pathMask"`, whose Path control's `value` is its
 vertices, `[[x, y, inX, inY, outX, outY], …]`, with `"closed": true`
-(left out while open), each keyframe's `value` its own vertices. In a
-pattern, points held by a Join add `points`, an ID for each, and `joins`
+(left out while open), each keyframe's `value` its own vertices, with
+`points` where its points are its own. In a pattern, points held by a Join add `points`, an ID for each, and `joins`
 ([pattern-designer.md](pattern-designer.md#what-step-11-built)). Loading
 stays strict: six finite numbers a vertex. An older version of the app
 reports a file with them as invalid, naming the kind.
@@ -483,7 +485,9 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   | Action | Key | Does |
   | --- | --- | --- |
   | Add Point After | ⌘Return | A point halfway along the stretch after the picked one, or past the end of an open path, picked so the arrows can place it. With no path yet, the first point, at the middle of the frame. |
-  | Remove Point | ⌫ | Removes the picked point. While a path is being drawn this is the last point. (With the arrow, Delete still deletes the clip.) |
+  | Remove Point from All Keyframes | ⌥⌫ | On an animated path. |
+  | Match with Previous / Next Point | [ and ] | With Show Matches on: pairs the picked point with another of the keyframe before. |
+  | Remove Point | ⌫ | Removes the picked point, on an animated path from the playhead's keyframe only. While a path is being drawn this is the last point. (With the arrow, Delete still deletes the clip.) |
   | Make Linear / Make Ease | ⌥Return | Linear: the Option-click. Ease: tangents worked out for it (in line with each other, parallel to the line between its two neighbours, each a third of the way to its neighbour; an end point gets one, toward its neighbour), since the keyboard has no drag. |
   | Close Path / Open Path | on the path's element | |
   | Add Matching Point on the Other Edge | ⇧Return | In a pattern, with snapping on: the faint point, for the picked point on the cell's edge or else the first that has one. |
@@ -508,8 +512,8 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   a point and on a tangent; Option breaking the pair mid-drag; Space
   moving the point mid-drag; closing, with and without a drag; the last
   point's tangent removed; Return on a shape and on a mask; fewer than
-  two points; adding and removing points on a keyframed path (every
-  keyframe, same count); carrying on from either end; each conversion;
+  two points; adding a point on a keyframed path (every keyframe) and
+  removing one (the playhead's); carrying on from either end; each conversion;
   what a new path becomes in each of the three cases; what Escape takes
   away in each.
 - `PathHandlesTests`: points and tangents through a Transform below the
@@ -560,7 +564,7 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
 - **Space during a point's drag moves the point**, as in Illustrator,
   and is the hand only when the button is up.
 - **A point's kind is read from its tangents**, not saved.
-- **Adding or removing a point changes every keyframe.**
+- **Adding a point changes every keyframe; removing one, the playhead's.**
 - **The pen ignores Show Handles**, and Escape with nothing drawn puts
   the arrow back.
 - **A new path selects what it made.**

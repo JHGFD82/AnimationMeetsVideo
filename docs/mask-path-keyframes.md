@@ -1,156 +1,142 @@
 # Animating a mask's path
 
-Status: **planned**; nothing here is built. It covers why the Keyframe
-Designer isn't offered on a mask's path, and how points could be added,
-removed and redrawn while the path is animating, without the mask jumping.
-How paths work today is in [pen-tool.md](pen-tool.md).
+Status: **built**, not yet tried in the running app. A path's keyframes can
+each have the points they need: points are added, removed and redrawn while
+it animates, and it blends without a jump. The whole mask can be moved,
+sized and turned by numbers, which the Keyframe Designer drives. How paths
+are drawn is in [pen-tool.md](pen-tool.md).
 
-## Why the Keyframe Designer isn't there
+All of it is for a **Path** (a shape) and the Path of a Subject Mask too,
+but for Position, Scale and Rotation, which are Path Mask's.
+
+## Moving the whole mask
 
 The designer's methods (Audio Keys, Beat Keys, Wiggler and the rest) write
-one number, or a few, over time: up with the bass, to 40 on the beat. A
-path is dozens of numbers that mean something only together: six for each
-point, its place and two tangents. Driving "the path" would push each of
-them about on its own and shred the shape, and its graph would be a tangle
-of lines. So paths, curves, choices and gradients aren't offered
-(`EffectControl.isDrivable`). It is on purpose, but it is a gap: the reason
-to open the designer on a mask is usually to make the **whole mask** move,
-grow or change with the music, and that has no number to drive.
+one number, or a few, over time. A path is dozens that mean something only
+together, so driving "the path" would shred the shape, and it isn't
+drivable (`EffectControl.isDrivable`). What is usually wanted is to move or
+size the **whole mask** with the music, so Path Mask has:
 
-Feather, Expand and Amount on a Path Mask are numbers, and can be driven
-today.
+- **Position**, **Scale** (linked, as a Transform's) and **Rotation**, over
+  the path's own keyframes, about the middle of the box round its outline
+  at that moment (`MaskPlacement`).
+- **Keyframe Designer…** on the Path row, and a double-click on its name,
+  which open the designer on Scale. A mask from before these controls gets
+  its Scale there; Add Control has the others.
 
-## What happens with points today
+The handles, the pen and Trace work on the mask where it is shown. Moving a
+point moves the middle, and would take the other points along on a sized or
+turned mask, so an edit is settled: the path is shifted to show where the
+edit put it (`MaskPlacement.settled`). An edit of every keyframe settles
+the playhead's.
 
-- A path is one value, keyframed whole. Between two keyframes with as many
-  points, each point goes straight to its counterpart, by number: first to
-  first, second to second (`FreePath.blend`).
-- **Adding** a point adds it to every keyframe, on the outline, so no
-  keyframe's shape changes. That already avoids most of the trouble other
-  programs have.
-- **Removing** a point removes it from every keyframe, which changes the
-  shape of each: tidying the mask at one keyframe spoils the others.
-- **Redrawing or tracing** the shape at a later keyframe gives it another
-  number of points. The earlier shape then **holds and jumps** to the later
-  one. This is the worst of it for anime, where a character changes pose
-  and a fresh trace is quicker than moving forty points.
-- With as many points but another first point, or drawn the other way
-  round, the mask turns inside out on the way.
+They count as where a mask is, not as its shape, so Redraw and Blend to
+Next in the Mask Designer leave them alone (`Effect.isMaskShape`).
 
-## The plan
+## Points
 
-### Each point is itself, not a number
+Between two keyframes each point goes to the **same** point on the next,
+by ID rather than by number. One that the other keyframe doesn't have goes
+to its **counterpart**, a place on the other's outline: between the same
+two neighbors, as far along between them. The outline is split there
+without changing shape (`PathBlend`). So each keyframe shows what was
+drawn there, an added point grows out of the outline and a removed one
+melts into it. The ends of open paths are each other's.
 
-Each keyframe keeps its own list of points, and each point has an identity
-that lasts from keyframe to keyframe. Two keyframes are matched by who their
-points are, rather than by counting from the first.
+| | |
+| --- | --- |
+| **Add** a point | On every keyframe, on its outline: it changes no shape, and is there to move at each. |
+| **Remove** a point (⌫, or a click with the pen) | From the keyframe at the playhead only, made there if there is none. A keyframe keeps two. |
+| **⌥⌫**, or Remove Point from All Keyframes | From every keyframe. |
+| **Trace, Lasso**, or a mask drawn over | Matched to the keyframe before by its shape. |
+| Round Corners, Cut at Point | On every keyframe, at the same points; one without them gets them first. |
 
-Where a point is on one keyframe and not on the next, its counterpart is
-worked out: a place on the next one's outline between the same two
-neighbors, as far along between them. The outline is split there without
-changing its shape (de Casteljau, `FreePath.split`). So:
+While a path is being drawn, its points are every keyframe's.
 
-- each keyframe shows exactly the shape drawn there, always;
-- between them every point has somewhere to go, so nothing jumps;
-- an added point grows out of the outline, and a removed one melts into it.
+A trace still makes a **Hold** keyframe, as animation does. Blend to Next,
+or letting the hold go, now blends it where it used to jump.
 
-The counterparts are worked out while blending and never saved or shown as
-points. The match between two keyframes is worked out once for each pair
-and kept, since blending is done for every frame.
+Between keyframes the pen and the arrow show the points of both, and an
+edit there makes a keyframe with all of them.
 
-### Adding and removing
+### Matching by shape
 
-| | Today | Planned |
-| --- | --- | --- |
-| Add a point | On every keyframe | The same: it changes no shape, and is there to move at each |
-| Remove a point | From every keyframe | **From the keyframe at the playhead only** (made there if there is none); Option-Delete removes it from all |
-| Trace, Lasso or draw over | Jumps between them | Matched to the keyframe before, and blends |
+A new outline shares no points with the one before (`PathMatcher`). It is
+taken the same way round; the two are laid over each other, at one size and
+turned to fit; and the pairs are chosen that keep the order round both and
+cost least, in distance and in corners paired with smooth points. One with
+none near enough is left alone, and gets a counterpart.
 
-Removing at one keyframe is the change to what an existing key does, and so
-the one to be sure of before building it.
+Measured on the masks of a real project (22 outlines, each redrawn with
+other points from another place, sized unevenly and turned by 6° and 20°):
+halfway, the blend was off the true shape by 1.2% of the mask's size at the
+median and 4.9% at the 90th percentile; the worst, 13%, was a mask of 9
+points redrawn with 12. Traces of a character turning its head haven't been
+looked at.
 
-### Matching a shape drawn afresh
+### Show Matches
 
-A new trace shares no points with the one before, so they are matched by
-shape: both outlines are taken the same way round, moved and scaled over
-each other, and the pairing is chosen that keeps the order around the
-outline and costs least in distance and in corners paired with smooth
-points. Points left over get counterparts as above.
+In the pen's Tool Options. On a keyframe with one before it, the outline
+before is drawn fainter, with a dashed line from each point to where it
+comes from.
 
-It will sometimes be wrong: an arm that comes out from behind a body has
-nothing to match. So the match can be seen and corrected: **Show Matches**
-in Tool Options draws a line from each point to its place on the keyframe
-before, and dragging the end of a line onto another point pairs those. The
-other pairs are worked out again around the ones set by hand.
+- **Drag a line's end** onto another point there to pair the two. The rest
+  are matched again round it and the pairs made by hand before; one of
+  those that would cross it is let go.
+- **[ and ]** pair the point picked with the one before or after its match;
+  VoiceOver has Match with Previous Point and Match with Next Point, and
+  reads where each point comes from.
+- An end that lies under one of the path's own points is the point's to
+  drag; use the keys.
 
-### Moving the whole mask, from the designer
+A pair is a shared ID, with nothing more to save. Which were made by hand
+is kept only until the project is closed, or pairs are made on another
+keyframe. The keyframes after take the new IDs too, and go on as they were.
 
-Path Mask gets **Position**, **Scale** and **Rotation**, about the middle
-of the path, over the path's own keyframes. They are plain numbers, so the
-Keyframe Designer, the graph editor and expressions work on them with
-nothing new: a mask that pulses on the beat, or shakes with the snare. The
-item is then offered on the Path row too, and opens on Scale.
+## How it is kept
 
-Driving the *change of shape* (halfway between two shapes on the beat) could
-follow, as one number that says how far along its keyframes a path is. It
-isn't in the steps, since it has to say what becomes of the keyframes' own
-times.
+- `ComponentValue.points` (`PathPoints`) says which a keyframe's points
+  are, so it goes along with the keyframe through moves, copies and undo.
+  - **None**: the keyframe is gone to by number from the one before, as
+    every path was. Paths whose keyframes have as many points stay so until
+    one is edited to differ, and give the numbers they gave.
+  - **IDs**, one for each point.
+  - **An empty list**: matched to the keyframe before by shape, worked out
+    where it blends. A mask traced drawing by drawing costs nothing more.
+- The first edit that needs IDs gives them to every keyframe
+  (`EffectControl.namePoints`), as they were matched until then.
+- A pair of keyframes is matched once and kept (`PathBlendCache`), since
+  blending is done for every frame.
+- **Joins** ([pattern-designer.md](pattern-designer.md)) go by one list of
+  points for all keyframes (`pointIDs`). So a path with a Join keeps one
+  list, and removing a point there removes it from every keyframe; and a
+  path whose keyframes have points of their own can catch on a layout but
+  isn't joined to it, nor another path to it.
 
-## Saving
+### Saving
 
-- `points` on a path control is one list of IDs for all its keyframes, and
-  is there only once a Join is made. Each keyframe's value would have a list
-  of its own, written only when it differs from the control's, so projects
-  with equal counts are saved as they are now.
-- A path without IDs gets them when it is loaded, by number: point for
-  point where the counts agree, so **an old project blends as it did**.
-  Where they differ it would begin to blend where it jumped, which changes
-  a finished edit. Such a stretch is therefore loaded as a Hold keyframe,
-  and releasing the hold blends it.
-- Pairs set by hand are kept as shared IDs, with nothing more to save.
-- An older version refuses a project with lists on keyframes, as it does
-  any key it doesn't know.
+Each keyframe of a Path control may have `points`, its list; left out where
+it has none. The format version stays, and an older version of the app
+refuses a project with them, or with Position, Scale or Rotation on a Path
+Mask, as it does any key or control it doesn't know.
 
-## What it touches
+A project from before that **jumped**, between keyframes with different
+numbers of points, is loaded with a Hold there, so a finished edit looks as
+it did (`holdJumps`). A mask's outline drawn the other way round is turned
+as it loads; a shape's isn't, since its stroke's dashes follow it.
 
-- `FreePath.blend`, `EffectControl.pathValues`, `mapPath` and
-  `followPoints`, and Path (shapes) with Path Mask, since both use them.
-- Joins and patterns (`PatternJoin`, `PatternOtherPaths`) go by the
-  control's one list of IDs. A joined point has to be on every keyframe, so
-  removing one from a single keyframe would let its Join go, and say so.
-- What draws the points between keyframes: the pen and the arrow show the
-  matched points there, and moving one makes a keyframe with all of them.
-- Copy and paste of keyframes, and scripts that set a path by its numbers.
+## Not built
 
-## Steps
-
-Each could ship alone, in this order:
-
-1. **Position, Scale and Rotation on Path Mask**, and the designer offered
-   from the Path row. Small, and answers the first question.
-2. **Lists of points for each keyframe**, matched by ID with counterparts,
-   and saving. Nothing new to see, but everything rests on it.
-3. **Remove at one keyframe**, with Option for all.
-4. **Matching by shape** for traces and new drawings.
-5. **Show Matches**, and pairing by hand.
+Driving the *change of shape* (halfway between two shapes on the beat), as
+one number that says how far along its keyframes a path is. It has to say
+what becomes of the keyframes' own times.
 
 ## Tests
 
-- At each keyframe the outline drawn is the one set, to a hundredth of a
-  pixel, however many points its neighbors have.
-- Over a thousand steps between two keyframes no part of the outline moves
-  farther in one step than its share of the way, so there are no jumps.
-- A counterpart changes no outline: before and after a split they enclose
-  the same.
-- The same shape from another first point, and drawn the other way round,
-  matches itself and stands still.
-- An old project with equal counts gives the same numbers at every frame.
-- Traces of a real character over a turn of the head, looked at by eye;
-  how often the match needs a hand decides whether step 4 is good enough.
-
-## To decide
-
-1. Whether **Delete** removes a point at the playhead's keyframe only, with
-   Option for all (recommended), or stays as it is with Option for one.
-2. Whether shapes drawn with the pen get all of this too (recommended: they
-   are the same path), or masks alone.
+`PathKeyframesTests`: each keyframe shows what was drawn there; no jump
+over a thousand steps; counterparts change no outline; the same shape from
+another first point, or the other way round, stands still; equal counts
+give the numbers they gave; adding, removing and pairing; old jumps held;
+edits on a sized and turned mask. `ProjectStoreTests` saves and loads them,
+and the `pathMatches` snapshot shows the lines. The drag of a line's end
+and the keys have no test with real events.

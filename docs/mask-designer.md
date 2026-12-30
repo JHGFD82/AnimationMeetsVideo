@@ -241,7 +241,8 @@ whatever is drawn inside.
   with the shape it had, to be adjusted or drawn again. It holds, and so
   does the one before it, rather than blend, since a new drawing is a new
   outline. A path that is keyframed is redrawn by just drawing on another
-  frame, and needn't have as many points.
+  frame, and needn't have as many points: they are matched by shape
+  ([mask-path-keyframes.md](mask-path-keyframes.md)), for Blend to Next.
 - **Adjust.** Moving points or handles on a keyframed part sets a
   keyframe there, as now. **Blend to Next** eases a shape into the one
   after it instead, for a mask following a pan.

@@ -27,7 +27,12 @@ struct ViewerToolSettings: View {
                 .accessibilityAddTraits(.isHeader)
             switch state.tool {
             case .arrow: EmptyView()
-            case .pen: ToolSettingRow("New Path") { NewPathPicker(state: state) }
+            case .pen:
+                ToolSettingRow("New Path") { NewPathPicker(state: state) }
+                Toggle("Show Matches", isOn: Binding(get: { state.showsMatches }, set: { state.showsMatches = $0 }))
+                    .toggleStyle(.checkbox)
+                    .font(Design.Typeface.label)
+                    .help("On a path\u{2019}s keyframe, draw a line from each point to where it comes from on the keyframe before. Drag a line\u{2019}s end to another point there to pair the two, or press [ or ] for the point picked.")
             case .shape: ToolSettingRow("Shape") { ShapeKindPicker(state: state) }
             case .marquee: ToolSettingRow("Shape") { MarqueeShapePicker(state: state) }
             case .trace: TraceSettings(model: state.trace)

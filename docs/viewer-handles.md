@@ -709,7 +709,9 @@ then what the tool is told into its options. Beside the tools, at any
 width, is the **Tool Options** button (`ViewerToolSettings`): everything
 the tool picked can be told, by name, in a popover. Only what changes from
 one drag to the next (`ViewerToolOptions`: the pen's Shape or Mask, how a
-new shape joins, the brush's way and size) is also in the rail. The
+new shape joins, the brush's way and size) is also in the rail; the pen's
+Show Matches ([mask-path-keyframes.md](mask-path-keyframes.md)) is there
+only. The
 time keeps its one line, and a click on it types where to go
 (`ViewerTimecode`): a timecode with fields left out or run over (`:12`,
 `3:`, `0:48`), amounts with their units (`3m 2s`, `20f`, `1.5s`) or a

@@ -317,6 +317,29 @@ extension EffectsPanel {
         }
     }
 
+    /// Keyframe Designer… for a Path Mask's Path, which has no graph of its
+    /// own: it opens on the mask's Scale, with its Position and Rotation
+    /// beside it (docs/mask-path-keyframes.md).
+    @ViewBuilder
+    func pathDesignerItem(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> some View {
+        if let design = designPath(control, of: effect, in: clip) {
+            Button("Keyframe Designer…", action: design)
+                .help("Move, size or turn the whole mask from a sound, the beats, a wiggle, a wave and more")
+        }
+    }
+
+    private func designPath(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> (() -> Void)? {
+        guard graphs != nil, onlyEffect == nil, control.kind.isPath, effect.kind == .pathMask, project.hasEffectStack(clip) else { return nil }
+        return {
+            // One deleted, or a mask from before it had any, gets it back.
+            let scale = effect.control(.maskScale) ?? EffectControl(kind: .maskScale)
+            if effect.control(.maskScale) == nil {
+                editEffect(effect.id, in: clip) { if $0.control(.maskScale) == nil { $0.controls.append(scale) } }
+            }
+            openDesigner(on: .control(effectID: effect.id, controlID: scale.id), of: clip)
+        }
+    }
+
     /// The designers this effect is worked on in: a Text effect's or a
     /// Text Behavior's Text Designer…. Not in a designer.
     @ViewBuilder
@@ -344,6 +367,7 @@ extension EffectsPanel {
     /// What a double-click on a control's name does: the Keyframe Designer
     /// on it, as its menu's item. Not inside another designer.
     func designOnDoubleClick(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> (() -> Void)? {
+        if control.kind.isPath { return designPath(control, of: effect, in: clip) }
         guard graphs != nil, onlyEffect == nil, control.isDrivable, !effect.kind.isKeyframing, project.hasEffectStack(clip) else { return nil }
         return { openDesigner(on: .control(effectID: effect.id, controlID: control.id), of: clip) }
     }

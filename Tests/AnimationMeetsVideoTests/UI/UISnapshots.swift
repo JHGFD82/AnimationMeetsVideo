@@ -4331,6 +4331,60 @@ struct UISnapshots {
         )
     }
 
+    /// Show Matches: on a path's second keyframe, a shape of six points over
+    /// the four of the first, fainter, with a line from each point to where
+    /// it comes from; and beside it the words shown where there is none.
+    @Test func pathMatches() throws {
+        let drawn = try halfDrawnPath()
+        var project = drawn.project
+        let timelineID = project.rootTimelineID
+        let later = CMTime(value: 1, timescale: 1)
+        project.editEffect(drawn.effectID, ofClip: drawn.clipID, in: timelineID) { effect in
+            effect.changeControl(.path) { control in
+                control.number.setAnimated(true, at: .zero)
+                control.setPath(FreePath(vertices: [
+                    .init(CGPoint(x: -500, y: -250)), .init(CGPoint(x: 100, y: -300)), .init(CGPoint(x: 150, y: 250)), .init(CGPoint(x: -450, y: 200)),
+                ], closed: true), at: .zero)
+                control.redrawPath(FreePath(vertices: [
+                    .init(CGPoint(x: 520, y: 300)), .init(CGPoint(x: 100, y: 330)), .init(CGPoint(x: -150, y: 220)),
+                    .init(CGPoint(x: -200, y: -200)), .init(CGPoint(x: 150, y: -380)), .init(CGPoint(x: 480, y: -200)),
+                ], closed: true), at: later)
+            }
+        }
+        let frameSize = try #require(project.timeline(id: timelineID)).frameSize
+        func canvas(at time: CMTime) -> some View {
+            let state = ViewerCanvasState(), effects = EffectsPanelState()
+            effects.select(effect: drawn.effectID)
+            state.tool = .pen
+            state.showsMatches = true
+            state.pen.target = PenTarget(clipID: drawn.clipID, effectID: drawn.effectID)
+            state.pen.ended = true
+            state.picked = PathHandles.Part.vertex(4).handle
+            return ZStack {
+                Color(white: 0.35)
+                ViewerCanvas(
+                    framing: ViewerFraming(fitMargin: 0), frameSize: frameSize, playback: PlaybackModel(),
+                    handles: ViewerHandlesSource(
+                        project: .constant(project), timelineID: timelineID,
+                        selection: TimelineSelection(timelineID: timelineID, layerID: drawn.layerID, timelineClipID: drawn.clipID),
+                        effectsState: effects, playhead: PlayheadState(time: time), state: state
+                    )
+                )
+            }
+            .frame(width: 640, height: 360)
+            .clipped()
+        }
+        try SnapshotSupport.render(
+            HStack(spacing: 4) {
+                canvas(at: later)
+                canvas(at: .zero)
+            }
+            .environment(ProjectState(project))
+            .preferredColorScheme(.dark),
+            "path-matches", size: CGSize(width: 1284, height: 360)
+        )
+    }
+
     /// The effects panel with a Path Mask on a shape clip: with no path
     /// yet (its row asks for one and offers Draw with Pen), and with a
     /// closed path of four points (Edit with Pen), its Feather, Expand,
