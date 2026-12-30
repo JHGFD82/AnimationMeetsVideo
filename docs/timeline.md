@@ -1023,7 +1023,7 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   timeline (or, with one of its transitions selected, just that
   transition); its layer stays. Clicking a layer's name area selects the
   layer, and Delete then removes it with all its clips. Both can be
-  undone.
+  undone, and a layer that goes with more than one clip says how many.
 - Trimming the start keeps the clip's end fixed. A trim can't reveal media
   before the source's start or after its end, can't cross a neighbor, and
   can't make a clip shorter than one frame (a twentieth of a second for

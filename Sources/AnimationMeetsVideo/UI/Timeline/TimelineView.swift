@@ -818,9 +818,19 @@ struct TimelineView: View {
         host.dispatch(.selectClip(layer: created.layerID, clip: TimelineClip(id: created.clipID, source: .graphic, startOffset: start, trimStart: .zero, trimEnd: .zero)))
     }
 
+    /// Deletes a layer with its clips, saying how many went: some may be
+    /// far from what the timeline shows.
     func deleteLayer(_ id: UUID) {
+        let note = timeline.layer(id: id).flatMap { Self.noteOfDeleting($0, name: project.displayName(of: $0, in: timeline)) }
         if selectedLayerID == id { selectedLayerID = nil }
         host.dispatch(.deleteLayer(id))
+        if let note { RefusalNotice.shared.tell(note) }
+    }
+
+    /// What is said when `layer` goes with more than one clip.
+    static func noteOfDeleting(_ layer: TimelineLayer, name: String) -> String? {
+        guard layer.clips.count > 1 else { return nil }
+        return "\u{201C}\(name)\u{201D} was deleted with its \(layer.clips.count) clips. Undo brings them back."
     }
 
     /// Conform Timeline to Clip: the timeline takes the clip's frame size,
