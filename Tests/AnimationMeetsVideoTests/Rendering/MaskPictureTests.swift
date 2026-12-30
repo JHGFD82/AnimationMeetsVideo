@@ -79,6 +79,13 @@ import Testing
         #expect(none == nil)
     }
 
+    /// The first drawing's outline as a path, made off the main actor, which
+    /// the playback tests beside it need (F247).
+    private nonisolated func outlined(grownBy growth: Int = 0) async -> FreePath? {
+        let matte = InkFigure.matte(InkFigure.outline(center: InkFixture.centers[0]))
+        return OutlineFitting.path(around: growth > 0 ? matte.grown(by: growth) : matte)
+    }
+
     /// From an outline on the lines on to the next drawing, as the viewer
     /// runs it.
     @MainActor @Test func aTraceIsCarriedToTheNextDrawing() async throws {
@@ -86,7 +93,7 @@ import Testing
         defer { fixture.cleanUp() }
         let model = TraceModel(), id = fixture.timelineID
         let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
-        let path = try #require(OutlineFitting.path(around: InkFigure.matte(InkFigure.outline(center: InkFixture.centers[0])).grown(by: 1)))
+        let path = try #require(await outlined(grownBy: 1))
 
         let project = TraceTool.project(of: aim, tracing: path, timelineID: id)
         let on = try TraceTool.aim(in: project, fixture.setting(effect: aim.target.effectID)).get()
@@ -110,7 +117,7 @@ import Testing
         defer { fixture.cleanUp() }
         let model = TraceModel(), id = fixture.timelineID
         let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
-        let path = try #require(OutlineFitting.path(around: InkFigure.matte(InkFigure.outline(center: InkFixture.centers[0]))))
+        let path = try #require(await outlined())
         let on = try TraceTool.aim(in: TraceTool.project(of: aim, tracing: path, timelineID: id), fixture.setting(effect: aim.target.effectID)).get()
         model.carry(
             path, aim: on, timelineID: id, at: .zero, frame: frame, before: CMTime(value: 9, timescale: 24), reach: 14,

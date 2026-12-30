@@ -12,6 +12,10 @@ import Testing
 /// `GeometryProbe`, `LineArtProbe`, `ViewerAgainstExportProbe`,
 /// `ColorConversionProbe`, `MomentsProbe`, `TransitionsProbe`) print the
 /// full measurements.
+///
+/// None of them is on the main actor: going through their frames takes
+/// seconds in a debug build, and holds up the players of the tests beside
+/// them (F247).
 @Suite struct RenderingChecksTests {
     private static func folder() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appending(path: "amv-rendering-checks-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -38,7 +42,7 @@ import Testing
     /// codec does on the Mac it runs on: the ramp decodes to 163 levels at
     /// 12 bits on the development Mac and 142 on CI's virtual one, before
     /// the app has touched it.
-    @Test @MainActor func aShallowGradientLosesOnlyWhatProResDoes() async throws {
+    @Test func aShallowGradientLosesOnlyWhatProResDoes() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let ramp = root.appending(path: "ramp.mov")
@@ -76,7 +80,7 @@ import Testing
     /// Measured 2.1, 1.5 and 5.1 levels on average; one drawn twice as large
     /// at Half would differ far more.
     @Test(arguments: ["gaussianBlur", "glow", "pixelate"])
-    @MainActor func aPixelMeasuredEffectLooksTheSameAtHalf(_ kind: String) async throws {
+    func aPixelMeasuredEffectLooksTheSameAtHalf(_ kind: String) async throws {
         let (full, half) = try await PreviewScaleProbe.fullAndHalf(kind)
         let found = PreviewScaleProbe.difference(full: full, half: half)
         #expect(found.mean < 8, "\(kind): mean \(found.mean) levels")
@@ -84,7 +88,7 @@ import Testing
 
     /// Halftone's dots fall elsewhere at Half, but as many cross the frame:
     /// measured 57 at Full, 56 at Half; unscaled would be about twice.
-    @Test @MainActor func halftonesDotsAreAsManyAcrossAtHalf() async throws {
+    @Test func halftonesDotsAreAsManyAcrossAtHalf() async throws {
         let (full, half) = try await PreviewScaleProbe.fullAndHalf("halftone")
         let ratio = Double(PreviewScaleProbe.crossings(half)) / Double(max(PreviewScaleProbe.crossings(full), 1))
         #expect(ratio > 0.8 && ratio < 1.25, "Half against Full crossings \(ratio)")
@@ -94,14 +98,14 @@ import Testing
 
     /// Turned a quarter clockwise in its track, the stored top left lands at
     /// the top right.
-    @Test @MainActor func aTurnedMovieLandsTurned() async throws {
+    @Test func aTurnedMovieLandsTurned() async throws {
         let found = try await GeometryProbe.land(GeometryProbe.cases[1])
         #expect(abs(found.redAt.x - 108) <= 3 && abs(found.redAt.y - 13) <= 3, "red block \(found.red)")
     }
 
     /// A 4:3 movie of square pixels in a 16:9 timeline is pillarboxed in the
     /// middle.
-    @Test @MainActor func aNarrowerMovieIsPillarboxedInTheMiddle() async throws {
+    @Test func aNarrowerMovieIsPillarboxedInTheMiddle() async throws {
         let found = try await GeometryProbe.land(GeometryProbe.cases[4])
         #expect(abs(found.pictureAt.minX - 40) <= 1 && abs(found.pictureAt.width - 240) <= 2 && abs(found.pictureAt.height - 180) <= 2,
                 "picture \(found.picture)")
@@ -112,7 +116,7 @@ import Testing
     /// Scaled, one-pixel lines on flat color ring no light edge: measured
     /// 3.4 to 3.6 levels below the flat color at its brightest.
     @Test(arguments: [150.0, 67.0])
-    @MainActor func scaledLineArtDoesntRing(_ scale: Double) async throws {
+    func scaledLineArtDoesntRing(_ scale: Double) async throws {
         let found = try await LineArtProbe.measure(LineArtProbe.Case(name: "scaled", scale: scale))
         #expect(found.rise <= 1, "rises \(found.rise) levels above the flat color at \(scale)%")
     }
@@ -122,7 +126,7 @@ import Testing
     /// The SDR viewer at Full draws what the export's compositor does, but
     /// for its 8-bit decode at sharp color edges: measured mean 1.0, largest
     /// 23 levels.
-    @Test @MainActor func theViewerAtFullDrawsWhatTheExportsCompositorDoes() async throws {
+    @Test func theViewerAtFullDrawsWhatTheExportsCompositorDoes() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let project = try await Self.stackedProject(in: root, effect: nil)
@@ -139,7 +143,7 @@ import Testing
     /// 4444 alone loses on its compositor's frames, no more: measured
     /// largest 104 against the codec's own 100 (F154, closed: the
     /// difference was the codec's, not the export pass's).
-    @Test @MainActor func anExportWithChromaticAberrationLosesOnlyWhatProResDoes() async throws {
+    @Test func anExportWithChromaticAberrationLosesOnlyWhatProResDoes() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let project = try await Self.stackedProject(in: root, effect: .chromaticAberration)
@@ -159,8 +163,7 @@ import Testing
     /// (`TransitionsProbe`): the frames outside them are the timeline's
     /// without them, a frame drawn alone after a seek is the frame drawn in
     /// playback order, and the timeline keeps its length. Measured for all
-    /// 25 kinds: both 0. Not on the main actor: comparing the frames takes
-    /// seconds, and held up the players of the tests beside it (F247).
+    /// 25 kinds: both 0.
     @Test(arguments: [TransitionKind.matteWipe, .push, .cube, .glitch])
     func aTransitionChangesOnlyItsOwnFramesAndASeekDrawsItTheSame(_ kind: TransitionKind) async throws {
         let root = try Self.folder()
@@ -217,12 +220,12 @@ import Testing
     /// drawn in playback order. Measured at frame 6: means 68.9, 9.7 and 10.3
     /// levels from the clip without them, and a seek identical.
     @Test(arguments: ["feedback", "slitScan", "flowSmear"])
-    @MainActor func anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame(_ kind: String) async throws {
+    func anEffectReadingOtherMomentsChangesTheFrameAndASeekDrawsItTheSame(_ kind: String) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let movie = try await MomentsProbe.movie(in: root)
-        let project = try MomentsProbe.project(kind, movie: movie)
-        let plain = try MomentsProbe.project("none", movie: movie)
+        let project = try await MomentsProbe.project(kind, movie: movie)
+        let plain = try await MomentsProbe.project("none", movie: movie)
         let composed = try await CompositionExporter.buildComposedTimeline(for: project, timelineID: project.rootTimelineID)
         let inOrder = try await MomentsProbe.drawn(composed, from: 0, count: 7)
         let without = try await MomentsProbe.drawn(
@@ -254,7 +257,7 @@ import Testing
         (.rec2020PQ, .rec709, [0.9741, 0.9741, 0.9741], [0.9816, 0.4265, 0.0582], 0.01),
         (.rec2020PQ, .rec2020PQ, [0.58, 0.58, 0.58], [0.55, 0.45, 0.3], 0.01),
     ])
-    @MainActor func f153AClipIsConvertedToItsTimelinesColors(
+    func f153AClipIsConvertedToItsTimelinesColors(
         _ tags: ColorConversionProbe.Tags, _ timeline: ProjectColorSpace, _ white: [Float], _ color: [Float], _ tolerance: Float
     ) async throws {
         let root = try Self.folder()
@@ -289,7 +292,7 @@ import Testing
     /// F235: SD footage that names no colors is taken to be in SMPTE C with
     /// the 601 matrix, and drawn, in every frame, as the same footage that
     /// says so; from a copy of the composition too, as renders read it.
-    @Test @MainActor func f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe() async throws {
+    @Test func f235UntaggedFootageIsDrawnAsWhatItIsTakenToBe() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let frames = Array(try await TransitionsProbe.decoded(try await MomentsProbe.movie(in: root)).prefix(12))
@@ -326,7 +329,7 @@ import Testing
     @Test(arguments: [(2, 4.0 / 3, CGRect(x: 0, y: 0, width: 320, height: 180)),
                       (5, 32.0 / 27, CGRect(x: 0, y: 0, width: 640, height: 360)),
                       (6, 3.0 / 4, CGRect(x: 0, y: 0, width: 180, height: 320))])
-    @MainActor func f155NonSquarePixelsAreDrawnAtTheirShape(_ index: Int, _ ratio: Double, _ picture: CGRect) async throws {
+    func f155NonSquarePixelsAreDrawnAtTheirShape(_ index: Int, _ ratio: Double, _ picture: CGRect) async throws {
         let found = try await GeometryProbe.land(GeometryProbe.cases[index])
         #expect(abs(found.ratio - ratio) < 0.05, "the block \(found.red), \(found.ratio) wide for each high")
         #expect(abs(found.pictureAt.minX - picture.minX) <= 1 && abs(found.pictureAt.minY - picture.minY) <= 1
@@ -337,7 +340,7 @@ import Testing
     /// A viewer copy of footage with pixels that aren't square keeps their
     /// stored size and shape, so the original's drawing reads it right;
     /// and Conform Timeline to Clip takes the size it is shown at.
-    @Test @MainActor func nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize() async throws {
+    @Test func nonSquarePixelsKeepTheirShapeInACopyAndConformToTheirShownSize() async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let original = root.appending(path: "dvd.mov"), copy = root.appending(path: "copy.mov")
@@ -367,7 +370,7 @@ import Testing
     /// average, a mean of 3.3, where the same movie tagged Rec. 709 was
     /// within the codec's 0.9.
     @Test(arguments: ["untagged", "601"])
-    @MainActor func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws(_ source: String) async throws {
+    func f157AnExportOfAClipWithTrailsIsWhatItsCompositorDraws(_ source: String) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         var movie = try await MomentsProbe.movie(in: root)
@@ -378,7 +381,7 @@ import Testing
             )
             movie = tagged
         }
-        let project = try MomentsProbe.project("trails", movie: movie)
+        let project = try await MomentsProbe.project("trails", movie: movie)
         let t = project.rootTimelineID
         let reference = try await MomentsProbe.drawn(try await CompositionExporter.buildComposedTimeline(for: project, timelineID: t), from: 0, count: 7)
         let exported = root.appending(path: "4444.mov")
@@ -399,11 +402,11 @@ import Testing
     /// share of the file, and backwards, cut between frames, keeps its
     /// moment. Flow Smear's copy reads ahead and never lengthened anything.
     @Test(arguments: ["trails", "echo", "feedback", "slitScan", "flowSmear", "slowTrails", "reversedEcho"])
-    @MainActor func f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline(_ kind: String) async throws {
+    func f158AnExportWithCopiesFromOtherMomentsIsAsLongAsItsTimeline(_ kind: String) async throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let movie = try await MomentsProbe.movie(in: root)
-        var project = try MomentsProbe.project(["feedback", "slitScan", "flowSmear"].contains(kind) ? kind : "none", movie: movie)
+        var project = try await MomentsProbe.project(["feedback", "slitScan", "flowSmear"].contains(kind) ? kind : "none", movie: movie)
         let t = project.rootTimelineID
         let clipID = try #require(project.timeline(id: t)?.layers.first?.clips.first?.id)
         project.editClip(clipID, in: t) { clip in

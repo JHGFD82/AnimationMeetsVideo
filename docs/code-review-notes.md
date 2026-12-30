@@ -5545,7 +5545,17 @@ was `aTransitionChangesOnlyItsOwnFramesAndASeekDrawsItTheSame`, which
 compared its frames there: 12.8 s in one 20 s stretch, where no other
 test took over 1.8 s in any. Run beside it alone, the loop's test failed 3
 times of 3. *Fixed:* it compares them off the main actor, and the loop's
-test beside it passes 3 of 3.
+test beside it passes 3 of 3. *Again (2026-12-30):* with two new suites,
+7 of 15 whole-suite runs failed in the playback tests, 6 of them in
+these, and none of 5 without them the same day. A watch that sampled the
+process whenever the main queue didn't answer for 0.35 s named the rest
+of `RenderingChecksTests`, which went through their frames on the main
+actor for up to 4 s at a time. Beside them alone the loop's test failed
+6 times of 6. *Fixed:* none of that suite is on the main actor now, and
+it passes 3 of 3. *Left:* `BeatMatchSessionTests`,
+`VoiceIsolationPlaybackTests`, `EffectsPanelPlayheadTests` and
+`ProjectHistoryTests` held it for 1.4 s at most, against the 3 s from
+the loop's end to the clip's.
 
 **F248 — *(open)* Turns with sound may come early.** Two passing runs
 measured -0.176 and -0.181 s over four turns with sound, where others

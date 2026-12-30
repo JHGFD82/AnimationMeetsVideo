@@ -18,7 +18,9 @@ import Testing
         }, closed: true)
     }
 
-    private func overlap(_ project: EditingProject, _ mask: UUID, clip: UUID, at time: CMTime = .zero, _ index: Int = 0) throws -> Double {
+    /// Off the main actor: comparing mattes in a debug build holds it long
+    /// enough to spoil the playback tests beside it (F247).
+    private nonisolated func overlap(_ project: EditingProject, _ mask: UUID, clip: UUID, at time: CMTime = .zero, _ index: Int = 0) async throws -> Double {
         let moment = try #require(LineSnapTool.moments(of: mask, ofClip: clip, in: project.rootTimelineID, of: project, at: time, everyKeyframe: false).first)
         return InkFigure.matte(moment.outline(in: .clip)).overlap(with: InkFigure.matte(InkFigure.outline(center: InkFixture.centers[index])))
     }
@@ -53,7 +55,7 @@ import Testing
         #expect(done.edits == 1)
         #expect(done.note?.isDone == true)
         #expect(done.note?.message.contains("this clip") == true)
-        #expect(try overlap(held.project, mask, clip: fixture.clipID) > 0.96)
+        #expect(try await overlap(held.project, mask, clip: fixture.clipID) > 0.96)
     }
 
     /// As over a photo replaced: the clip has no lines, and the figure drawn
@@ -76,7 +78,7 @@ import Testing
         let held = Held(project), job = LineSnapModel.Job(effectID: mask, clipID: clip, timelineID: id, time: .zero)
         let done = await run(held, job)
         #expect(done.note?.message.contains("the layers below") == true)
-        #expect(try overlap(held.project, mask, clip: clip) > 0.96)
+        #expect(try await overlap(held.project, mask, clip: clip) > 0.96)
 
         // Nothing is below the figure's own.
         let bottom = try masked(fixture, rough())
@@ -105,7 +107,7 @@ import Testing
         #expect(done.edits == 1)
         #expect(done.note?.message.contains("3 of 3 keyframes") == true)
         for index in 0..<3 {
-            #expect(try overlap(held.project, mask, clip: fixture.clipID, at: CMTime(value: CMTimeValue(index * 3), timescale: 24), index) > 0.95)
+            #expect(try await overlap(held.project, mask, clip: fixture.clipID, at: CMTime(value: CMTimeValue(index * 3), timescale: 24), index) > 0.95)
         }
     }
 
