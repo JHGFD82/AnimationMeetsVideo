@@ -49,7 +49,10 @@ struct ViewerToolSettings: View {
             case .tape:
                 if let tape { TapeScrubberView(playback: tape.playback, isAvailable: tape.isAvailable) }
             }
-            if drawsMask { ToolSettingRow("New Shape") { MaskJoinControl(state: state, isNamed: true) } }
+            if drawsMask {
+                ToolSettingRow("New Shape") { MaskJoinControl(state: state, isNamed: true) }
+                LineSnapSettings(state: state)
+            }
             if [.pen, .trace, .marquee, .lasso].contains(state.tool) {
                 ToolSettingRow("Line Color") { PenColorWell(hex: $penColor) }
             }
@@ -92,6 +95,31 @@ struct ToolSettingRow<Control: View>: View {
                 Spacer(minLength: 0)
             }
         }
+    }
+}
+
+/// Snap Mask to Lines, and whose lines it looks at, for each tool that draws
+/// masks.
+private struct LineSnapSettings: View {
+    let state: ViewerCanvasState
+    @AppStorage(Preferences.snapLinesFrom) private var source = LineSnapTool.Source.automatic
+
+    var body: some View {
+        ToolSettingRow("Lines From") {
+            Picker("Lines From", selection: $source) {
+                ForEach(LineSnapTool.Source.allCases) { Text($0.name).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        .help("Whose drawn lines Snap Mask to Lines looks for: the clip\u{2019}s own, those of the layers below that show where it is cut away, or whichever the mask fits better")
+        HStack(spacing: Design.Space.close) {
+            Button("Snap Mask to Lines") { state.snapRequest = .shown }
+                .help("Clean up the mask picked: move its outline onto the drawn lines near it. What has no line near it stays as you drew it.")
+            Button("Snap All Keyframes") { state.snapRequest = .everyKeyframe }
+                .help("Do that at each of the mask\u{2019}s keyframes, on the drawing there")
+        }
+        .font(Design.Typeface.label)
     }
 }
 
@@ -156,9 +184,6 @@ private struct TraceSettings: View {
                 .toggleStyle(.checkbox)
                 .help("Color what counts as a line over the picture. It shows while Sensitivity is dragged, too.")
             HStack(spacing: Design.Space.close) {
-                Button("Snap Mask to Lines") { model.request = .snap }
-                    .help("Move the outline of the mask picked onto the lines near it")
-                    .disabled(model.isWorking)
                 Spacer(minLength: 0)
                 Button("Reset") {
                     edge = .withLine

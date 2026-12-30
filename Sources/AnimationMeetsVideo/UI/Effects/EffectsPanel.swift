@@ -76,6 +76,7 @@ struct EffectsPanel: View {
     /// Whose maker of subject mattes a Subject Mask's section reports on.
     @Environment(RenderScheduler.self) var renderer: RenderScheduler?
     @Environment(\.musicView) var musicView
+    @Environment(\.projectHistory) var history
     /// The surface's graph editor panels.
     @Environment(KeyframeGraphHUDs.self) var graphs: KeyframeGraphHUDs?
     /// The window's view state, which keeps which parameters each clip has

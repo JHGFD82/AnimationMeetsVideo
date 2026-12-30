@@ -14,6 +14,9 @@ final class EffectsPanelState {
     private(set) var pickedRows = SelectionSet<UUID>()
     /// The keyframes picked in the lanes.
     let keyframes = LaneKeyframePicks()
+    /// Snaps the paths of masks to drawn lines, for the panel's menus and the
+    /// viewer's tools.
+    let lineSnap = LineSnapModel()
     /// Picks the viewer's pen to draw or edit the path of an effect (a
     /// Path or Path Mask), by its clip and its ID: the Path row's Draw with
     /// Pen. Set by the surface that has the viewer.

@@ -54,6 +54,8 @@ enum Preferences {
     /// How far a click of Trace moves onto a line, in points of the screen
     /// (`TraceTool.snaps`).
     static let traceClickSnap = "traceClickSnap"
+    /// Whose lines Snap Mask to Lines looks at: a `LineSnapTool.Source`.
+    static let snapLinesFrom = "snapLinesFrom"
     /// How loosely a lasso's line is followed, in pixels
     /// (`MaskDrawing.smoothings`).
     static let lassoSmoothing = "lassoSmoothing"

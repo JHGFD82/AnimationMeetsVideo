@@ -24,6 +24,15 @@ struct RefusalNoticeTests {
         #expect(notice.note?.id != first?.id)
     }
 
+    /// What was done is told the same way, and marked as done.
+    @Test func aReportIsMarkedDone() {
+        let notice = RefusalNotice()
+        notice.tell("Nothing is selected to copy.")
+        #expect(notice.note?.isDone == false)
+        notice.report("Mask snapped to the lines of this clip.")
+        #expect(notice.note?.isDone == true)
+    }
+
     /// The fallback after an edit already refused for a sharper reason
     /// leaves that reason up.
     @Test func aFallbackLeavesAReasonJustGiven() {

@@ -202,7 +202,8 @@ whatever is drawn inside.
   waist, is traced too, as a Subtract.
 - **The Tool Options** (the button beside the tools) hold how it traces,
   remembered per Mac: **Sensitivity**, **Reach** (as [ and ]), **Click
-  Snap**, **Widest Line** and **Edge**, with **Reset**, and Snap Mask to Lines.
+  Snap**, **Widest Line** and **Edge**, with **Reset**, and what [Snap Mask
+  to Lines](#snapping-a-mask-to-lines) needs.
 - **Sensitivity** is how faint a line may be. Turned up it finds a step
   between two dark colors, as dark hair on a dark ground; turned down it
   keeps to strong ink where the picture is busy. **Show Lines Found**
@@ -226,13 +227,48 @@ whatever is drawn inside.
   begun with a click on it and ended with a double-click on it.
   Where less than 93% of it lies on lines, since the object jumped or
   turned, it says how much does.
-- **Snap Mask to Lines** moves the mask's own outline onto the lines near
-  it: the way to a trace without clicks, from a mask drawn with the pen's
-  keys.
-- **Both keep hairpins.** Where the outline they start from turns
+- **It keeps hairpins.** Where the outline Next Drawing starts from turns
   sharply (more than 100°, as round a lock's tip), the line nearest
-  there is a fixed point, as if clicked; elsewhere their reach narrows
+  there is a fixed point, as if clicked; elsewhere its reach narrows
   near other lines and turns as the brush does.
+
+### Snapping a mask to lines
+
+**Snap Mask to Lines** cleans up a Path Mask drawn roughly with the pen: its
+outline moves onto the drawn lines near it. It is in the mask's menu in the
+effects panel and the Mask Designer, in its Path's menu, and in the Tool
+Options of the pen (drawing masks), Trace, Marquee and Lasso. **Snap All
+Keyframes to Lines** does that to each shape the mask has, on the drawing
+there. Either is one undo step, and a note says how much of the outline is on
+lines (`LineSnapModel`).
+
+- **What has no line near it stays as drawn**, points and curves: an edge that
+  cuts across a flat color, or lies past the frame. Trace goes round one line;
+  this may go from one to another and leave them between.
+- **Whose lines** is **Lines From**, in the Tool Options. **This Clip** reads
+  the picture that reaches the mask. **Layers Below** reads what is under the
+  clip: a thumb over a photo that was replaced is drawn there, and the photo
+  has no line to find. **Automatic** tries both and takes the one the outline
+  fits better, the clip's own unless those below fit clearly better
+  (`LineSnapTool.better`). All of a mask's keyframes go by the same one. Where
+  the layer below shows the same drawing, as under a clip already cut out,
+  both can fit, so the note says which was used.
+- **The line stays with the picture it is drawn in**: kept with the clip's
+  own, and left showing where the clip is cut away over a layer below.
+  **Edge**, in Trace's options, says otherwise, as it does for a trace.
+- **How far** it looks is two thirds of Trace's Reach, 16 pixels unless
+  changed, since a mask drawn is nearer its lines than a pointer following
+  them. In a thin part of a mask it is less than half way to its other side,
+  and an outline that would cross itself is looked for nearer. Sensitivity
+  and Widest Line count too.
+
+`LineSnapping` looks across the outline at every pixel along it for the line's
+edge, and picks the way round that is on lines, near what was drawn and
+smooth, at once for the whole loop: a line that crosses doesn't take it away,
+and it may turn onto another only at little cost where a corner was drawn. The
+result is fitted with few points where it moved. On ten masks of real footage,
+their points moved up to 8 pixels at random, about 90% of the outline came back
+to within 1.5 pixels, from 20%.
 
 ### Frame by frame
 

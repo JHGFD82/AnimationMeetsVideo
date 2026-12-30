@@ -2318,7 +2318,7 @@ struct UISnapshots {
             }
             .padding(12)
             .background(Design.Surface.base.color),
-            "tool-options", size: CGSize(width: 900, height: 420)
+            "tool-options", size: CGSize(width: 980, height: 460)
         )
     }
 
@@ -5700,12 +5700,17 @@ struct UISnapshots {
     @Test func refusalNotice() throws {
         let notice = RefusalNotice()
         notice.tell("Select a clip on the timeline to add Glow to.")
-        let view = RefusalNoticeView(notice: notice, onlyInKeyWindow: false)
+        let done = RefusalNotice()
+        done.report("Mask snapped to the lines of the layers below. 82% of the outline is on them; the rest is as you drew it.")
+        let view = VStack(spacing: Design.Space.group) {
+            RefusalNoticeView(notice: notice, onlyInKeyWindow: false)
+            RefusalNoticeView(notice: done, onlyInKeyWindow: false)
+        }
             .padding(Design.Space.sheet)
-            .frame(width: 520, height: 120, alignment: .top)
+            .frame(width: 520, height: 180, alignment: .top)
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark)
-        try SnapshotSupport.render(view, "refusal-notice", size: CGSize(width: 520, height: 120))
+        try SnapshotSupport.render(view, "refusal-notice", size: CGSize(width: 520, height: 180))
     }
 
     /// A Subject Mask's section in the effects panel, three ways: its

@@ -255,6 +255,7 @@ extension EffectsPanel {
             Button("Rename") { renamingEffectID = effect.id }
         }
         convertToPathItem(effect, in: clip)
+        lineSnapItems(effect, in: clip)
         maskItems(effect, actedOn: actedOn, in: clip)
         if effect.kind.cutsPicture, effect.missing == nil {
             Button("Restore Lines") { restoreLines(cutBy: effect, in: clip) }
@@ -315,6 +316,30 @@ extension EffectsPanel {
             }
             .help("Make this control's keyframes from a sound, the beats, a wiggle, a wave and more, against its graph")
         }
+    }
+
+    /// Snap Mask to Lines, for a Path Mask, wherever it is listed, and the
+    /// same at each keyframe of one that has several.
+    @ViewBuilder
+    func lineSnapItems(_ effect: Effect, in clip: TimelineClip) -> some View {
+        if effect.kind == .pathMask, effect.missing == nil {
+            let isDriven = effect.control(.path).map { project.keyframingEffect(driving: .control(effectID: effect.id, controlID: $0.id), in: clip) != nil } ?? true
+            Button("Snap Mask to Lines") { snapToLines(effect, in: clip, .shown) }
+                .disabled(isDriven || state.lineSnap.isWorking)
+                .help("Clean up the mask: move its outline onto the drawn lines near it, in this clip or the layers below. What has no line near it stays as you drew it.")
+            if let path = effect.control(.path), path.isAnimated, path.number.keyframes.count > 1 {
+                Button("Snap All Keyframes to Lines") { snapToLines(effect, in: clip, .everyKeyframe) }
+                    .disabled(isDriven || state.lineSnap.isWorking)
+                    .help("Do that at each of its \(path.number.keyframes.count) keyframes, on the drawing there")
+            }
+        }
+    }
+
+    private func snapToLines(_ effect: Effect, in clip: TimelineClip, _ extent: LineSnapModel.Extent) {
+        state.lineSnap.snap(
+            .init(effectID: effect.id, clipID: clip.id, timelineID: timelineID, time: playhead.time, extent: extent),
+            in: $project, copies: renderer?.viewerCopies.index
+        ) { history?.nameNextStep("Snap Mask to Lines") }
     }
 
     /// Keyframe Designer… for a Path Mask's Path, which has no graph of its

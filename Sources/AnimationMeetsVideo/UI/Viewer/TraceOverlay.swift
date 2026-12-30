@@ -68,8 +68,7 @@ struct TraceOverlay: View {
         )
     }
 
-    /// The mask picked, whose outline shows, goes on to the next drawing
-    /// and snaps to lines.
+    /// The mask picked, whose outline shows and goes on to the next drawing.
     private var aim: TraceTool.Aim? { aim(nil) }
 
     private func aim(_ join: MaskCombining?) -> TraceTool.Aim? { try? TraceTool.aim(in: project, setting, adding: join).get() }
@@ -165,7 +164,6 @@ struct TraceOverlay: View {
             case .take: take()
             case .takeAndGoOn: take(goingOn: true)
             case .next: next()
-            case .snap: snap()
             }
         }
         .onChange(of: time) { _, time in
@@ -190,7 +188,7 @@ struct TraceOverlay: View {
                 Button("Find the Rest of the Outline") { findTheRest() }
                 Button("Take Back the Last Point") { model.takeBack() }
             }
-            Button("Snap Mask to Lines") { snap() }
+            Button("Snap Mask to Lines") { source.state.snapRequest = .shown }
             Button("Find on Next Drawing") { next() }
         }
     }
@@ -394,18 +392,6 @@ struct TraceOverlay: View {
                 playback.seek(to: found)
             },
             onNothing: { show(notice: $0) }
-        )
-    }
-
-    /// The mask's own outline moved onto the lines near it: the way to a
-    /// trace without clicks, from a mask drawn by the pen's keys.
-    private func snap() {
-        guard let aim else { return refuse() }
-        guard let outline = aim.outline else { return show(notice: "Pick a Path Mask with a shape in the effects panel to snap it.") }
-        join = nil
-        model.snap(
-            TraceTool.points(along: outline), aim: aim, timelineID: source.timelineID, at: time, reach: reach,
-            onLoop: { keep($0) }, onNothing: { show(notice: $0) }
         )
     }
 

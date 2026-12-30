@@ -528,6 +528,7 @@ extension EffectsPanel {
         Button(control.enabled ? "Disable" : "Enable") { editControl(control.id, of: effect, in: clip) { $0.enabled.toggle() } }
         if control.kind.isPath {
             pathDesignerItem(control, of: effect, in: clip)
+            if control.kind.isPath { lineSnapItems(effect, in: clip) }
         } else if !control.kind.isChoice, !control.kind.isCurve {
             keyframeDesignerItem(effect, in: clip, control: control)
         }

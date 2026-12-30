@@ -102,6 +102,7 @@ struct PenOverlay: View {
             }
             Button("Add Point") { addPointAfterPicked() }
             Button("Pick All Points") { pickAllPoints() }
+            if source.state.pen.mode == .mask { Button("Snap Mask to Lines") { source.state.snapRequest = .shown } }
         }
         .onChange(of: live) { _, isLive in
             if !isLive {

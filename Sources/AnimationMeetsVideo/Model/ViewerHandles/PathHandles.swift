@@ -86,7 +86,7 @@ struct PathHandles: ViewerHandleSet {
 
         /// The same without the mask's own Position, Scale and Rotation: where
         /// its outline is as it is placed, which a trace follows.
-        private var fromMask: CGAffineTransform { placement.isIdentity ? toFrame : placement.transform(about: middle).inverted().concatenating(toFrame) }
+        var fromMask: CGAffineTransform { placement.isIdentity ? toFrame : placement.transform(about: middle).inverted().concatenating(toFrame) }
 
         func toMask(_ point: CGPoint) -> CGPoint? {
             toPath(point).map { placement.isIdentity ? $0 : $0.applying(placement.transform(about: middle)) }

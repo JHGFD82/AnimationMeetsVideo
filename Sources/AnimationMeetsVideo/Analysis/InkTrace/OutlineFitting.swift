@@ -244,6 +244,48 @@ enum OutlineFitting {
         return FreePath(vertices: vertices, closed: true)
     }
 
+    /// The points of as few curves as keep within `tolerance` of `line`, from
+    /// its first point to its last, with corners where it turns sharply.
+    static func fitted(open line: [CGPoint], tolerance: Double) -> [FreePath.Vertex] {
+        let n = line.count
+        guard n >= 3 else { return line.map { rounded(.init($0)) } }
+        var smooth = line
+        for _ in 0..<2 {
+            let before = smooth
+            for i in 1..<(n - 1) {
+                let a = before[i - 1], b = before[i], c = before[i + 1]
+                smooth[i] = CGPoint(x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4)
+            }
+        }
+        // As a loop there and back, its ends turn round: they aren't corners.
+        let ends = [0] + corners(of: smooth).filter { $0 > 6 && $0 < n - 7 } + [n - 1]
+        var vertices: [FreePath.Vertex] = [.init(smooth[0])]
+        for (start, end) in zip(ends, ends.dropFirst()) {
+            let stretch = Array(smooth[start...end]), last = stretch.count - 1, arm = min(4, last)
+            for curve in curves(stretch, unit(stretch[arm] - stretch[0]), unit(stretch[last - arm] - stretch[last]), tolerance: tolerance) {
+                vertices[vertices.count - 1].outTangent = curve.c1 - curve.p0
+                vertices.append(.init(curve.p3, in: curve.c2 - curve.p3))
+            }
+        }
+        return vertices.map(rounded)
+    }
+
+    /// `points` a pixel apart along the line through them, however far apart
+    /// they were; with `closed`, back to the first.
+    static func evened(_ points: [CGPoint], closed: Bool = true) -> [CGPoint] {
+        guard let first = points.first else { return [] }
+        var found: [CGPoint] = []
+        for (a, b) in zip(points, points.dropFirst() + (closed ? [first] : [])) {
+            let steps = Int(length(b - a).rounded(.up))
+            for step in 0..<max(0, steps) {
+                let t = Double(step) / Double(steps)
+                found.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+            }
+        }
+        if !closed, let last = points.last { found.append(last) }
+        return found
+    }
+
     private static func rounded(_ vertex: FreePath.Vertex) -> FreePath.Vertex {
         func tenth(_ v: CGFloat) -> CGFloat { (v * 10).rounded() / 10 }
         return FreePath.Vertex(

@@ -103,6 +103,7 @@ extension EffectsPanel {
             }
             Divider()
         }
+        lineSnapItems(effect, in: clip)
         Button("Duplicate") { duplicate(effect, in: clip) }
         Button("Copy") { copy(effect, from: clip) }
         if effect.missing == nil {

@@ -37,6 +37,9 @@ final class ViewerCanvasState {
         didSet { trace.copies = copies }
     }
     var isTracePressed = false
+    /// Snap Mask to Lines asked for by a tool's options, for the canvas to
+    /// do (`LineSnapRequests`).
+    var snapRequest: LineSnapModel.Extent?
     /// How a mask drawn (Trace, Marquee, Lasso, the pen) joins the one
     /// picked, set beside the tools: nil replaces its shape. Shift and
     /// Option as a drag begins say otherwise for that one.

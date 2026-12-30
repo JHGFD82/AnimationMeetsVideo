@@ -28,7 +28,7 @@ final class TraceModel {
     }
 
     /// What the rail asks of the canvas, which has the project.
-    enum Request: Equatable { case take, takeAndGoOn, next, snap }
+    enum Request: Equatable { case take, takeAndGoOn, next }
 
     var proposal: Proposal?
     /// The line under the drag so far.
@@ -460,24 +460,6 @@ final class TraceModel {
                 if !self.past.isEmpty { self.remember(at: proposal.time) }
                 onLoop(path)
             }
-        }
-    }
-
-    /// `outline`, the mask's own, moved onto the lines near it: the way to
-    /// a trace without clicks, from a mask drawn with the pen's keys.
-    func snap(
-        _ outline: [CGPoint], aim: TraceTool.Aim, timelineID: UUID, at time: CMTime, reach: Double,
-        onLoop: @escaping (FreePath) -> Void, onNothing: @escaping (String) -> Void
-    ) {
-        turn(to: aim, timelineID: timelineID)
-        run {
-            guard let trace = await self.trace(at: time) else { return { onNothing("The picture here can't be read.") } }
-            let edge = Self.edge
-            let path = await Task.detached(priority: .userInitiated) {
-                trace.loop(along: outline, reach: reach).flatMap { OutlineFitting.path(around: trace.area(of: $0, edge: edge)) }
-            }.value
-            guard let path else { return { onNothing("No outline was found there.") } }
-            return { onLoop(path) }
         }
     }
 

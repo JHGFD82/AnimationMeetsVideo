@@ -44,6 +44,22 @@ actor MaskPicture {
         self.init(project, timelineID, copies)
     }
 
+    /// What shows under a clip where it is cut away: the layers below its own,
+    /// in the timeline's frame. Nil when there are none.
+    init?(under clipID: UUID, in timelineID: UUID, of project: EditingProject, copies: ViewerCopyIndex? = nil) {
+        guard let layer = project.clipAndLayer(clipID, in: timelineID)?.layer else { return nil }
+        var cut = project, isBare = true
+        cut.updateTimeline(timelineID) { timeline in
+            guard let index = timeline.layers.firstIndex(where: { $0.id == layer.id }) else { return }
+            let masks = timeline.maskLayerIDs
+            let shown = timeline.layers[(index + 1)...].filter { !$0.isHidden && ($0.showsAsMask || !masks.contains($0.id)) }
+            isBare = shown.isEmpty
+            timeline.layers = timeline.withMasks(of: shown)
+        }
+        guard !isBare else { return nil }
+        self.init(cut, timelineID, copies)
+    }
+
     private init(_ project: EditingProject, _ timelineID: UUID, _ copies: ViewerCopyIndex?, height: CGFloat? = nil) {
         self.project = project
         self.height = height

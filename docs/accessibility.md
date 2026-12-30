@@ -362,7 +362,9 @@ control with the keyboard keeps Space to press it.
   whether an outline is waiting, with actions Use Outline, Let Outline
   Go, Snap Mask to Lines and Find on Next Drawing. Snap Mask to Lines is
   the way to a trace without a drag, from a mask drawn with the pen's
-  keys; what is found is announced.
+  keys, and is an action of the pen and a button in the Tool Options and
+  the effects panel's menus too; what is found is announced, as is how
+  much of a mask was snapped.
 - **The brush** is an element named "Subject Mask Brush" over the
   picture, adjustable for its size (as [ and ]), with actions Brush Out
   and Brush In at Fix Point; the size slider beside the tools in the

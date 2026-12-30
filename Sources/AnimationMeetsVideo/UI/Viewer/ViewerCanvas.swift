@@ -129,6 +129,7 @@ struct ViewerCanvas: View {
                 return true
             })
             .background(KeyPressMonitor { zoomKey($0) || snapKey($0) || toolKey($0) })
+            .background { if let handles { LineSnapRequests(source: handles) } }
             .background {
                 if onPlay != nil {
                     ViewerSpaceKey(onDown: { spaceDown(overPicture: $0) }, onHoldEnd: { spaceUp(wasTap: $0) })

@@ -191,25 +191,10 @@ extension TraceTool {
     /// the hand's own line; nil when it goes round nothing. In the
     /// picture's pixels, as `drag` is.
     static func path(lassoing drag: [CGPoint], smoothing: Double = defaultSmoothing) -> FreePath? {
-        let loop = evened(drag)
+        let loop = OutlineFitting.evened(drag)
         guard loop.count >= 12 else { return nil }
         let path = OutlineFitting.fitted(loop, tolerance: smoothing)
         return path.vertices.count >= 3 ? path : nil
-    }
-
-    /// A closed loop's points a pixel apart, however far apart the
-    /// pointer's were.
-    private static func evened(_ drag: [CGPoint]) -> [CGPoint] {
-        guard let first = drag.first else { return [] }
-        var points: [CGPoint] = []
-        for (a, b) in zip(drag, drag.dropFirst() + [first]) {
-            let steps = Int(distance(a, b).rounded(.up))
-            for step in 0..<max(0, steps) {
-                let t = Double(step) / Double(steps)
-                points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
-            }
-        }
-        return points
     }
 }
 

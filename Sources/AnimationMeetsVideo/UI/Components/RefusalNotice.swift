@@ -18,6 +18,8 @@ final class RefusalNotice {
         /// view to show each arriving.
         let id: Int
         let message: String
+        /// What was asked for was done, and this is what came of it.
+        var isDone = false
     }
 
     /// The note showing; nil once it has gone.
@@ -34,9 +36,17 @@ final class RefusalNotice {
     /// only keeps it up longer, and isn't read out again.
     func tell(_ message: String) {
         lastTold = Date()
+        show(message, isDone: false)
+    }
+
+    /// The same for something that was done, whose outcome can't be told
+    /// from looking: how much of it, or by which of two ways.
+    func report(_ message: String) { show(message, isDone: true) }
+
+    private func show(_ message: String, isDone: Bool) {
         if note?.message != message {
             count += 1
-            note = Note(id: count, message: message)
+            note = Note(id: count, message: message, isDone: isDone)
             AccessibilityNotification.Announcement(message).post()
         }
         hiding?.cancel()
@@ -89,8 +99,8 @@ struct RefusalNoticeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 } icon: {
-                    Image(systemName: Design.Symbol.refused)
-                        .foregroundStyle(Design.statusWarning)
+                    Image(systemName: note.isDone ? "checkmark.circle.fill" : Design.Symbol.refused)
+                        .foregroundStyle(note.isDone ? Design.statusDone : Design.statusWarning)
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, Design.Space.group)
