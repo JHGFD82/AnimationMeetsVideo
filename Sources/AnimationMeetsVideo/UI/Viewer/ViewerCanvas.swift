@@ -25,9 +25,6 @@ struct ViewerCanvas: View {
     @AppStorage(Preferences.snapping) private var snapping = true
     @Environment(\.displayScale) private var displayScale
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
-    /// The pinch's magnification at its last step, which the next is
-    /// measured from.
-    @State private var pinched: CGFloat?
     /// Space is held over the picture: the canvas is the hand.
     @State private var isHandHeld = false
     /// Where the hand's drag was last, while it drags.
@@ -39,7 +36,7 @@ struct ViewerCanvas: View {
     /// A pinch or a scroll during a drag is ignored: the drag works in the
     /// frame's pixels as they were mapped when it began. So is one during
     /// a press of the pen.
-    private var isDragging: Bool { handles.map { $0.state.drag != nil || $0.state.isPenPressed || $0.state.isBrushPressed || $0.state.isTracePressed || $0.state.isMaskPressed || $0.state.isShapePressed } ?? false }
+    private var isDragging: Bool { handles?.state.isPressed ?? false }
 
     var body: some View {
         GeometryReader { proxy in
@@ -118,8 +115,12 @@ struct ViewerCanvas: View {
                 // hand's.
                 if isHandHeld { hand(mapping) }
             }
-            // On the canvas as a whole, so it works over the handles too.
-            .simultaneousGesture(pinch(mapping))
+            // Two fingers zoom about where they began: the spot of the
+            // picture there stays there.
+            .background(PinchMonitor { factor, start in
+                guard !isDragging else { return }
+                framing.apply((framing.current ?? mapping).zoomed(by: factor, about: start))
+            })
             .background(ScrollWheelMonitor.bothAxes { delta, _ in
                 guard !isDragging else { return true }
                 // From the framing as it is now: a scroll's events can
@@ -223,19 +224,6 @@ struct ViewerCanvas: View {
         ViewerTool.allCases.first { tool in
             tool.key.map { String($0.letter) == key && $0.shift == shift } ?? false
         }
-    }
-
-    /// Two fingers zoom about where they began: the spot of the picture
-    /// there stays there.
-    private func pinch(_ mapping: ViewerMapping) -> some Gesture {
-        MagnifyGesture()
-            .onChanged { value in
-                let factor = value.magnification / (pinched ?? 1)
-                pinched = value.magnification
-                guard factor.isFinite, factor > 0, !isDragging else { return }
-                framing.apply((framing.current ?? mapping).zoomed(by: Double(factor), about: value.startLocation))
-            }
-            .onEnded { _ in pinched = nil }
     }
 
     /// The zoom keys: ⌘+ (and ⌘=), ⌘−, ⌘0 and ⇧⌘0, for the viewer in this

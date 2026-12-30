@@ -66,11 +66,7 @@ struct PenOverlay: View {
         .contentShape(Rectangle())
         .coordinateSpace(name: Self.coordinates)
         .allowsHitTesting(live)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.coordinates))
-                .onChanged { pressChanged($0) }
-                .onEnded { pressEnded($0) }
-        )
+        .viewerPress(in: .named(Self.coordinates), onChanged: { pressChanged($0) }, onEnded: { _ in pressEnded() }, onCancelled: { pressEnded() })
         .onContinuousHover { phase in hover(phase) }
         .focusable(live)
         .focusEffectDisabled()
@@ -464,7 +460,9 @@ struct PenOverlay: View {
         )
     }
 
-    private func pressEnded(_ value: DragGesture.Value) {
+    /// The button came up, or the system took the press away: what it made
+    /// is kept as it was.
+    private func pressEnded() {
         if book.arrow != nil {
             arrowEnded()
         } else {

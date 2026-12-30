@@ -46,6 +46,14 @@ final class ViewerCanvasState {
     var drawnShape = EffectKind.rectangle
     /// The same for a drag of the Shape tool.
     var isShapePressed = false
+    /// A press of any tool, or a drag of a handle, is under way. Not by its
+    /// flag alone: one left up by a press that never ended would keep
+    /// scrolling and pinching off for good.
+    var isPressed: Bool {
+        (drag != nil || isPenPressed || isBrushPressed || isTracePressed || isMaskPressed || isShapePressed) && isButtonDown()
+    }
+    /// Whether the mouse's button is down, which a test says for itself.
+    @ObservationIgnored var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     /// What the brush's strokes do, picked with the ⊕ and ⊖ under the
     /// viewer: add to the subject unless told otherwise.
     var brushMode = SubjectBrush.Mode.add

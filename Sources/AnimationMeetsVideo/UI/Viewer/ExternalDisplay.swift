@@ -13,16 +13,34 @@ import SwiftUI
 /// `ViewerCanvasState`, so its handles and tools edit the selected clip as
 /// the viewer's do, designers' included, and a drag on either display is
 /// drawn on both. Its zoom and place are its own; Fit fills the screen.
+///
+/// While the app is the active one the window is over everything on its
+/// screen, the menu bar and the Dock included: at a window's usual level
+/// either came up over the bar of controls as the pointer went for it.
+/// With another app active it is a window among the others.
 @MainActor
 @Observable
 final class ExternalDisplayController {
     private var windowController: NSWindowController?
     @ObservationIgnored private weak var shownCanvas: ViewerCanvasState?
+    @ObservationIgnored private var watching: [NSObjectProtocol] = []
+
+    /// Over the menu bar, and the status items a level above it, but under
+    /// menus and popovers, which the bar of controls opens.
+    static func level(whileActive isActive: Bool) -> NSWindow.Level {
+        isActive ? NSWindow.Level(NSWindow.Level.statusBar.rawValue + 1) : .normal
+    }
 
     var isActive: Bool { windowController != nil }
+    var window: NSWindow? { windowController?.window }
+    /// The synced picture's zoom and place, the display's own. Fit fills
+    /// the screen, with no margin.
+    @ObservationIgnored let framing = ViewerFraming(fitMargin: 0)
 
+    /// Covers `screen`, or for a test only `part` of it.
     func start(
         on screen: NSScreen,
+        part: CGRect? = nil,
         project: Binding<EditingProject>,
         projectState: ProjectState?,
         primaryTimelineID: Binding<UUID>,
@@ -39,14 +57,14 @@ final class ExternalDisplayController {
         stop()
 
         let window = KeyableBorderlessWindow(
-            contentRect: screen.frame,
+            contentRect: part ?? screen.frame,
             styleMask: [.borderless],
             backing: .buffered,
             defer: false,
             screen: screen
         )
-        window.setFrame(screen.frame, display: true)
-        window.level = .normal
+        window.setFrame(part ?? screen.frame, display: true)
+        window.level = Self.level(whileActive: NSApp.isActive)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         window.hasShadow = false
         window.isOpaque = true
@@ -61,22 +79,30 @@ final class ExternalDisplayController {
             canvasState: canvasState,
             musicUses: musicUses,
             analysis: analysis,
-            onClose: { [weak self] in self?.stop() }
+            onClose: { [weak self] in self?.stop() },
+            framing: framing
         )
         // Its own window, so the editor's environment doesn't reach it: a
         // drag held in either window is drawn in both, and one made here is
         // a step of the project's history.
-        window.contentView = NSHostingView(
+        window.contentView = DisplayHostingView(
             rootView: content.environment(projectState).environment(\.projectHistory, history).environment(renderer).environment(tapeScrubber)
         )
         window.makeKeyAndOrderFront(nil)
 
         windowController = NSWindowController(window: window)
+        watching = [(NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false)].map { name, isActive in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak window] _ in
+                MainActor.assumeIsolated { window?.level = Self.level(whileActive: isActive) }
+            }
+        }
         shownCanvas = canvasState
         canvasState.isOnExternalDisplay = true
     }
 
     func stop() {
+        for observer in watching { NotificationCenter.default.removeObserver(observer) }
+        watching = []
         windowController?.window?.orderOut(nil)
         windowController = nil
         shownCanvas?.isOnExternalDisplay = false
@@ -98,6 +124,13 @@ private final class KeyableBorderlessWindow: NSWindow {
     override var undoManager: UndoManager? { editorUndoManager ?? super.undoManager }
 }
 
+/// Takes the click that comes from the editor's window as any other: the
+/// display is part of the same work, and that click was otherwise spent on
+/// making its window the key one, so the pen's first point went missing.
+private final class DisplayHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// The external display's window: the synced picture with the viewer's
 /// canvas, or a second editor, and over it a bar with the viewer's controls,
 /// which hides after a moment (`ExternalBarReveal`).
@@ -117,7 +150,7 @@ struct ExternalViewerContent: View {
     @State private var independentSelection: TimelineSelection?
     /// The synced picture's zoom and place, this display's own. Fit fills
     /// the screen, with no margin.
-    @State private var framing = ViewerFraming(fitMargin: 0)
+    @State var framing = ViewerFraming(fitMargin: 0)
     /// Stand-ins while the editor's surface isn't shown to follow (see
     /// `ViewerCanvasState.follow`).
     @State private var ownPlayhead = PlayheadState()

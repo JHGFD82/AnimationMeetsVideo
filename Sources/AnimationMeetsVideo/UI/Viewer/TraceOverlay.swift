@@ -92,16 +92,16 @@ struct TraceOverlay: View {
         .allowsHitTesting(live)
         // A press is a click where it is let go; moved while down, it moves
         // the pointer as moving without it does.
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { value in
-                    source.state.isTracePressed = true
-                    pointerMoved(to: value.location)
-                }
-                .onEnded { value in
-                    source.state.isTracePressed = false
-                    clicked(at: value.location, count: pressCount)
-                }
+        .viewerPress(
+            onChanged: { value in
+                source.state.isTracePressed = true
+                pointerMoved(to: value.location)
+            },
+            onEnded: { value in
+                source.state.isTracePressed = false
+                clicked(at: value.location, count: pressCount)
+            },
+            onCancelled: { source.state.isTracePressed = false }
         )
         .onContinuousHover { phase in
             if case .active(let location) = phase { pointerMoved(to: location) } else if model.clicking == nil { pointer = nil }

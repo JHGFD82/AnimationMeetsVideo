@@ -59,11 +59,7 @@ struct MaskDrawingOverlay: View {
         .frame(width: mapping.wellSize.width, height: mapping.wellSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .allowsHitTesting(live)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { moved($0) }
-                .onEnded { ended($0) }
-        )
+        .viewerPress(onChanged: { moved($0) }, onEnded: { ended($0) }, onCancelled: { dropDrag() })
         .hoverCursor(.crosshair)
         .focusable(live)
         .focusEffectDisabled()
@@ -156,6 +152,13 @@ struct MaskDrawingOverlay: View {
             guard abs(a.x - b.x) >= 3, abs(a.y - b.y) >= 3 else { return }
             add(from: mapping.toFrame(a), to: mapping.toFrame(b), aim)
         }
+    }
+
+    /// The press went without ending: nothing is drawn.
+    private func dropDrag() {
+        drag = []
+        isDead = false
+        source.state.isMaskPressed = false
     }
 
     private func add(from a: CGPoint, to b: CGPoint, _ aim: TraceTool.Aim) {

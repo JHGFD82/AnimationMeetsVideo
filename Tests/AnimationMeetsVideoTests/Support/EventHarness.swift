@@ -68,6 +68,57 @@ final class EventHarness {
         NSApp.sendEvent(event)
     }
 
+    /// Scrolls by `delta` points at `point`, as two fingers do.
+    func scroll(by delta: CGVector, at point: CGPoint) {
+        guard let content = window.contentView else { return }
+        let place = content.convert(CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y), to: nil)
+        (window as? KeyableWindow)?.pointer = place
+        for (phase, moved) in [(NSEvent.Phase.began, delta), (.ended, .zero)] {
+            NSApp.sendEvent(ScrollEvent(by: moved, phase: phase, at: place, in: window))
+        }
+    }
+
+    /// Pinches at `point`, each step of `steps` a magnification on from the
+    /// one before.
+    func pinch(by steps: [Double], at point: CGPoint) async throws {
+        pinch(0, phase: 1, at: point)
+        for step in steps {
+            pinch(step, phase: 2, at: point)
+            try await settle(30)
+        }
+        pinch(0, phase: 4, at: point)
+        try await settle(100)
+    }
+
+    /// One of a pinch's events, as the system makes them: a gesture event
+    /// (type 29) of a zoom (8, in field 110) by an amount (113) in a phase
+    /// (132: 1 began, 2 changed, 4 ended), for a window (51). AppKit has no
+    /// way to make one.
+    private func pinch(_ amount: Double, phase: Int64, at point: CGPoint) {
+        guard let content = window.contentView, let screen = NSScreen.screens.first, let event = CGEvent(source: nil),
+              let gesture = CGEventType(rawValue: 29), let kind = CGEventField(rawValue: 110), let by = CGEventField(rawValue: 113),
+              let step = CGEventField(rawValue: 132), let aim = CGEventField(rawValue: 51)
+        else { return }
+        let place = content.convert(CGPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y), to: nil)
+        let onScreen = window.convertPoint(toScreen: place)
+        event.type = gesture
+        event.setIntegerValueField(kind, value: 8)
+        event.setDoubleValueField(by, value: amount)
+        event.setIntegerValueField(step, value: phase)
+        event.setIntegerValueField(aim, value: Int64(window.windowNumber))
+        event.location = CGPoint(x: onScreen.x, y: screen.frame.maxY - onScreen.y)
+        event.timestamp = CGEventTimestamp(ProcessInfo.processInfo.systemUptime * 1e9)
+        // Its place in the window goes apart, from the top left, by a call
+        // CoreGraphics has and doesn't list; without it the event is off
+        // the window.
+        typealias SetPlace = @convention(c) (CGEvent, CGPoint) -> Void
+        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") {
+            unsafeBitCast(symbol, to: SetPlace.self)(event, CGPoint(x: place.x, y: window.frame.height - place.y))
+        }
+        (window as? KeyableWindow)?.pointer = place
+        if let made = NSEvent(cgEvent: event) { NSApp.sendEvent(made) }
+    }
+
     func escape() { key(code: 53, characters: "\u{1b}") }
 
     /// What the window was sent so far, for a wait's message: a click
@@ -136,6 +187,38 @@ final class EventHarness {
             try await settle(30)
         }
     }
+}
+
+/// A trackpad's scroll, saying of itself what the system's would.
+private final class ScrollEvent: NSEvent {
+    private var place = CGPoint.zero
+    private weak var aimedAt: NSWindow?
+    private var time: TimeInterval = 0
+    private var moved = CGVector.zero
+    private var step = NSEvent.Phase.changed
+
+    convenience init(by moved: CGVector, phase: NSEvent.Phase, at place: CGPoint, in window: NSWindow) {
+        self.init()
+        self.moved = moved
+        self.place = place
+        step = phase
+        aimedAt = window
+        time = ProcessInfo.processInfo.systemUptime
+    }
+
+    override var type: NSEvent.EventType { .scrollWheel }
+    override var locationInWindow: NSPoint { place }
+    override var window: NSWindow? { aimedAt }
+    override var windowNumber: Int { aimedAt?.windowNumber ?? 0 }
+    override var timestamp: TimeInterval { time }
+    override var modifierFlags: NSEvent.ModifierFlags { [] }
+    override var phase: NSEvent.Phase { step }
+    override var momentumPhase: NSEvent.Phase { [] }
+    override var hasPreciseScrollingDeltas: Bool { true }
+    override var scrollingDeltaX: CGFloat { moved.dx }
+    override var scrollingDeltaY: CGFloat { moved.dy }
+    override var deltaX: CGFloat { moved.dx }
+    override var deltaY: CGFloat { moved.dy }
 }
 
 /// A borderless window that can be the key window, which a plain

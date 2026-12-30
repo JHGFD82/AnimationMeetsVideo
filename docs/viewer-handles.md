@@ -555,7 +555,8 @@ since it also takes the pinch and the scroll. It:
   (`ViewerMapping`: the frame size, the well's size, and the viewer's
   `ViewerFraming`). It covers the whole well, not just the picture, so
   handles on or past the frame's edge can be reached;
-- takes the pinch (`MagnifyGesture`, as the graph editor does) and the
+- takes the pinch (`PinchMonitor`, from the window's events as the
+  timeline does, so it is the same in every window) and the
   scroll (`ScrollWheelMonitor`) and changes the framing;
 - asks the active **handle set** what to draw at the playhead and draws
   it: handles, outlines, guides;
@@ -953,6 +954,19 @@ shows for four seconds as the display is turned on, then slides past the
 edge of the screen, and is back while the pointer is at that edge
 (`ExternalBarReveal`): the bottom, or the top with **Settings > Viewer >
 External Display > Controls**. With VoiceOver on it stays.
+
+While the app is active the window is over everything on its screen, the
+menu bar and the Dock with it (`ExternalDisplayController.level`): at a
+window's usual level either came up over the bar as the pointer went to
+that edge. Menus and popovers stay over it. With another app active it is
+a window among the others, which can cover it.
+
+The first click on it after working in the editor's window counts, as it
+is part of the same work (`DisplayHostingView`). A tool's press that the
+system takes away instead of ending is ended by the tool (`viewerPress`),
+and a press left up with no button down no longer keeps the picture from
+scrolling (`ViewerCanvasState.isPressed`): it did on both displays, since
+they share the state.
 
 Edits land in the one project through the
 `ProjectState` the window already has in its environment; the window is
