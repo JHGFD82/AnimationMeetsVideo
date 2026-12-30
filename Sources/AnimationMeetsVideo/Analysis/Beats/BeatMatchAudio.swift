@@ -129,13 +129,14 @@ struct BeatMatchAudio: Sendable {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false,
         ])
-        output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { throw BeatDetector.DetectionError.readerFailed("unsupported audio format") }
-        reader.add(output)
-        guard reader.startReading() else {
-            throw BeatDetector.DetectionError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+        let buffers = OutputBuffers(of: output, from: reader)
+        do {
+            try reader.start()
+        } catch {
+            throw BeatDetector.DetectionError.readerFailed(error.localizedDescription, underlying: error)
         }
-        var source = ReaderSource(reader: reader, output: output)
+        var source = ReaderSource(reader: reader, buffers: buffers)
         let seconds = duration.isFinite && duration > 0 ? duration : 0
         var timed = TimedSamples(longestGap: Int64(seconds.clamped(between: 60, and: 24 * 3600) * rate), sampleRate: rate) { feed($0) }
         // Reported only as it moves on a percent: a buffer is a few

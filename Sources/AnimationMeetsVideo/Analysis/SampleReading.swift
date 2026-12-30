@@ -3,8 +3,9 @@ import os
 
 /// Runs blocking media reads away from Swift's cooperative thread pool.
 ///
-/// `AVAssetReaderOutput.copyNextSampleBuffer()` blocks its thread until
-/// the next sample is decoded. The cooperative pool has only as many
+/// Reading an asset reader's next buffer (`OutputBuffers.next()`) blocks
+/// its thread until the buffer is decoded, whichever call it is made
+/// with: the async `Provider.next()` does too. The cooperative pool has only as many
 /// threads as there are cores, so a few such reads at once can occupy all
 /// of them and stall every other task in the process. With every thread
 /// of the pool blocked, GCD starts no more threads for default-QoS and

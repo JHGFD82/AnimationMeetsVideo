@@ -46,7 +46,7 @@ struct TapFreeMix: @unchecked Sendable {
     /// longer than one takes, a sleeping disk's waking included.
     var patience = Duration.seconds(30)
     /// Reads a buffer; tests stand in for a stalled one with it.
-    var copy: ReaderPull.Copy = { $0.copyNextSampleBuffer() }
+    var copy: ReaderPull.Copy = { $0.next() }
 
     /// How many times a read that stalls is begun in all.
     static let tries = 3
@@ -149,7 +149,7 @@ struct TapFreeMix: @unchecked Sendable {
         var report = Report()
         let reader = try AVAssetReader(asset: asset)
         let tracks = tracks.map { TrackReader($0, reader: reader, curves: curves, sampleRate: sampleRate) }
-        guard reader.startReading() else { throw Self.failure(reader.error) }
+        try reader.start()
         let pull = ReaderPull(reader, patience: patience, copy: copy)
         defer { pull.finish() }
         let left = UnsafeMutablePointer<Float>.allocate(capacity: chunk)
@@ -202,7 +202,7 @@ struct TapFreeMix: @unchecked Sendable {
 
 /// One track read and mixed, its mixed sound held until the mix takes it.
 private final class TrackReader {
-    let output: AVAssetReaderTrackOutput
+    let buffers: OutputBuffers
     let mix: AudioLevelTap.Offline
     let channels: Int
     let sampleRate: Double
@@ -219,7 +219,7 @@ private final class TrackReader {
     var reached: Int { first + held[0].count - taken }
 
     init(_ track: TapFreeMix.Track, reader: AVAssetReader, curves: MixCurves, sampleRate: Double) {
-        output = AVAssetReaderTrackOutput(track: track.reading, outputSettings: [
+        let output = AVAssetReaderTrackOutput(track: track.reading, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsFloatKey: true,
@@ -229,8 +229,7 @@ private final class TrackReader {
             AVNumberOfChannelsKey: track.channels,
         ])
         if let pitch = track.entry.pitch { output.audioTimePitchAlgorithm = pitch }
-        output.alwaysCopiesSampleData = false
-        reader.add(output)
+        buffers = OutputBuffers(of: output, from: reader)
         mix = AudioLevelTap.Offline(track.entry, curves: curves, maxFrames: TapFreeMix.slice)
         channels = track.channels
         self.sampleRate = sampleRate
@@ -241,7 +240,7 @@ private final class TrackReader {
     /// Reads and mixes until its sound reaches `frame`, or it ends.
     func fill(through frame: Int, by pull: ReaderPull, isCancelled: () -> Bool, report: inout TapFreeMix.Report) throws {
         while !finished, reached < frame {
-            guard let buffer = try pull.next(from: output, isCancelled: isCancelled) else {
+            guard let buffer = try pull.next(from: buffers, isCancelled: isCancelled) else {
                 finished = true
                 return
             }

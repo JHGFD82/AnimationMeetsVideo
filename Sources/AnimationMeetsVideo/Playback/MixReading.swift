@@ -181,7 +181,7 @@ enum MixReading {
     ///
     /// Nil, with the read left behind, when it hasn't ended by `deadline`
     /// seconds (by default, `deadline(forSeconds:)`): AVFoundation's
-    /// offline mixing can block for good in `copyNextSampleBuffer`, and
+    /// offline mixing can block for good reading a buffer, and
     /// cancelling it crashes (F145, F166,
     /// code-review-notes.md), so the read runs on a thread of its own,
     /// which a stall holds, rather than on its caller's queue, which it
@@ -202,20 +202,20 @@ enum MixReading {
             AVNumberOfChannelsKey: 2,
         ])
         output.audioMix = audioMix
-        reader.add(output)
+        let buffers = OutputBuffers(of: output, from: reader)
         reader.timeRange = CMTimeRange(
             start: CMTime(seconds: start, preferredTimescale: 48_000),
             duration: CMTime(seconds: duration, preferredTimescale: 48_000)
         )
-        guard reader.startReading() else { return nil }
+        do { try reader.start() } catch { return nil }
         let done = DispatchSemaphore(value: 0)
         let pulled = HandedOver(value: Pulled())
-        let job = HandedOver(value: (reader, output))
+        let job = HandedOver(value: (reader, buffers))
         Thread.detachNewThread {
-            let (reader, output) = job.value
+            let (reader, buffers) = job.value
             var left: [Float] = [], right: [Float] = []
             var first: Double?
-            while let buffer = output.copyNextSampleBuffer() {
+            while let buffer = buffers.next() {
                 guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
                 if first == nil { first = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
                 var samples = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)

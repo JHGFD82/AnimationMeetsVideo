@@ -110,9 +110,11 @@ enum ReferenceCapture {
                 AVLinearPCMIsNonInterleaved: false,
             ])
             guard reader.canAdd(output) else { throw FrameScorer.ScoringError.readerFailed("unsupported audio format") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+            let buffers = OutputBuffers(of: output, from: reader)
+            do {
+                try reader.start()
+            } catch {
+                throw FrameScorer.ScoringError.readerFailed(error.localizedDescription, underlying: error)
             }
 
             let perWindow = sampleRate / AudioEnvelope.windowsPerSecond
@@ -136,7 +138,7 @@ enum ReferenceCapture {
                 }
             }
 
-            while let buffer = output.copyNextSampleBuffer() {
+            while let buffer = buffers.next() {
                 if isCancelled() {
                     reader.cancelReading()
                     throw CancellationError()

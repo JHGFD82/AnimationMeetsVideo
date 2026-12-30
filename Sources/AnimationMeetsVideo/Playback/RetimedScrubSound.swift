@@ -215,19 +215,20 @@ enum RetimedScrubSound {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: true,
         ])
-        reader.add(output)
+        let buffers = OutputBuffers(of: output, from: reader)
         reader.timeRange = CMTimeRange(
             start: CMTime(seconds: max(0, start), preferredTimescale: 192_000),
             end: CMTime(seconds: end, preferredTimescale: 192_000)
         )
-        guard reader.startReading() else { return nil }
+        do { try reader.start() } catch { return nil }
         var left: [Float] = [], right: [Float] = []
         var first: Double?
         var sourceRate = 0.0
         // off the pool: called on a scrubber's own queue, never Swift's
-        while let sample = output.copyNextSampleBuffer() {
-            guard let description = CMSampleBufferGetFormatDescription(sample) else { continue }
-            let format = AVAudioFormat(cmAudioFormatDescription: description)
+        while let sample = buffers.next() {
+            guard let description = CMSampleBufferGetFormatDescription(sample),
+                  let format = AVAudioFormat(formatDescription: description)
+            else { continue }
             let frames = CMSampleBufferGetNumSamples(sample)
             guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { continue }
             buffer.frameLength = AVAudioFrameCount(frames)

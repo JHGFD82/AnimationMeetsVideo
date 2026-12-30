@@ -5,7 +5,7 @@ import Foundation
 /// Takes an asset reader's buffers on a thread of its own, so a read that
 /// stops for good doesn't take its caller with it.
 ///
-/// `copyNextSampleBuffer` now and then never returns (F138, F145, F166,
+/// The read of a buffer now and then never returns (F138, F145, F166,
 /// F249 in docs/code-review-notes.md), and cancelling the reader then
 /// crashes in AVFoundation. So the caller waits here only as long as its
 /// patience, or until its work is stopped, and leaves such a read behind:
@@ -16,7 +16,7 @@ final class ReaderPull: @unchecked Sendable {
     /// No buffer came in time.
     struct Stalled: Error {}
 
-    typealias Copy = @Sendable (AVAssetReaderTrackOutput) -> CMSampleBuffer?
+    typealias Copy = @Sendable (OutputBuffers) -> CMSampleBuffer?
 
     /// How long a stopped caller still waits for a buffer under way before
     /// leaving it behind: most come at once, and the reader is then ended
@@ -30,7 +30,7 @@ final class ReaderPull: @unchecked Sendable {
     private let lock = NSLock()
     /// The output to read from next, or nil to end the thread, and what it
     /// gave, both under `lock`.
-    private var output: AVAssetReaderTrackOutput?
+    private var output: OutputBuffers?
     private var buffer: CMSampleBuffer?
     /// A read was left behind; the reader is no longer to be touched. The
     /// caller's thread only.
@@ -59,7 +59,7 @@ final class ReaderPull: @unchecked Sendable {
     /// The next buffer of `output`, nil at its end. Throws `Stalled` when
     /// none comes in time, or `CancellationError` when `isCancelled` says
     /// so meanwhile; after either, only `finish` may be called.
-    func next(from output: AVAssetReaderTrackOutput, isCancelled: () -> Bool) throws -> CMSampleBuffer? {
+    func next(from output: OutputBuffers, isCancelled: () -> Bool) throws -> CMSampleBuffer? {
         lock.withLock { self.output = output }
         asked.signal()
         // Not running while the Mac sleeps, which isn't a stall.

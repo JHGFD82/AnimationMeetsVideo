@@ -360,11 +360,22 @@ with 27.0 the minimum, a clean debug build warns of them on 103 lines in
 `AVAssetReader`'s `add`, `startReading` and `copyNextSampleBuffer`,
 `AVAssetWriter`'s `add` and `startWriting`, its inputs and their pixel
 buffer adaptor, `sourceFrame(byTrackID:)`, `AVAudioEngine`'s `connect`
-and `audioUnit`. They work as before. *Next:* move one kind at a time,
-readers first, which end by `Provider.next()`: it is asynchronous, so
-what `SampleReading` and `OffPool` do about blocking reads (F159, F160)
-is to be thought through again, and `FrameIdentityTests` and
-`CopiesAgainstFilesTests` run after each.
+and `audioUnit`. They work as before.
+
+*Readers (2026-12-29):* every read in the app goes through
+`OutputBuffers`, over `outputProvider(for:)`. `Provider.next()` is async
+in name only: it blocks the thread it runs on, as `copyNextSampleBuffer`
+did, and heeds no task's cancellation. Awaited on Swift's pool, a small
+program with 32 reads of a ProRes movie at once never ended any of them
+(F159 again); under an executor of its own, 48 ended with the pool free
+throughout. So `OutputBuffers` runs it on the thread that asks, and what
+`SampleReading`, `ReaderPull` and `MixReading` do about blocking reads
+stands as it was. `FrameIdentityTests` took as long as before.
+
+*Next:* the writers, the compositor, the player's output and the audio
+engine, then the tests' own calls, one kind at a time, with
+`FrameIdentityTests` and `CopiesAgainstFilesTests` after each that
+touches pictures.
 
 **F114 — Detached sound fades at equal power, not the picture
 transition's curve** (from F99). *Expected:* Detach Audio leaves the

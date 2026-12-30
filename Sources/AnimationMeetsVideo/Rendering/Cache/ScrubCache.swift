@@ -188,18 +188,16 @@ final class ScrubCache {
             kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: any Sendable],
         ])
         output.videoComposition = videoComposition
-        output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { return }
-        reader.add(output)
+        let buffers = HandedOver(value: OutputBuffers(of: output, from: reader))
         reader.timeRange = range
-        guard reader.startReading() else { return }
+        do { try reader.start() } catch { return }
         defer { if reader.status == .reading { reader.cancelReading() } }
         // Each frame is read away from Swift's cooperative pool: a few
         // editors' caches filling at once held every thread of it (F238 in
         // docs/code-review-notes.md).
-        let handedOutput = HandedOver(value: output)
         while !Task.isCancelled,
-              let sample = try? await SampleReading.run({ _ in HandedOver(value: handedOutput.value.copyNextSampleBuffer()) }).value {
+              let sample = try? await SampleReading.run({ _ in HandedOver(value: buffers.value.next()) }).value {
             guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
             let time = CMSampleBufferGetPresentationTimeStamp(sample)
             let handedFrame = HandedOver(value: buffer)

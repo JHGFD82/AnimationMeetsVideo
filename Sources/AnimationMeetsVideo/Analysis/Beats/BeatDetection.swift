@@ -119,13 +119,14 @@ enum BeatDetector {
                 AVLinearPCMIsBigEndianKey: false,
                 AVLinearPCMIsNonInterleaved: false,
             ])
-            output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw DetectionError.readerFailed("unsupported audio format") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw DetectionError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+            let buffers = OutputBuffers(of: output, from: reader)
+            do {
+                try reader.start()
+            } catch {
+                throw DetectionError.readerFailed(error.localizedDescription, underlying: error)
             }
-            var source = ReaderSource(reader: reader, output: output)
+            var source = ReaderSource(reader: reader, buffers: buffers)
             return try analyze(&source, duration: duration, sampledAt: readRate, isCancelled: isCancelled, progress: progress, diagnostics: diagnostics)
         }
     }
@@ -262,9 +263,9 @@ protocol DecodedAudioSource {
 
 struct ReaderSource: DecodedAudioSource {
     let reader: AVAssetReader
-    let output: AVAssetReaderTrackOutput
+    let buffers: OutputBuffers
 
-    mutating func next() -> CMSampleBuffer? { output.copyNextSampleBuffer() }
+    mutating func next() -> CMSampleBuffer? { buffers.next() }
 
     func checkCompleted() throws {
         switch reader.status {

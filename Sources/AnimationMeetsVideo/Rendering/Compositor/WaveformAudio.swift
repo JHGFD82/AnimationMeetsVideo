@@ -177,13 +177,12 @@ final class WaveformAudio: @unchecked Sendable {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false,
         ])
-        output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { return nil }
-        reader.add(output)
-        guard reader.startReading() else { return nil }
+        let buffers = OutputBuffers(of: output, from: reader)
+        do { try reader.start() } catch { return nil }
         var channels = [[Int16]](repeating: [], count: channelCount)
         var chunk: [Int16] = []
-        while let buffer = output.copyNextSampleBuffer() {
+        while let buffer = buffers.next() {
             guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
             let count = CMBlockBufferGetDataLength(block) / MemoryLayout<Int16>.size
             guard count > 0 else { continue }

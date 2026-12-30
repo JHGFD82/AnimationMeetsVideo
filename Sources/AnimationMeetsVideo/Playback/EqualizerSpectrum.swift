@@ -196,10 +196,10 @@ extension EqualizerSpectrum {
                 AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
                 AVNumberOfChannelsKey: 1, AVSampleRateKey: sampleRate,
             ])
-            reader.add(output)
-            guard reader.startReading() else { return nil }
+            let buffers = OutputBuffers(of: output, from: reader)
+            do { try reader.start() } catch { return nil }
             var samples: [Float] = []
-            while !isCancelled(), let buffer = output.copyNextSampleBuffer() {
+            while !isCancelled(), let buffer = buffers.next() {
                 guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
                 let length = CMBlockBufferGetDataLength(block)
                 var chunk = [Float](repeating: 0, count: length / 4)

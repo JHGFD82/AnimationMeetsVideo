@@ -131,14 +131,13 @@ struct Waveform: Sendable, Equatable {
                 AVLinearPCMIsBigEndianKey: false,
                 AVLinearPCMIsNonInterleaved: false,
             ])
-            output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { return Waveform(peaks: []) }
-            reader.add(output)
-            guard reader.startReading() else { return Waveform(peaks: []) }
+            let buffers = OutputBuffers(of: output, from: reader)
+            do { try reader.start() } catch { return Waveform(peaks: []) }
             var collector = PeakCollector(channelCount: channelCount, sampleRate: readRate / Double(factor))
             let decimator = Decimator(factor: factor, channelCount: channelCount)
             var chunk: [Float] = []
-            while let buffer = output.copyNextSampleBuffer() {
+            while let buffer = buffers.next() {
                 if isCancelled() {
                     reader.cancelReading()
                     throw CancellationError()

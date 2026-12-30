@@ -71,11 +71,12 @@ enum FrameScorer {
                 kCVPixelBufferWidthKey as String: sampleWidth,
                 kCVPixelBufferHeightKey as String: sampleHeight,
             ])
-            output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw ScoringError.readerFailed("unsupported video format") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+            let buffers = OutputBuffers(of: output, from: reader)
+            do {
+                try reader.start()
+            } catch {
+                throw ScoringError.readerFailed(error.localizedDescription, underlying: error)
             }
 
             var times: [Int64] = []
@@ -142,7 +143,7 @@ enum FrameScorer {
                 waiting.removeAll(keepingCapacity: true)
             }
 
-            while let sample = output.copyNextSampleBuffer() {
+            while let sample = buffers.next() {
                 if isCancelled() {
                     reader.cancelReading()
                     throw CancellationError()

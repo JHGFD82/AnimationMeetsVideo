@@ -208,10 +208,10 @@ actor MediaTrackCache {
                 let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
                     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf,
                 ])
-                reader.add(output)
-                guard reader.startReading() else { return continuation.resume(returning: nil) }
+                let buffers = OutputBuffers(of: output, from: reader)
+                do { try reader.start() } catch { return continuation.resume(returning: nil) }
                 defer { reader.cancelReading() }
-                let buffer = output.copyNextSampleBuffer().flatMap(CMSampleBufferGetImageBuffer)
+                let buffer = buffers.next().flatMap(CMSampleBufferGetImageBuffer)
                 continuation.resume(returning: buffer.map {
                     (SourceColors(buffer: $0), CVBufferCopyAttachment($0, kCVImageBufferYCbCrMatrixKey, nil) as? String)
                 })

@@ -113,15 +113,15 @@ enum DecodedSoundCopies {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false,
         ])
-        reader.add(output)
-        guard reader.startReading() else { throw reader.error ?? failed("it can\u{2019}t be read") }
+        let buffers = OutputBuffers(of: output, from: reader)
+        try reader.start()
 
         try FileManager.default.createDirectory(at: StereoProxies.folder, withIntermediateDirectories: true)
         let temporary = StereoProxies.folder.appending(path: "\(UUID().uuidString).partial.caf")
         defer { try? FileManager.default.removeItem(at: temporary) }
         var file: AVAudioFile?
 
-        while let sample = output.copyNextSampleBuffer() {
+        while let sample = buffers.next() {
             if isCancelled() {
                 reader.cancelReading()
                 throw CancellationError()
@@ -129,7 +129,7 @@ enum DecodedSoundCopies {
             let frames = CMSampleBufferGetNumSamples(sample)
             guard frames > 0, let description = CMSampleBufferGetFormatDescription(sample) else { continue }
             if file == nil {
-                let format = AVAudioFormat(cmAudioFormatDescription: description)
+                guard let format = AVAudioFormat(formatDescription: description) else { throw failed("its format isn\u{2019}t one that can be played") }
                 var settings: [String: Any] = [
                     AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: format.sampleRate,
                     AVNumberOfChannelsKey: format.channelCount, AVLinearPCMBitDepthKey: 24,

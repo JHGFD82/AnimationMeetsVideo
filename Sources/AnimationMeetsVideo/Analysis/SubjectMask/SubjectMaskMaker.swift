@@ -578,17 +578,18 @@ final class SubjectMaskMaker {
         }
 
         /// A reader of its frames in `range` (its own times), in `format`.
-        func reader(_ range: CMTimeRange, format: [String: Any]) throws -> (AVAssetReader, AVAssetReaderTrackOutput) {
+        func reader(_ range: CMTimeRange, format: [String: Any]) throws -> (AVAssetReader, OutputBuffers) {
             let reader = try AVAssetReader(asset: asset)
             reader.timeRange = range
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: format)
-            output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw FrameScorer.ScoringError.readerFailed("unsupported video format") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw FrameScorer.ScoringError.readerFailed(reader.error?.localizedDescription ?? "unknown error", underlying: reader.error)
+            let buffers = OutputBuffers(of: output, from: reader)
+            do {
+                try reader.start()
+            } catch {
+                throw FrameScorer.ScoringError.readerFailed(error.localizedDescription, underlying: error)
             }
-            return (reader, output)
+            return (reader, buffers)
         }
     }
 
@@ -598,7 +599,7 @@ final class SubjectMaskMaker {
     private struct Frames {
         private var sources: ArraySlice<Source>
         let range: CMTimeRange
-        private var reading: (reader: AVAssetReader, output: AVAssetReaderTrackOutput, own: CMTimeRange, offset: CMTime)?
+        private var reading: (reader: AVAssetReader, buffers: OutputBuffers, own: CMTimeRange, offset: CMTime)?
 
         init(_ sources: [Source], range: CMTimeRange) {
             self.sources = sources[...]
@@ -611,12 +612,12 @@ final class SubjectMaskMaker {
             var frames: [(time: CMTime, luma: [UInt8])] = []
             for source in sources {
                 guard let own = source.own(range) else { continue }
-                let (reader, output) = try source.reader(own, format: [
+                let (reader, buffers) = try source.reader(own, format: [
                     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                     kCVPixelBufferWidthKey as String: 64,
                     kCVPixelBufferHeightKey as String: 36,
                 ])
-                while let sample = output.copyNextSampleBuffer() {
+                while let sample = buffers.next() {
                     let time = CMSampleBufferGetPresentationTimeStamp(sample)
                     guard time >= own.start, time < own.end, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
                     CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -645,13 +646,13 @@ final class SubjectMaskMaker {
                 if reading == nil {
                     guard let source = sources.popFirst() else { return nil }
                     guard let own = source.own(range) else { continue }
-                    let (reader, output) = try source.reader(own, format: [
+                    let (reader, buffers) = try source.reader(own, format: [
                         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
                     ])
-                    reading = (reader, output, own, source.offset)
+                    reading = (reader, buffers, own, source.offset)
                 }
-                guard let (reader, output, own, offset) = reading else { return nil }
-                while let sample = output.copyNextSampleBuffer() {
+                guard let (reader, buffers, own, offset) = reading else { return nil }
+                while let sample = buffers.next() {
                     let time = CMSampleBufferGetPresentationTimeStamp(sample)
                     // The reader starts at the sync frame before the range.
                     guard time >= own.start, time < own.end, let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }

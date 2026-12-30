@@ -81,8 +81,8 @@ enum StereoProxies {
             AVLinearPCMIsNonInterleaved: false,
             AVNumberOfChannelsKey: 1,
         ])
-        reader.add(output)
-        guard reader.startReading() else { throw reader.error ?? CompositionError.exportFailed("A mono file couldn't be read.") }
+        let buffers = OutputBuffers(of: output, from: reader)
+        try reader.start()
 
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let temporary = folder.appending(path: "\(UUID().uuidString).partial.caf")
@@ -127,7 +127,7 @@ enum StereoProxies {
             }
         }
 
-        while let sample = output.copyNextSampleBuffer() {
+        while let sample = buffers.next() {
             if isCancelled() {
                 reader.cancelReading()
                 throw CancellationError()

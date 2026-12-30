@@ -185,13 +185,12 @@ struct Spectrogram: Sendable, Equatable {
                 AVLinearPCMIsBigEndianKey: false,
                 AVLinearPCMIsNonInterleaved: false,
             ])
-            output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { return Spectrogram(levels: []) }
-            reader.add(output)
-            guard reader.startReading() else { return Spectrogram(levels: []) }
+            let buffers = OutputBuffers(of: output, from: reader)
+            do { try reader.start() } catch { return Spectrogram(levels: []) }
             var collector = Collector(sampleRate: sampleRate)
             var chunk: [Float] = []
-            while let buffer = output.copyNextSampleBuffer() {
+            while let buffer = buffers.next() {
                 if isCancelled() {
                     reader.cancelReading()
                     throw CancellationError()

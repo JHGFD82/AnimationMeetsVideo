@@ -848,8 +848,8 @@ final class ViewerCopies {
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: pixels,
         ])
-        output.alwaysCopiesSampleData = false
-        reader.add(output)
+        // Used by one thread at a time: this waits while a frame is read.
+        let frames = HandedOver(value: OutputBuffers(of: output, from: reader))
         reader.timeRange = range
         try? FileManager.default.removeItem(at: destination)
         let writer = try AVAssetWriter(outputURL: destination, fileType: .mov)
@@ -878,11 +878,10 @@ final class ViewerCopies {
         if timescale > 0 { input.mediaTimeScale = timescale }
         guard writer.canAdd(input) else { throw CancellationError() }
         writer.add(input)
-        guard reader.startReading(), writer.startWriting() else { throw reader.error ?? writer.error ?? CancellationError() }
+        try reader.start()
+        try writer.start()
         var written: [CMTime] = []
         let length = max(range.duration.seconds, 1e-6)
-        // Used by one thread at a time: this waits while a frame is read.
-        let frames = HandedOver(value: output)
         do {
             while let sample = try await nextSample(of: frames) {
                 try Task.checkCancellation()
@@ -939,12 +938,12 @@ final class ViewerCopies {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return [] }
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-        reader.add(output)
-        guard reader.startReading() else { throw reader.error ?? CancellationError() }
-        let reading = HandedOver(value: (reader, output))
+        let buffers = OutputBuffers(of: output, from: reader)
+        try reader.start()
+        let reading = HandedOver(value: (reader, buffers))
         return try await SampleReading.run { isCancelled in
             var times: [CMTime] = []
-            while let sample = reading.value.1.copyNextSampleBuffer() {
+            while let sample = reading.value.1.next() {
                 if isCancelled() { throw CancellationError() }
                 guard CMSampleBufferGetNumSamples(sample) > 0 else { continue }
                 times.append(CMSampleBufferGetPresentationTimeStamp(sample))
@@ -957,8 +956,8 @@ final class ViewerCopies {
     /// copies reading on it, enough at once to hold every thread, stalled
     /// every read in the process for good (F236 in
     /// docs/code-review-notes.md).
-    nonisolated private static func nextSample(of output: HandedOver<AVAssetReaderTrackOutput>) async throws -> CMSampleBuffer? {
-        try await SampleReading.run { _ in HandedOver(value: output.value.copyNextSampleBuffer()) }.value
+    nonisolated private static func nextSample(of buffers: HandedOver<OutputBuffers>) async throws -> CMSampleBuffer? {
+        try await SampleReading.run { _ in HandedOver(value: buffers.value.next()) }.value
     }
 
     /// Whether the footage is deeper than 8 bits or HDR, for 422 HQ.
