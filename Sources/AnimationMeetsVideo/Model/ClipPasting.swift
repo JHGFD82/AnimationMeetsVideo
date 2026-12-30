@@ -18,6 +18,20 @@ struct ClipBundle: Equatable {
     var sources = PasteSources()
 }
 
+extension [TimelineClip] {
+    /// Copies of them all, for a copy of their layer: the pieces a shape was
+    /// cut into are pieces of one shape there too, and not of the original.
+    func duplicated(keepingJoins: Bool = false) -> [TimelineClip] {
+        var copies = map { $0.duplicated(keepingJoins: keepingJoins) }
+        var firsts: [UUID: UUID] = [:]
+        for index in indices where self[index].source == .graphic {
+            let whole = self[index].splitFrom ?? self[index].id
+            if let first = firsts[whole] { copies[index].splitFrom = first } else { firsts[whole] = copies[index].id }
+        }
+        return copies
+    }
+}
+
 extension TimelineClip {
     /// A copy with new IDs for the clip, its effects and their controls.
     /// What pointed from one of its effects to another (the picture an
@@ -27,7 +41,7 @@ extension TimelineClip {
     /// (`keepingJoins`).
     func duplicated(keepingJoins: Bool = false) -> TimelineClip {
         var copy = self
-        copy.becomeCopy(of: self)
+        copy.becomeCopy()
         var effectIDs: [UUID: UUID] = [:]
         var controlIDs: [UUID: UUID] = [:]
         func renew(_ stack: [Effect]) -> [Effect] {
@@ -215,7 +229,7 @@ extension EditingProject {
         var copy = timelines[tIndex].layers[from]
         copy.id = UUID()
         copy.customName = copy.customName.map { "\($0) copy" }
-        copy.clips = copy.clips.map { $0.duplicated() }
+        copy.clips = copy.clips.duplicated()
         copy.audioEffects = copy.audioEffects.map { $0.duplicated() }
         // Just below it, Layer Above would be the layer copied: the copy is
         // cut by what cuts that one.

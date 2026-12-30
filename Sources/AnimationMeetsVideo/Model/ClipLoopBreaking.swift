@@ -53,7 +53,7 @@ extension EditingProject {
             guard halves.count == 2 else { return nil }
             rest = halves[edge == .leading ? 1 : 0]
             rest?.id = id
-            rest?.copyOf = clip.copyOf
+            rest?.splitFrom = clip.splitFrom
             piece = halves[edge == .leading ? 0 : 1]
             piece.id = pieceID
         }

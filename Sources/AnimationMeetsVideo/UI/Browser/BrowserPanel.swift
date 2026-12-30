@@ -203,7 +203,7 @@ struct BrowserPanel: View {
                     ClipsTab(
                         access: access, activeTimelineID: activeTimelineID, selection: $selection,
                         analysis: analysis, replacement: replacement, packageURL: packageURL,
-                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy, onDuplicateShape: duplicate,
+                        revealing: $revealing, onImport: importMedia, onAddShape: addCopy,
                         onDesignShape: shapeDesign,
                         onEmbedPattern: embedPattern, onOpenPattern: onOpenTimeline,
                         onOpenPatternInNewWindow: onOpenTimelineInNewWindow,
@@ -339,29 +339,20 @@ struct BrowserPanel: View {
     }
 
     /// Puts a copy of a shape the project has at the playhead of the active
-    /// timeline, where a new one would go, and selects it.
+    /// timeline, where a new one would go, and selects it. Right over the
+    /// original the two look like one, so that is said.
     private func addCopy(of shape: PlacedShape) {
-        show(project.addCopy(
+        guard let created = project.addCopy(
             ofShapes: shape.clipID, in: shape.timelineID, to: activeTimelineID, from: playhead?.actionTime ?? .zero, beside: clipForNewObjects, onLayer: newObjects?.currentLayerID,
             leastSeconds: newObjects?.leastSeconds ?? 0
-        ), of: shape)
-    }
-
-    /// The same, as a shape of its own with a tile of its own.
-    private func duplicate(_ shape: PlacedShape) {
-        show(project.duplicateShapes(
-            shape.clipID, in: shape.timelineID, to: activeTimelineID, from: playhead?.actionTime ?? .zero, beside: clipForNewObjects, onLayer: newObjects?.currentLayerID,
-            leastSeconds: newObjects?.leastSeconds ?? 0
-        ), of: shape)
-    }
-
-    /// Selects what was made of `shape`, or says there is none.
-    private func show(_ created: EditingProject.NewObject?, of shape: PlacedShape) {
-        guard let created else {
+        ) else {
             return RefusalNotice.shared.tellUnlessJustTold("\(shape.name) couldn\u{2019}t be added to this timeline.")
         }
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
         newObjects?.show(created)
+        if project.isRightOver(created.clipID, shape.clipID, in: activeTimelineID) {
+            RefusalNotice.shared.report("The copy of \(shape.name) is right on top of the original. The copy is the one selected.")
+        }
     }
 
     /// Opens a shape in its designer. A designer opens on the timeline shown,

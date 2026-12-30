@@ -221,7 +221,8 @@ struct BrowserHoverEventTests {
         let views = all(try #require(harness.window.contentView)).filter { $0.window != nil }
         let strips = views.filter { $0 is FilmstripMouseView.MouseView }.map { place(of: $0, in: harness) }
         let tiles = views.filter { $0 is TilePointer.PointerView }.map { place(of: $0, in: harness) }
-        try #require(strips.count == 2 && tiles.count == 3, "\(strips.count) strips and \(tiles.count) tiles")
+        // The star, its copy in the pattern, the text and the pattern.
+        try #require(strips.count == 2 && tiles.count == 4, "\(strips.count) strips and \(tiles.count) tiles")
         // In the browser's order: the still after the movie.
         let still = try #require(strips.max { ($0.minY, $0.minX) < ($1.minY, $1.minX) })
         return (harness, skim, playback, still, tiles)

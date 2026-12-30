@@ -7,7 +7,7 @@ import Foundation
 struct PlacedShape: Identifiable, Equatable {
     var timelineID: UUID
     var clipID: UUID
-    /// It and its copies.
+    /// It, or the pieces it was cut into.
     var family: ShapeFamily
     /// Its shapes' names, front to back.
     var name: String
@@ -60,9 +60,9 @@ enum ShapeAssetType: CaseIterable, Identifiable {
     }
 }
 
-/// A shape and its copies, however they were changed since, which the
-/// browser lists as one: by the clip they all come from, and what text among
-/// them says, since text that says something else is listed apart.
+/// A shape, or the pieces one was cut into, which the browser lists as one:
+/// by the clip they were, and what text among them says, since text that
+/// says something else is listed apart. A copy is a shape of its own.
 struct ShapeFamily: Hashable {
     var original: UUID
     var says: [String]
@@ -73,7 +73,7 @@ extension TimelineClip {
     var shapeFamily: ShapeFamily? {
         guard source == .graphic else { return nil }
         let drawn = effects.filter(\.kind.drawsShape)
-        return drawn.isEmpty ? nil : ShapeFamily(original: copyOf ?? id, says: drawn.compactMap(\.text?.string))
+        return drawn.isEmpty ? nil : ShapeFamily(original: splitFrom ?? id, says: drawn.compactMap(\.text?.string))
     }
 
     /// The shapes as listed, on `timeline`.
@@ -90,30 +90,19 @@ extension TimelineClip {
 
 extension EditingProject {
     /// The shapes, text and drawings on the project's timelines, those of
-    /// the timeline `timelineID` last. A shape and its copies, however they
-    /// were changed since, are listed once, by the original while it is
-    /// there, then by a copy outside patterns, which follow it
-    /// (`followShapes`); text that says something else is listed apart. So is one alike
-    /// another left out, for copies made before clips knew they were.
+    /// the timeline `timelineID` last. Every copy is listed, whatever it is
+    /// like; the pieces a shape was cut into are listed once.
     func placedShapes(activeIn timelineID: UUID) -> [PlacedShape] {
-        var found: [PlacedShape] = [], named: [String: [Int]] = [:], families: [ShapeFamily: Int] = [:]
-        let patterns = Set(timelines.filter(\.isPattern).map(\.id))
+        var found: [PlacedShape] = [], families: [ShapeFamily: Int] = [:]
         let ordered = timelines.filter { $0.id != timelineID } + timelines.filter { $0.id == timelineID }
         for timeline in ordered {
             for clip in timeline.layers.flatMap(\.clips) {
                 guard let shape = clip.placedShape(on: timeline) else { continue }
-                let family = shape.family
-                if let known = families[family] {
-                    let leads = !timeline.isPattern && patterns.contains(found[known].timelineID) && found[known].clipID != family.original
-                    if clip.id == family.original || leads { found[known] = shape }
+                if let known = families[shape.family] {
+                    if clip.id == shape.family.original { found[known] = shape }
                     continue
                 }
-                // A duplicate is meant to be there twice, alike or not.
-                if clip.copyOf != clip.id {
-                    guard named[shape.name]?.contains(where: { found[$0].looksLike(shape) }) != true else { continue }
-                    named[shape.name, default: []].append(found.count)
-                }
-                families[family] = found.count
+                families[shape.family] = found.count
                 found.append(shape)
             }
         }
@@ -156,45 +145,15 @@ extension EditingProject {
         return alone
     }
 
-    /// The clips listed as the one shape: the family's, and those alike it
-    /// from before clips knew what they were copies of.
+    /// The clips listed as the one shape: it, or the pieces it was cut into.
     func clips(ofShape family: ShapeFamily) -> Set<UUID> {
-        let all = timelines.flatMap { timeline in
-            timeline.layers.flatMap(\.clips).compactMap { clip in clip.placedShape(on: timeline).map { (clip: clip, shape: $0) } }
-        }
-        let members = all.filter { $0.shape.family == family }
-        guard let head = members.first(where: { $0.clip.id == family.original }) ?? members.first else { return [] }
-        var ids = Set(members.map(\.clip.id))
-        guard head.clip.copyOf != head.clip.id else { return ids }
-        for other in all where other.clip.copyOf != other.clip.id && other.shape.looksLike(head.shape) { ids.insert(other.clip.id) }
-        return ids
+        Set(timelines.flatMap(\.layers).flatMap(\.clips).filter { $0.shapeFamily == family }.map(\.id))
     }
 
-    /// Duplicates a clip of shapes as a shape of its own, listed in the
-    /// browser beside it, where copies are listed as one with what they
-    /// came from. It goes where a copy would (`addCopy`), for as long as
-    /// the original where there is room: put right over the original, as it
-    /// once was, the two looked like one, and the one underneath like a
-    /// title that wouldn't go away.
-    @discardableResult
-    mutating func duplicateShapes(
-        _ shapesID: UUID, in sourceID: UUID, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil,
-        leastSeconds: Double = 0
-    ) -> NewObject? {
-        guard let original = clipAndLayer(shapesID, in: sourceID)?.clip,
-              let made = addCopy(ofShapes: shapesID, in: sourceID, to: timelineID, from: start, beside: clipID, onLayer: layerID, leastSeconds: leastSeconds)
-        else { return nil }
-        let isArt = timeline(id: timelineID)?.isPattern == true
-        editClip(made.clipID, in: timelineID) { clip in
-            clip.copyOf = clip.id
-            if !isArt, original.placedDuration < clip.placedDuration { clip.trimEnd = CMTimeAdd(clip.trimStart, original.placedDuration) }
-        }
-        return made
-    }
-
-    /// Puts a copy of the shapes of the clip `shapesID` at `start` in a timeline, where
-    /// a new shape would go and as long as one lasts there (all of a
-    /// pattern).
+    /// Puts a copy of the shapes of the clip `shapesID` at `start` in a
+    /// timeline, where a new shape would go, for as long as the original
+    /// where one can last that long there (all of a pattern). It is a shape
+    /// of its own, and nothing done to either changes the other.
     @discardableResult
     mutating func addCopy(
         ofShapes shapesID: UUID, in sourceID: UUID, to timelineID: UUID, from start: CMTime, beside clipID: UUID?, onLayer layerID: UUID? = nil,
@@ -205,12 +164,22 @@ extension EditingProject {
               let made = addNewObject(.rectangle, to: timelineID, from: start, beside: clipID, onLayer: layerID, leastSeconds: leastSeconds)
         else { return nil }
         paste(bundle, ontoClip: made.clipID, in: timelineID, replacingStack: true)
+        let isArt = timeline(id: timelineID)?.isPattern == true
         editClip(made.clipID, in: timelineID) { clip in
-            clip.copyOf = original.copyOf ?? original.id
             clip.anchorPoint = original.anchorPoint
             clip.color = original.color
+            if !isArt, original.placedDuration < clip.placedDuration { clip.trimEnd = CMTimeAdd(clip.trimStart, original.placedDuration) }
         }
         return made
+    }
+
+    /// Whether two clips of a timeline start together on layers of their own,
+    /// where a copy hides what it is a copy of.
+    func isRightOver(_ clipID: UUID, _ otherID: UUID, in timelineID: UUID) -> Bool {
+        guard timeline(id: timelineID)?.isPattern != true, clipID != otherID,
+              let clip = clipAndLayer(clipID, in: timelineID)?.clip, let other = clipAndLayer(otherID, in: timelineID)?.clip
+        else { return false }
+        return clip.startOffset == other.startOffset
     }
 
     /// Puts a copy of the clip of shapes `shapesID` where it was dropped: on
@@ -226,20 +195,5 @@ extension EditingProject {
         guard let bundle = clipBundle(shapesID, in: sourceID) else { return nil }
         if let layerID { return paste(bundle, in: timelineID, onto: layerID, at: start) }
         return paste(bundle, in: timelineID, newLayer: bundle.layerKind, end: end, at: start)
-    }
-}
-
-private extension PlacedShape {
-    /// Whether it draws just what `other` does.
-    func looksLike(_ other: PlacedShape) -> Bool {
-        guard name == other.name, effects.count == other.effects.count else { return false }
-        return zip(effects, other.effects).allSatisfy { a, b in
-            a.kind == b.kind && a.enabled == b.enabled && a.text == b.text && a.controls.count == b.controls.count
-                && zip(a.controls, b.controls).allSatisfy { mine, theirs in
-                    var same = theirs
-                    same.id = mine.id
-                    return mine == same
-                }
-        }
     }
 }

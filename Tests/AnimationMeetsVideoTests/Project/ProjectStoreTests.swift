@@ -606,17 +606,39 @@ private struct Sandbox {
         #expect(loaded.project.clipAndLayer(added.clipID, in: t)?.clip.reach == mediaLayer)
     }
 
-    @Test func copiesOfShapesAreStillCopiesWhenOpened() async throws {
+    /// The pieces a shape was cut into are its pieces when opened, and its
+    /// copies shapes of their own, from a file that says which is which and
+    /// from an older one, which said the same of both.
+    @Test func piecesOfShapesAreToldFromCopiesWhenOpened() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }
         var (project, _, _) = sandbox.makeProject()
         let main = project.rootTimelineID, added = project.addShapeLayer(.star, to: main)
-        let star = try #require(added).clipID, copied = project.duplicateClip(star, in: main)
+        let star = try #require(added), copied = project.duplicateClip(star.clipID, in: main)
         let copy = try #require(copied)
+        project.updateTimeline(main) { timeline in
+            guard let layer = timeline.layers.firstIndex(where: { $0.id == star.layerID }) else { return }
+            timeline.layers[layer].clips.splitClip(star.clipID, at: CMTime(value: 1, timescale: 1))
+        }
+        func families(_ project: EditingProject) -> [Int] {
+            let clips = project.timeline(id: main)?.layers.first { $0.id == star.layerID }?.clips ?? []
+            return Dictionary(grouping: clips.compactMap(\.shapeFamily), by: { $0 }).values.map(\.count).sorted()
+        }
+        #expect(families(project) == [1, 2])
         try await ProjectStore.save(project, to: sandbox.packageURL)
         let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
-        #expect(loaded.project.clipAndLayer(copy, in: main)?.clip.copyOf == star)
-        #expect(loaded.project.clipAndLayer(star, in: main)?.clip.copyOf == nil)
+        #expect(families(loaded.project) == [1, 2])
+        #expect(loaded.project.clipAndLayer(copy, in: main)?.clip.splitFrom == nil)
+
+        // As older versions saved them.
+        let id = "\"id\" : \"\(copy.uuidString)\""
+        let saved = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+        try #require(saved.contains(id) && saved.contains("\"splitFrom\""))
+        let older = saved.replacingOccurrences(of: "\"splitFrom\"", with: "\"copyOf\"")
+            .replacingOccurrences(of: id, with: "\"copyOf\" : \"\(star.clipID.uuidString)\",\n              " + id)
+        try older.write(to: sandbox.projectJSON, atomically: true, encoding: .utf8)
+        let opened = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(families(opened.project) == [1, 2])
     }
 
     @Test func plainClipsWriteNoStackAnchorOrVolume() async throws {

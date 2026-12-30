@@ -92,12 +92,12 @@ struct TimelineClip: Identifiable, Equatable {
     /// Moments marked on the clip, in its source time like its keyframes.
     /// They play and draw nothing.
     var markers: [TimelineMarker] = []
-    /// For shapes and text: the clip this one was first copied or split
-    /// from, itself perhaps gone since; nil for one made new. The browser
-    /// lists a shape and its copies as one (`placedShapes(activeIn:)`). Its
-    /// own ID for one duplicated in the browser: a shape of its own, listed
-    /// beside the one it is like.
-    var copyOf: UUID?
+    /// For shapes and text: the clip this one was cut from, itself gone or
+    /// another piece of it; nil for one that is whole. The browser lists
+    /// the pieces as the one shape they were (`placedShapes(activeIn:)`). A
+    /// copy has none: it is a shape of its own, with nothing tying it to
+    /// what it was made from.
+    var splitFrom: UUID?
 
     /// The length of the part of the source the clip plays. How long it lasts
     /// on the timeline is `placedDuration`, which differs when it is retimed.
@@ -109,10 +109,16 @@ struct TimelineClip: Identifiable, Equatable {
         CMTimeAdd(startOffset, placedDuration)
     }
 
-    /// Makes it another clip than `original`, which it was a copy of.
-    mutating func becomeCopy(of original: TimelineClip) {
+    /// Makes it another clip than the one it was a copy of.
+    mutating func becomeCopy() {
         id = UUID()
-        copyOf = source == .graphic ? original.copyOf ?? original.id : nil
+        splitFrom = nil
+    }
+
+    /// Makes it another clip than `whole`, which it is a piece of.
+    mutating func becomePiece(of whole: TimelineClip) {
+        id = UUID()
+        splitFrom = source == .graphic ? whole.splitFrom ?? whole.id : nil
     }
 }
 
@@ -135,11 +141,11 @@ extension [TimelineClip] {
         // The first half keeps the way in, the second the way out.
         // (A backwards clip plays the later footage first.)
         var first = clip
-        first.becomeCopy(of: clip)
+        first.becomePiece(of: clip)
         if clip.isReversed { first.trimStart = time } else { first.trimEnd = time }
         first.transitionOut = nil
         var second = clip
-        second.becomeCopy(of: clip)
+        second.becomePiece(of: clip)
         second.startOffset = secondStart
         if clip.isReversed { second.trimEnd = time } else { second.trimStart = time }
         second.transitionIn = nil

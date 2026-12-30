@@ -92,7 +92,6 @@ struct ClipsTab: View {
     /// Puts a copy of one of the project's shapes at the playhead; nil to
     /// list no shapes or patterns.
     var onAddShape: ((PlacedShape) -> Void)? = nil
-    var onDuplicateShape: ((PlacedShape) -> Void)? = nil
     /// Opens one of them in its designer, on the timeline it is on.
     var onDesignShape: ((PlacedShape) -> Void)?
     /// Puts a pattern on the active timeline.
@@ -1807,7 +1806,6 @@ struct ClipsTab: View {
             press: { clipPress.claim() }, pick: { pick(.shape($0.id)) },
             focus: { shape, focused in noteFocus(.shape(shape.id), focused) },
             design: onDesignShape,
-            duplicate: onDuplicateShape,
             findAll: { findAll(.of($0)) },
             delete: designedPattern == nil ? { delete($0) } : nil
         )
@@ -1841,7 +1839,7 @@ struct ClipsTab: View {
         if focused { pickedObject = object } else if pickedObject == object { pickedObject = nil }
     }
 
-    /// Deletes a shape and its copies, asking first: it is there because a
+    /// Deletes a shape, asking first: it is there because a
     /// timeline or pattern has it.
     private func delete(_ shape: PlacedShape) {
         pendingRemoval = RemovalRequest.deleting(shape, in: project) {

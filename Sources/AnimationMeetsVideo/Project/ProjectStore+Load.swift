@@ -129,7 +129,7 @@ extension ProjectStore {
                         id: layerEntry.id,
                         customName: layerEntry.customName,
                         kind: LayerKind(rawValue: layerEntry.kind) ?? .video,
-                        clips: layerEntry.clips.compactMap { clipEntry in
+                        clips: linkingPieces(layerEntry.clips.compactMap { clipEntry in
                             guard let source = resolveSource(clipEntry.source) else { return nil }
                             return TimelineClip(
                                 id: clipEntry.id,
@@ -165,9 +165,9 @@ extension ProjectStore {
                                 followsMusic: clipEntry.followsMusic ?? true,
                                 color: clipEntry.color.flatMap(BarColor.init(hex:)),
                                 markers: ProjectFile.MarkerEntry.markers(clipEntry.markers),
-                                copyOf: clipEntry.copyOf
+                                splitFrom: clipEntry.splitFrom
                             )
-                        },
+                        }, of: layerEntry.clips),
                         volume: layerEntry.volume?.property(default: 0.0) { AudioLevel.clamped($0) } ?? AnimatedValue(0.0),
                         pan: layerEntry.pan?.property(default: 0.0) { AudioPan.clamped($0) } ?? AnimatedValue(0.0),
                         audioEffects: (layerEntry.audioEffects ?? []).compactMap(\.effect).filter(\.kind.isAudio),
@@ -440,4 +440,23 @@ extension ProjectStore {
     static let largestFrameSide = 16_384.0
     static let fastestFrameRate = 1_000.0
     static let farthestBeatPosition = 1 << 20
+
+    /// Clips of a layer as older versions saved them, whose `copyOf` was the
+    /// same for a copy as for a piece, with the pieces told apart: those that
+    /// still meet where they were cut. The rest are shapes of their own.
+    private static func linkingPieces(_ clips: [TimelineClip], of entries: [ProjectFile.ClipEntry]) -> [TimelineClip] {
+        let origins = Dictionary(entries.compactMap { entry in entry.copyOf.map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        guard !origins.isEmpty else { return clips }
+        var clips = clips
+        let order = clips.indices.sorted { clips[$0].startOffset < clips[$1].startOffset }
+        for (first, second) in zip(order, order.dropFirst()) {
+            let a = clips[first], b = clips[second]
+            guard a.source == .graphic, b.source == .graphic, a.isReversed == b.isReversed, b.splitFrom == nil,
+                  (origins[a.id] ?? a.id) == (origins[b.id] ?? b.id), a.endOffset == b.startOffset,
+                  a.isReversed ? a.trimStart == b.trimEnd : a.trimEnd == b.trimStart
+            else { continue }
+            clips[second].splitFrom = a.splitFrom ?? a.id
+        }
+        return clips
+    }
 }

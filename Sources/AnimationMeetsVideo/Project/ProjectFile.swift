@@ -119,7 +119,10 @@ struct ProjectFile: Codable {
         var color: String? = nil
         /// In its source time; absent while it has none.
         var markers: [MarkerEntry]? = nil
-        /// The clip one of shapes was first copied from; absent for others.
+        /// The clip a piece of shapes was cut from; absent for others.
+        var splitFrom: UUID? = nil
+        /// What older versions wrote in its place, for copies as well as for
+        /// pieces. Only read, to tell the pieces (`linkingPieces`).
         var copyOf: UUID? = nil
     }
 
@@ -2227,7 +2230,7 @@ extension ProjectFile {
             .optional("music", music),
             .optional("followsMusic", .bool),
             .optional("color", .color), .optional("markers", MarkerEntry.shape),
-            .optional("copyOf", .uuid),
+            .optional("copyOf", .uuid), .optional("splitFrom", .uuid),
             .optional("time", .object(object([
                 .optional("speed", property(.number)),
                 .optional("frameBlending", .choice(["blend", "opticalFlow"], noun: "frame blending")),

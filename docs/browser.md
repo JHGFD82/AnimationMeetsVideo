@@ -191,18 +191,24 @@ The first four (`ShapeAssetType`) have a tile for every clip of them on the
 project's timelines and in its patterns, drawn as it is (`ShapeAssets`,
 `EditingProject.placedShapes(activeIn:)`). Text designed together with a
 shape is a shape.
-A shape is there as long as a clip of it is. Its copies, pasted, dragged or
-split off (`TimelineClip.copyOf`), are listed as one with it however they
-are changed since, by the original while there is one; only text that says
-something else is apart.
+A shape is there as long as its clip is. **Every copy is a shape of its
+own**, however it was made (pasted, duplicated, dragged, put in a pattern, or
+copied with its layer or timeline), with a tile of its own, and nothing ties
+it to what it was copied from: changing or deleting one never changes the
+other. Footage and patterns are the other way round: each is listed once,
+and its clips all play it. What a shape is cut into with the blade are
+pieces of the one shape (`TimelineClip.splitFrom`), listed once until text
+in one says something else.
 
 - **Double-clicked**, it opens in its designer (Shape, Text or Waveform),
   on the timeline it is on, which is shown first. While a pattern is
   designed a double-click does nothing.
 - **Add a Copy at the Playhead** in its menu, or Return once it is picked,
-  puts a copy at the playhead of the timeline in front, or in the pattern
+  puts a copy at the playhead of the timeline in front, as long as the
+  original where there is room (five seconds at most), or in the pattern
   being designed for all of its length: the way to bring a shape into a
-  pattern.
+  pattern. The copy is selected, and when it starts with the original on
+  the same timeline, which it then hides, a note says so.
 - **Dragged** onto the timeline's video area, a copy goes where it lands,
   as long as the original: on the layer under the pointer, or a new one
   past the layers; dropped on a clip, on a new layer over it. In a pattern
@@ -210,26 +216,13 @@ something else is apart.
   files land by the same targets (`LayerMediaDropDelegate`,
   `NewLayerDropRow`). The tiles' drag is AppKit's (`ShapeDragSource`), as
   the strips' is.
-- A copy **in a pattern** follows the shape it came from
-  (`EditingProject.followShapes`, run by every edit in `ProjectState`):
-  what is changed in the shape, in any of its designers or by hand,
-  changes in the pattern too, in the same undo step. The copy keeps what
-  was changed in the pattern itself, and where it was put; text whose words
-  were changed there is a text of its own. The original leads, or once it is
-  deleted a copy of it that isn't in a pattern. Changing the copy leaves the
-  shape, and a shape drawn in a pattern leads no other, so that a duplicated
-  pattern can be varied.
-- A copy on another timeline is its own: changing one leaves the other.
-- **Duplicate at the Playhead** in its menu makes another shape like it,
-  with a tile of its own (`EditingProject.duplicateShapes`). A shape is
-  always on a timeline, so the duplicate goes on the one shown, where a
-  copy would, and is selected; it lasts as long as the original where there
-  is room, five seconds at most. (It once went on a new layer right over
-  the original, where the two looked like one.) Stills and sounds have Duplicate as well:
-  the same file listed twice, each with its own name, info and keywords
+- There is no Duplicate beside it: that made the same thing. (Copies in
+  patterns once followed the shape they came from, and copies were listed
+  and deleted as one with it.) Stills and sounds have **Duplicate**: the
+  same file listed twice, each with its own name, info and keywords
   (`duplicateMedia`).
 - Its picture is skimmed as a clip is (see "Skimming").
-- **Find All** and **Delete** in its menu are for it and its copies (see
+- **Find All** and **Delete** in its menu are for it alone (see
   "Finding uses" and "Removing"); Delete also deletes the one picked.
   While a pattern is designed there is no Delete.
 - They are hidden while a keyword filter is on, since keywords are
@@ -720,10 +713,9 @@ or effect is left pointing at nothing (`removeMedia`,
   timelines it embedded stay. One deleted while open in an editor leaves
   that editor on the main timeline. **Delete Pattern** does the same for a
   pattern.
-- **Delete Shape** (or Text, Waveform, Drawing) deletes the clips of a shape
-  and of its copies on every timeline and in every pattern
-  (`deleteShapes`). A shape is there because a timeline has it, so this
-  always asks.
+- **Delete Shape** (or Text, Waveform, Drawing) deletes the shape's clip, or
+  every piece it was cut into (`deleteShapes`); its copies stay. A shape is
+  there because a timeline has it, so this always asks.
 
 What nothing uses goes at once. When the timelines use any of it, a
 question comes first (`RemovalRequest`): it says how many times it is
