@@ -38,6 +38,7 @@ struct MaskDesigner<List: View>: View {
             if clip?.effect(id: design.maskID) != nil {
                 MaskDrawingStrip(hud: hud, design: design, timelineID: timelineID, part: part)
                 Groove()
+                otherMasks
                 list()
             } else {
                 Text("This mask is no longer on the clip.")
@@ -49,6 +50,42 @@ struct MaskDesigner<List: View>: View {
         .background(Design.Surface.base.color)
         .toolEdge(.maskDesigner)
         .onDisappear { stepping?.cancel() }
+    }
+
+    /// The clip's masks that are effects of their own, outside this one, and
+    /// a button to make them parts of it.
+    @ViewBuilder private var otherMasks: some View {
+        let others = gathered(in: project)?.1.combined.filter { $0 != design.maskID }.count ?? 0
+        if others > 0 {
+            HStack(spacing: Design.Space.step) {
+                Text(others == 1 ? "Another mask on this clip isn\u{2019}t part of this one." : "\(others) other masks on this clip aren\u{2019}t part of this one.")
+                    .font(Design.Typeface.label)
+                    .foregroundStyle(Design.textSecondary)
+                Button(others == 1 ? "Bring It In" : "Bring Them In", action: bringIn)
+                    .controlSize(.small)
+                    .help("Make the keys and masks in this clip\u{2019}s stack parts of this mask, to work on them here. What is cut stays the same.")
+                    .accessibilityLabel(others == 1 ? "Bring In Other Mask" : "Bring In Other Masks")
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Design.Space.group)
+            .padding(.vertical, Design.Space.tight)
+            Groove()
+        }
+    }
+
+    private func gathered(in project: EditingProject) -> (EditingProject, MaskGathering)? {
+        var edited = project
+        let others = clip?.effects.stackMasks.map(\.id).filter { $0 != design.maskID } ?? []
+        guard !others.isEmpty else { return nil }
+        return edited.gatherMasks(others, into: design.maskID, onClip: design.clipID, in: timelineID).map { (edited, $0) }
+    }
+
+    private func bringIn() {
+        guard let others = clip?.effects.stackMasks.map(\.id).filter({ $0 != design.maskID }), let made = gathered(in: project)?.1 else { return }
+        hud.history?.nameNextStep("Bring In Masks")
+        hud.onEdit { $0.gatherMasks(others, into: design.maskID, onClip: design.clipID, in: timelineID) }
+        effects.select(effect: design.maskID)
+        if let told = made.told { RefusalNotice.shared.tell(told) } else { AccessibilityNotification.Announcement("Masks brought in").post() }
     }
 
     /// The bar every designer of an effect has, whose Play and loop are how

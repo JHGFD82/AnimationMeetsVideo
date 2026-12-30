@@ -312,10 +312,24 @@ effect is copied. [Step 8](#building-it) is about that.
 
 ### From a stack and back
 
-**Combine into Mask** in the effects panel gathers picked keys and masks
-that are next to each other into one Combined Mask, each set to
-Intersect, which is what a stack does; with one picked, it is the first
-part of a new one.
+**Combine into Mask** in the effects panel makes the picked keys, mattes and
+masks one Combined Mask, each set to Intersect, which is what a stack does;
+with one picked, it is the first part of a new one. **Combine All Masks** does
+that to every one on the clip. The Mask Designer says when the clip has masks
+outside the one it is open on, and **Bring Them In** makes them its parts.
+
+- **A Combined Mask among them** takes the rest in, after its own parts. A
+  second one gives it its parts, where those only cut (Intersect or Subtract
+  after the first). One whose parts add, or with an Expand, Feather, Keep or
+  Amount of its own, has to come first, so of two such one stays apart.
+- **They needn't be next to each other.** The mask goes where the first or
+  last of them was, whichever has less between. A correction or an effect
+  that is off doesn't matter to a shape; a move or a blur does, and so does
+  any color change to a key.
+- **When the picture may have changed, a note says so**: what was between,
+  what stayed apart, or an effect that reads the picture before one of them
+  (Restore Lines) and now reads it before all. Otherwise it is as it was
+  (`EditingProject.gatherMasks`).
 
 Effects can't go between a Combined Mask's parts, so parts can be taken
 out of it:

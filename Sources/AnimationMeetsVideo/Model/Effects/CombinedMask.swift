@@ -216,40 +216,9 @@ extension EditingProject {
         return added
     }
 
-    /// Whether `ids` can be made one Combined Mask: keys, mattes and masks
-    /// with nothing between them in the stack, or a single one, to add to.
-    func canCombineIntoMask(_ ids: [UUID], onClip clipID: UUID, in timelineID: UUID) -> Bool {
-        guard !ids.isEmpty, let stack = clipAndLayer(clipID, in: timelineID)?.clip.stackEffects else { return false }
-        let places = ids.compactMap { id in stack.index(of: id) }.sorted()
-        guard places.count == ids.count, let first = places.first, let last = places.last, last - first == places.count - 1 else { return false }
-        return places.allSatisfy { stack[$0].kind.canBeMaskPart && stack[$0].missing == nil }
-    }
-
-    /// Gathers masks next to each other into one Combined Mask that cuts as
-    /// they do: every part an Intersect. A Chroma Key's Spill Suppression,
-    /// which a part's alpha can't carry, becomes a Spill Suppressor after
-    /// it. Returns the mask's ID.
-    @discardableResult
-    mutating func combineIntoMask(_ ids: [UUID], onClip clipID: UUID, in timelineID: UUID) -> UUID? {
-        guard canCombineIntoMask(ids, onClip: clipID, in: timelineID), let clip = clipAndLayer(clipID, in: timelineID)?.clip,
-              let last = clip.effects.lastIndex(where: { ids.contains($0.id) }),
-              let mask = addEffect(.combinedMask, toClip: clipID, in: timelineID, at: last + 1)
-        else { return nil }
-        editClip(clipID, in: timelineID) { clip in
-            for index in clip.effects.indices where ids.contains(clip.effects[index].id) {
-                clip.effects[index].part = MaskPart(mask: mask, mode: .intersect)
-            }
-            // What read one of them reads the whole.
-            for index in clip.effects.indices where clip.effects[index].against.map(ids.contains) == true { clip.effects[index].against = mask }
-            clip.effects.settleMaskParts()
-        }
-        for key in clip.effects where ids.contains(key.id) { addDespill(for: key, after: mask, ofClip: clipID, in: timelineID) }
-        return mask
-    }
-
     /// The Spill Suppression a Chroma Key did, as a Despill after the mask
     /// it is now a part of.
-    private mutating func addDespill(for key: Effect, after mask: UUID, ofClip clipID: UUID, in timelineID: UUID) {
+    mutating func addDespill(for key: Effect, after mask: UUID, ofClip clipID: UUID, in timelineID: UUID) {
         func control(_ name: String) -> EffectControl? { key.controls.first { $0.kind.savedName == name && $0.enabled } }
         guard key.kind.rawValue == "chromaKey", key.enabled, let color = control("keyColor"), let spill = control("spillSuppression"),
               // Inverted, the key color is what is kept, spill and all.

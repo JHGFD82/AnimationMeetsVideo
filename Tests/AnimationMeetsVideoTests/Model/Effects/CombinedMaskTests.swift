@@ -171,7 +171,7 @@ import Testing
         let between = try #require(betweenMade)
         let secondMade = try project.addEffect(Rig.kind("ellipseMask"), toClip: clipID, in: id)
         let second = try #require(secondMade)
-        #expect(!project.canCombineIntoMask([first, second], onClip: clipID, in: id))
+        #expect(project.canCombineIntoMask([first, second], onClip: clipID, in: id))
         #expect(!project.canCombineIntoMask([first, between, second], onClip: clipID, in: id))
         project.removeEffect(between, fromClip: clipID, in: id)
         let before = project.clipAndLayer(clipID, in: id)?.clip.effects

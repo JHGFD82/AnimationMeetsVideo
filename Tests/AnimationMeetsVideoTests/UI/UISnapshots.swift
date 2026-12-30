@@ -2888,6 +2888,9 @@ struct UISnapshots {
         let region = project.addMaskPart(box, to: mask, ofClip: placed.clipID, in: id)
         project.addMaskPart(luma, to: mask, within: region, ofClip: placed.clipID, in: id)
         project.addMaskPart(.pathMask, .subtract, to: mask, ofClip: placed.clipID, in: id)
+        // Outside it, for the row that brings them in.
+        project.addEffect(.pathMask, toClip: placed.clipID, in: id)
+        project.addEffect(.pathMask, toClip: placed.clipID, in: id)
         project.redrawShape(of: try #require(region), at: CMTime(value: 24, timescale: 24), ofClip: placed.clipID, in: id)
         let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
         let state = EffectsPanelState()
