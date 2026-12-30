@@ -372,11 +372,11 @@ final class PlaybackModel {
 
     /// The output the viewer shows an item's frames through.
     private static func viewerOutput(for composed: ComposedTimeline) -> AVPlayerItemVideoOutput {
-        AVPlayerItemVideoOutput(pixelBufferAttributes: [
+        AVPlayerItemVideoOutput(pixelBufferAttributes: CVPixelBufferAttributes(rawAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: composed.viewerPixelFormat,
             kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: any Sendable],
             kCVPixelBufferMetalCompatibilityKey as String: true,
-        ])
+        ]))
     }
 
     /// Another item playing just what the player's does, for the loop's

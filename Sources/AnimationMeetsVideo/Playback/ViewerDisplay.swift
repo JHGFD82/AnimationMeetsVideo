@@ -222,7 +222,7 @@ final class ViewerDisplay {
         if let item, let output {
             let time = isPlaying ? output.itemTime(forHostTime: targetTime ?? now) : item.currentTime()
             if time.isNumeric, output.hasNewPixelBuffer(forItemTime: time),
-               let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
+               let buffer = output.pixelBufferAndDisplayTime(forItemTime: time).pixelBuffer?.unsafeBuffer {
                 awakeUntil = max(awakeUntil, now + 0.5)
                 lastFrame = now
                 let id = ObjectIdentifier(item)

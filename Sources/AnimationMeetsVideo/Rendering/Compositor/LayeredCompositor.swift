@@ -305,11 +305,15 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             return
         }
         autoreleasepool {
-            guard let instruction, let output = request.renderContext.newPixelBuffer() else {
+            guard let instruction, let made = try? request.renderContext.makeMutablePixelBuffer() else {
                 CompositorCensus.finished(self, .failed)
                 request.finish(with: CompositionError.exportFailed("A frame couldn't be drawn."))
                 return
             }
+            // Made for this frame, and written here alone until it is
+            // handed over.
+            let frame = CVReadOnlyPixelBuffer(made)
+            let output = frame.unsafeBuffer
             let started = CACurrentMediaTime()
             let size = request.renderContext.size
             if let capture = instruction.capture,
@@ -318,7 +322,7 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 var frames: [CMPersistentTrackID: CVPixelBuffer] = [:]
                 for value in instruction.requiredSourceTrackIDs ?? [] {
                     guard let id = (value as? NSNumber)?.int32Value else { continue }
-                    frames[id] = request.sourceFrame(byTrackID: id)
+                    frames[id] = request.sourceReadOnlyPixelBuffer(byTrackID: id)?.unsafeBuffer
                 }
                 capture.record(
                     instruction, frames: frames, size: size, time: request.compositionTime,
@@ -331,7 +335,7 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             let image = Self.compose(
                 drawn, at: request.compositionTime, outputSize: size, flows: flows, pictures: instruction.options?.pictures ?? pictures
             ) {
-                request.sourceFrame(byTrackID: $0)
+                request.sourceReadOnlyPixelBuffer(byTrackID: $0)?.unsafeBuffer
             }
             do {
                 try context.draw(instruction.finished(image), into: output)
@@ -355,7 +359,7 @@ class LayeredCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 if playing { instruction.options?.adapt(to: meter) }
             }
             CompositorCensus.finished(self, .drawn)
-            request.finish(withComposedVideoFrame: output)
+            request.finish(withComposedPixelBuffer: frame)
         }
     }
 

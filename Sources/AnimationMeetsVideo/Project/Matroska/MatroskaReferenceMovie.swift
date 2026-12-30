@@ -438,7 +438,7 @@ enum MatroskaReferenceMovie {
         let shift = max(0, -(plan.samples.first?.decodeTime ?? 0))
         for (position, sample) in plan.samples.enumerated() {
             let buffer = try sampleBuffer(for: sample, plan: plan, shift: shift, source: source)
-            try track.append(buffer, decodeTime: nil, presentationTime: nil)
+            _ = try track.append(CMReadySampleBuffer(unsafeBuffer: buffer))
             if (position + 1) % reportInterval == 0 {
                 try Task.checkCancellation()
                 appended(reportInterval)
@@ -465,7 +465,7 @@ enum MatroskaReferenceMovie {
 
     private static func sampleBuffer(
         for sample: TrackPlan.Sample, plan: TrackPlan, shift: Int64, source: URL
-    ) throws -> CMSampleBuffer {
+    ) throws -> sending CMSampleBuffer {
         var timing = CMSampleTimingInfo(
             duration: CMTime(value: sample.duration, timescale: plan.timescale),
             presentationTimeStamp: CMTime(value: sample.presentationTime + shift, timescale: plan.timescale),

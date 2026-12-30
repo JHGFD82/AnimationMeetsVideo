@@ -43,9 +43,8 @@ enum BlankFrame {
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: side, AVVideoHeightKey: side,
         ])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
-        writer.add(input)
-        guard writer.startWriting() else { return writer.error?.localizedDescription ?? "couldn't start" }
+        let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
+        do { try writer.start() } catch { return error.localizedDescription }
         writer.startSession(atSourceTime: .zero)
 
         var buffer: CVPixelBuffer?
@@ -65,14 +64,13 @@ enum BlankFrame {
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
 
-        var waited = 0
-        while !input.isReadyForMoreMediaData {
-            if writer.status == .failed || waited > 1000 { return writer.error?.localizedDescription ?? "never ready" }
-            try await Task.sleep(for: .milliseconds(2))
-            waited += 1
+        do {
+            try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: buffer), with: .zero)
+        } catch {
+            writer.cancelWriting()
+            return error.localizedDescription
         }
-        adaptor.append(buffer, withPresentationTime: .zero)
-        input.markAsFinished()
+        receiver.finish()
         writer.endSession(atSourceTime: CMTime(value: 1, timescale: 24))
         await writer.finishWriting()
         return writer.status == .completed ? nil : (writer.error?.localizedDescription ?? "status \(writer.status.rawValue)")

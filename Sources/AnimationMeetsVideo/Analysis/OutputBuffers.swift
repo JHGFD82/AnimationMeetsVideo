@@ -1,7 +1,6 @@
 import AVFoundation
 import CoreMedia
 import Foundation
-import os
 
 /// An asset reader output's buffers, one after another, read on the thread
 /// that asks for them.
@@ -18,7 +17,8 @@ import os
 ///
 /// Used by one thread at a time.
 final class OutputBuffers {
-    typealias Provider = AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
+    typealias Buffer = CMReadySampleBuffer<CMSampleBuffer.DynamicContent>
+    typealias Provider = AVAssetReaderOutput.Provider<Buffer>
 
     private let provider: HandedOver<Provider>
     private let thread = CallingThread()
@@ -33,38 +33,13 @@ final class OutputBuffers {
     /// which the reader's `status` and `error` tell apart. Not to be written
     /// to: the reader may still use its memory.
     func next() -> CMSampleBuffer? {
+        nextReady()?.withUnsafeSampleBuffer { HandedOver(value: $0) }.value
+    }
+
+    /// `next`, as the writers and other tasks take it.
+    func nextReady() -> Buffer? {
         let provider = provider
-        return thread.run {
-            guard let ready = try? await provider.value.next() else { return HandedOver<CMSampleBuffer?>(value: nil) }
-            return ready.withUnsafeSampleBuffer { HandedOver<CMSampleBuffer?>(value: $0) }
-        }.value
-    }
-}
-
-/// Runs an async call on the thread that waits for it: the call's jobs are
-/// queued here, and `run` does them until it is done.
-private final class CallingThread: TaskExecutor {
-    private let jobs = OSAllocatedUnfairLock(initialState: [UnownedJob]())
-    private let queued = DispatchSemaphore(value: 0)
-
-    func enqueue(_ job: consuming ExecutorJob) {
-        let job = UnownedJob(job)
-        jobs.withLock { $0.append(job) }
-        queued.signal()
-    }
-
-    /// `body`'s result. One call at a time.
-    func run<T: Sendable>(_ body: @escaping @Sendable () async -> T) -> T {
-        let result = OSAllocatedUnfairLock<T?>(initialState: nil)
-        Task.detached(executorPreference: self) {
-            let value = await body()
-            result.withLock { $0 = value }
-        }
-        while true {
-            queued.wait()
-            let job = jobs.withLock { $0.removeFirst() }
-            job.runSynchronously(on: asUnownedTaskExecutor())
-            if let value = result.withLock({ $0 }) { return value }
-        }
+        // What it throws is the reader's `error` too.
+        return try? thread.run { try await provider.value.next() }
     }
 }

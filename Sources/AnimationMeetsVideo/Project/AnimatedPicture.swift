@@ -157,16 +157,15 @@ enum AnimatedPicture {
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
         ])
-        input.expectsMediaDataInRealTime = false
         input.mediaTimeScale = timescale
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_64RGBAHalf,
-            kCVPixelBufferWidthKey as String: frames.width,
-            kCVPixelBufferHeightKey as String: frames.height,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
-        ])
-        writer.add(input)
-        guard writer.startWriting() else { throw writer.error ?? MediaImportError.unreadableImage }
+        var attributes = CVPixelBufferCreationAttributes(
+            pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_64RGBAHalf),
+            size: CVImageSize(width: frames.width, height: frames.height)
+        )
+        attributes.backing = .ioSurface
+        let receiver = HandedOver(value: writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: attributes))
+        let thread = CallingThread()
+        try writer.start()
         writer.startSession(atSourceTime: .zero)
         var finished = false
         defer { if !finished { writer.cancelWriting() } }
@@ -180,29 +179,22 @@ enum AnimatedPicture {
         for index in Array(frames.delays.indices) + [frames.delays.count] {
             try Task.checkCancellation()
             try autoreleasepool {
-                guard let pool = adaptor.pixelBufferPool,
+                guard let pool = receiver.value.pixelBufferPool,
                       let image = CGImageSourceCreateImageAtIndex(source, min(index, frames.delays.count - 1), [kCGImageSourceShouldCache: false] as CFDictionary)
                 else { throw writer.error ?? MediaImportError.unreadableImage }
-                var made: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
-                guard let buffer = made else { throw writer.error ?? MediaImportError.unreadableImage }
+                let frame = CVReadOnlyPixelBuffer(try pool.makeMutablePixelBuffer())
                 // Over transparency, for a frame smaller than the first.
                 let picture = CIImage(cgImage: image).composited(over: CIImage(color: .clear).cropped(to: bounds))
                 // Encoded, then made straight: a color space given to
                 // `render` is applied as if the color were premultiplied.
                 guard let encoded = picture.matchedFromWorkingSpace(to: space) else { throw MediaImportError.unreadableImage }
-                context.render(encoded.unpremultiplyingAlpha(), to: buffer, bounds: bounds, colorSpace: nil)
-                while !input.isReadyForMoreMediaData {
-                    guard writer.status == .writing else { throw writer.error ?? MediaImportError.unreadableImage }
-                    usleep(500)
-                }
-                guard adaptor.append(buffer, withPresentationTime: stamps[index]) else {
-                    throw writer.error ?? MediaImportError.unreadableImage
-                }
+                context.render(encoded.unpremultiplyingAlpha(), to: frame.unsafeBuffer, bounds: bounds, colorSpace: nil)
+                let stamp = stamps[index]
+                try thread.run { try await receiver.value.append(frame, with: stamp) }
             }
             progress(Double(index + 1) / Double(frames.delays.count + 1))
         }
-        input.markAsFinished()
+        receiver.value.finish()
         writer.endSession(atSourceTime: CMTimeAdd(frames.duration, tail))
         finished = true
         let done = DispatchSemaphore(value: 0)

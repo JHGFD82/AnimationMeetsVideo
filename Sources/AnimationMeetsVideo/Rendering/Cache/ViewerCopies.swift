@@ -868,7 +868,6 @@ final class ViewerCopies {
             ]
         }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        input.expectsMediaDataInRealTime = false
         input.transform = transform
         // On the original's own timescale: on the writer's default, 600,
         // a Matroska file's reference movie's frame times (24,000,000ths)
@@ -877,7 +876,7 @@ final class ViewerCopies {
         let timescale = try await track.load(.naturalTimeScale)
         if timescale > 0 { input.mediaTimeScale = timescale }
         guard writer.canAdd(input) else { throw CancellationError() }
-        writer.add(input)
+        let receiver = writer.inputReceiver(for: input)
         try reader.start()
         try writer.start()
         var written: [CMTime] = []
@@ -885,12 +884,10 @@ final class ViewerCopies {
         do {
             while let sample = try await nextSample(of: frames) {
                 try Task.checkCancellation()
-                while !input.isReadyForMoreMediaData {
-                    try await Task.sleep(for: .milliseconds(2))
-                }
-                let time = CMSampleBufferGetPresentationTimeStamp(sample)
+                let time = sample.presentationTimeStamp
                 if written.isEmpty { writer.startSession(atSourceTime: time) }
-                guard input.append(sample) else { throw writer.error ?? CancellationError() }
+                // Waits, holding no thread, until the writer has room.
+                try await receiver.append(sample)
                 written.append(time)
                 if written.count.isMultiple(of: Self.framesBetweenSpaceChecks), !hasRoom() {
                     // About what it would take whole, from what it has so far.
@@ -910,7 +907,7 @@ final class ViewerCopies {
             writer.cancelWriting()
             throw error
         }
-        input.markAsFinished()
+        receiver.finish()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CancellationError() }
         // Read back: every frame where it was written, its first at 0.
@@ -956,8 +953,8 @@ final class ViewerCopies {
     /// copies reading on it, enough at once to hold every thread, stalled
     /// every read in the process for good (F236 in
     /// docs/code-review-notes.md).
-    nonisolated private static func nextSample(of buffers: HandedOver<OutputBuffers>) async throws -> CMSampleBuffer? {
-        try await SampleReading.run { _ in HandedOver(value: buffers.value.next()) }.value
+    nonisolated private static func nextSample(of buffers: HandedOver<OutputBuffers>) async throws -> OutputBuffers.Buffer? {
+        try await SampleReading.run { _ in buffers.value.nextReady() }
     }
 
     /// Whether the footage is deeper than 8 bits or HDR, for 422 HQ.
