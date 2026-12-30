@@ -140,13 +140,14 @@ final class TapeScrub: @unchecked Sendable {
             return noErr
         }
         engine.attach(node)
-        if let device = deviceUID.flatMap({ AudioDevices.device(uid: $0)?.id }), let unit = engine.outputNode.audioUnit {
-            var device = device
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
+        if let device = deviceUID.flatMap({ AudioDevices.device(uid: $0)?.id }) { engine.outputNode.use(device) }
+        do {
+            try engine.connectNode(node, to: engine.mainMixerNode, format: format)
+            engine.prepare()
+            try engine.start()
+        } catch {
+            return
         }
-        engine.connect(node, to: engine.mainMixerNode, format: format)
-        engine.prepare()
-        guard (try? engine.start()) != nil else { return }
         self.engine = engine
         self.deviceUID = deviceUID
         if timer == nil {

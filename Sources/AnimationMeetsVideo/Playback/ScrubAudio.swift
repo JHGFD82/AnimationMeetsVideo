@@ -188,7 +188,7 @@ final class ScrubAudio: @unchecked Sendable {
         nextNode = (nextNode + 1) % nodes.count
         let when = start.flatMap { $0 > Self.now() ? AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: $0)) : nil }
         node.scheduleBuffer(buffer, at: when)
-        node.play()
+        node.playIfRunning()
     }
 
     /// Starts the engine on `deviceUID`'s device, making it again when the
@@ -199,13 +199,14 @@ final class ScrubAudio: @unchecked Sendable {
         let engine = AVAudioEngine()
         let nodes = [AVAudioPlayerNode(), AVAudioPlayerNode()]
         for node in nodes { engine.attach(node) }
-        if let device = deviceUID.flatMap({ AudioDevices.device(uid: $0)?.id }), let unit = engine.outputNode.audioUnit {
-            var device = device
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
+        if let device = deviceUID.flatMap({ AudioDevices.device(uid: $0)?.id }) { engine.outputNode.use(device) }
+        do {
+            for node in nodes { try engine.connectNode(node, to: engine.mainMixerNode, format: format) }
+            engine.prepare()
+            try engine.start()
+        } catch {
+            return false
         }
-        for node in nodes { engine.connect(node, to: engine.mainMixerNode, format: format) }
-        engine.prepare()
-        guard (try? engine.start()) != nil else { return false }
         self.engine = engine
         self.nodes = nodes
         nextNode = 0

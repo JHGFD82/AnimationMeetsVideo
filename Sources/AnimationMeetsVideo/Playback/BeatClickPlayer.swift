@@ -163,7 +163,7 @@ final class BeatClickPlayer {
         startEngine()
         guard engine.isRunning, let blip = currentBlip(downbeat: downbeat) else { return }
         previewNode.scheduleBuffer(blip, at: nil, options: .interrupts)
-        previewNode.play()
+        previewNode.playIfRunning()
     }
 
     // MARK: - Scheduling
@@ -217,7 +217,7 @@ final class BeatClickPlayer {
         guard isEnabled, !beats.isEmpty, !isSwitching, engine.isRunning,
               let timebase = player.currentItem?.timebase, CMTimebaseGetRate(timebase) > 0
         else { return }
-        clickNode.play()
+        clickNode.playIfRunning()
         scheduleAhead()
         timer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleAhead() }
@@ -261,8 +261,12 @@ final class BeatClickPlayer {
         guard sampleRate > 0, let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else {
             return
         }
-        engine.connect(click, to: engine.mainMixerNode, format: format)
-        engine.connect(preview, to: engine.mainMixerNode, format: format)
+        do {
+            try engine.connectNode(click, to: engine.mainMixerNode, format: format)
+            try engine.connectNode(preview, to: engine.mainMixerNode, format: format)
+        } catch {
+            NSLog("The beat tick couldn't be connected: %@", error.localizedDescription)
+        }
     }
 
     /// Moves the engine to `outputDeviceUID`'s device, or the system's
@@ -282,10 +286,7 @@ final class BeatClickPlayer {
         engineQueue.async { [weak self] in
             let (engine, click, preview) = parts.value
             engine.stop()
-            if device != 0, let unit = engine.outputNode.audioUnit {
-                var device = device
-                AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
-            }
+            if device != 0 { engine.outputNode.use(device) }
             Self.connect(click, preview, in: engine)
             if starts {
                 engine.prepare()

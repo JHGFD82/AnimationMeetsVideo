@@ -293,13 +293,13 @@ enum RetimedScrubSound {
         unit.rate = Float(speed)
         engine.attach(player)
         engine.attach(unit)
-        // The unit at the source's rate, which it can't change; the mixer
-        // converts to `rate`. Joined at `rate`, a 44.1 kHz source came out
-        // silent.
-        engine.connect(player, to: unit, format: input)
-        engine.connect(unit, to: engine.mainMixerNode, format: input)
         let chunk: AVAudioFrameCount = 4096
         do {
+            // The unit at the source's rate, which it can't change; the mixer
+            // converts to `rate`. Joined at `rate`, a 44.1 kHz source came out
+            // silent.
+            try engine.connectNode(player, to: unit, format: input)
+            try engine.connectNode(unit, to: engine.mainMixerNode, format: input)
             try engine.enableManualRenderingMode(.offline, format: output, maximumFrameCount: chunk)
             try engine.start()
         } catch {
@@ -308,8 +308,8 @@ enum RetimedScrubSound {
         defer { engine.stop() }
         player.scheduleBuffer(source)
         player.scheduleBuffer(silence)
-        player.play()
-        let latency = Int((unit.auAudioUnit.latency * rate).rounded())
+        do { try player.playAudio() } catch { return nil }
+        let latency = Int((unit.withAUAudioUnit { $0.latency } * rate).rounded())
         let total = frames + latency
         guard let rendered = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: chunk) else { return nil }
         var outLeft: [Float] = [], outRight: [Float] = []

@@ -372,10 +372,18 @@ throughout. So `OutputBuffers` runs it on the thread that asks, and what
 `SampleReading`, `ReaderPull` and `MixReading` do about blocking reads
 stands as it was. `FrameIdentityTests` took as long as before.
 
-*Next:* the writers, the compositor, the player's output and the audio
-engine, then the tests' own calls, one kind at a time, with
-`FrameIdentityTests` and `CopiesAgainstFilesTests` after each that
-touches pictures.
+*Writers, compositor, player's output, audio engine (2026-12-29):* all
+moved. A writer's `append` does suspend (24 movies written at once left
+the pool answering within 20 ms), but heeds no task's cancellation
+either, so loops check for it between frames; `appendImmediately` is for
+live sources and turned down 196 of 200 frames given as fast as they
+were made. `AnimatedPicture`, which is synchronous, waits for `append` on
+its own thread (`CallingThread`). Engine calls that could only raise an
+exception, such as playing on an engine that has just stopped, now
+throw: nothing is heard, and the log says so.
+The app's own code builds without a warning.
+
+*Next:* the tests' own calls, which show only when the tests are built.
 
 **F114 — Detached sound fades at equal power, not the picture
 transition's curve** (from F99). *Expected:* Detach Audio leaves the
@@ -1258,8 +1266,10 @@ Neither new suite marks a thread (a WAV export mixes through
 `AudioLevelTap.Offline`, which doesn't), so the allocations were those of
 other suites' player taps running beside it, which the test's comment
 already allows for (unlike F161's four, which were its own). Severity
-1: a test that can fail on another suite's timing. *Left:* if it
-recurs, count only the test's own taps (mark by tap context, not
+1: a test that can fail on another suite's timing. Seen again on
+2026-12-29 (`run-20261229-200110.log`, 4252), beside a game holding a
+core; the run before it, of the same code, passed, as did three alone.
+*Left:* count only the test's own taps (mark by tap context, not
 thread), or gate the suite to run alone.
 
 **F181 — *(open)* The allocation test counted a fade's curve.** In the

@@ -43,18 +43,15 @@ final class InputCapture: AudioCapture {
         let wanted = uid ?? AudioDevices.defaultUID(input: true)
         guard let device = devices.first(where: { $0.uid == wanted }) ?? devices.first else { throw RecordingError.noInput }
         let input = engine.inputNode
-        if let unit = input.audioUnit {
-            var id = device.id
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioObjectID>.size))
-        }
+        input.use(device.id)
         avFormat = input.outputFormat(forBus: 0)
         guard avFormat.channelCount > 0, avFormat.sampleRate > 0 else { throw RecordingError.noInput }
         latency = AudioDevices.inputLatency(of: device.id)
     }
 
     func start(writing writer: TakeWriter) throws {
-        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: avFormat) { buffer, time in
-            writer.write(buffer.audioBufferList, frames: buffer.frameLength, hostTime: time.hostTime)
+        try engine.inputNode.installAudioTap(onBus: 0, bufferSize: 4096, format: avFormat) { buffer, time in
+            buffer.withUnsafeAudioBufferList { writer.write($0, frames: UInt32(buffer.frameLength), hostTime: time.hostTime) }
         }
         engine.prepare()
         try engine.start()
