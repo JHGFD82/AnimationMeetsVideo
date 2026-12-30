@@ -103,7 +103,7 @@ struct ClipBlockView: View {
     /// How wide the trim handles are. They are centered on the clip's
     /// edges, so half of each is outside the block, where the timeline must
     /// not take a press for the start of a lasso.
-    static let trimHandleWidth: CGFloat = 8
+    nonisolated static let trimHandleWidth: CGFloat = 8
     /// The band along the top of a clip showing pictures that holds its name.
     private static let labelBand: CGFloat = 18
     /// Narrower than this on screen, a clip is only its fill and outline:

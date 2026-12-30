@@ -4,7 +4,7 @@ import SwiftUI
 /// the top area it is also the grip for the boundary with the area above:
 /// dragging it gives one area's height to the other.
 struct AreaTitleBar: View {
-    static let height: CGFloat = 18
+    nonisolated static let height: CGFloat = 18
 
     let kind: LayerKind
     let layerCount: Int

@@ -77,7 +77,7 @@ struct TimelineFilmstrips: View {
         }
     }
 
-    private static func stripLine(_ timelineID: UUID, row: Int) -> String { "strip-\(timelineID)-\(row)" }
+    private nonisolated static func stripLine(_ timelineID: UUID, row: Int) -> String { "strip-\(timelineID)-\(row)" }
 
     private func lines() -> [Line] {
         order.compactMap { project.timeline(id: $0) }.flatMap { timeline -> [Line] in
