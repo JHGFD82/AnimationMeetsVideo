@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreMedia
 import Foundation
 import Testing
@@ -57,6 +58,47 @@ struct PatternDesignSessionTests {
 
     private func width(_ editor: Editor, _ pattern: UUID) -> Double? {
         editor.state.value.timeline(id: pattern)?.pattern?.cell.control(.cellSize)?.number.value(at: .zero).values.first
+    }
+
+    /// A loop region drawn between two edits is a step between them, and one
+    /// of the editor's once the designer has closed.
+    @Test func aLoopRegionIsAStepOfItsOwn() throws {
+        let (editor, pattern) = editor()
+        let loop = PlaybackLoop(player: AVPlayer()), duration = CMTime(value: 10, timescale: 1)
+        loop.shared = editor.state.loopRegions
+        loop.show(nil, duration: duration, frameDuration: CMTime(value: 1, timescale: 24), timelineID: pattern)
+        // As the editor's window gives them, the designer's first.
+        loop.undoPlaces = { [design = editor.design, undo = editor.undo] in
+            (design.session.map { [LoopUndo(manager: $0.draftUndo.manager, stepAdded: $0.draftUndo.stepAdded)] } ?? []) + [LoopUndo(manager: undo)]
+        }
+        editor.design.open(pattern)
+        let session = try #require(editor.design.session)
+        editor.edit(setWidth(100, of: pattern))
+        let region = LoopRegion(start: CMTime(value: 1, timescale: 1), end: CMTime(value: 3, timescale: 1))
+        loop.draw(region)
+        // The same edit again soon after would join the first.
+        editor.edit(setWidth(120, of: pattern))
+        session.undo()
+        editor.redraw()
+        #expect(width(editor, pattern) == 100 && loop.region == region)
+        session.undo()
+        editor.redraw()
+        #expect(width(editor, pattern) == 100 && loop.region == nil)
+        session.redo()
+        editor.redraw()
+        #expect(loop.region == region && !editor.undo.canUndo)
+
+        editor.design.done()
+        editor.redraw()
+        loop.undoPlacesChanged()
+        #expect(loop.region == region && editor.undo.undoActionName == "Set Loop Region")
+        // Apart from what was done to the pattern, though both were put on
+        // the editor's stack in one event.
+        editor.undo.undo()
+        #expect(loop.region == nil && width(editor, pattern) == 100)
+        #expect(editor.undo.undoActionName == "Edit Pattern")
+        editor.undo.undo()
+        #expect(editor.state.value == editor.original)
     }
 
     @Test func doneIsOneStepAndCancelNone() throws {

@@ -65,6 +65,47 @@ struct DesignMenuTests {
         return false
     }
 
+    /// ⌘Z in the Motion Designer undoes a loop region set in it, and the
+    /// editor's does once it has closed.
+    @Test func theLoopRegionIsUndoneInTheMotionDesigner() async throws {
+        let state = ProjectState(.empty)
+        let history = ProjectHistory(project: state.value)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let menu = Menu()
+        let harness = EventHarness(Host(state: state, history: history, menu: menu), size: CGSize(width: 1300, height: 900))
+        try await harness.settle(400)
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.solid, to: main)
+        let id = try #require(added).clipID
+        state.value = project
+        try await harness.settle(800)
+        try #require(menu.actions).openMotion([id])
+        try await waitUntil("the Motion Designer") { DraftCard.shown(over: harness.window) != nil }
+        try await harness.settle(300)
+
+        func region() -> LoopRegion? { state.loopRegions.region(of: main) }
+        // C: a region over the clip.
+        harness.key(code: 8, characters: "c")
+        try await waitUntil("the region") { region() != nil }
+        let set = region()
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await waitUntil("the region to be undone") { region() == nil }
+        harness.key(code: 6, characters: "z", flags: [.command, .shift])
+        try await waitUntil("the region to be done again") { region() != nil }
+        #expect(region() == set && DraftCard.shown(over: harness.window) != nil)
+
+        harness.key(code: 47, characters: ".", flags: .command)
+        try await waitUntil("the designer to close") { DraftCard.shown(over: harness.window) == nil }
+        // The editor's own, which it gives its history.
+        let undo = try #require(history.undoManager)
+        try await waitUntil("the editor's step") { undo.undoActionName == "Set Loop Region" }
+        #expect(region() == set)
+        undo.undo()
+        #expect(region() == nil)
+    }
+
     @Test func eachDesignerOpensOnTheClipSelected() async throws {
         let state = ProjectState(.empty)
         let history = ProjectHistory(project: state.value)

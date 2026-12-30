@@ -39,6 +39,51 @@ import Testing
         #expect(session.neighbours.map(\.id) == [before.id, after.id])
     }
 
+    /// A loop region drawn in the designer is undone by its own Undo, in
+    /// turn with its edits, and by the editor's once it has closed.
+    @Test func aLoopRegionIsUndoneInTurn() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let clip = TimelineClip(source: .adjustment, startOffset: .zero, trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))
+        project.timelines[0].layers = [TimelineLayer(customName: nil, kind: .video, clips: [clip])]
+        let run = try MotionRun.opening([clip.id], in: main, of: project).get()
+        let session = MotionDesignSession(run: run, project: project, playback: PlaybackModel())
+        defer { session.end() }
+        // Each registration a step, with no events to tell them apart.
+        session.undoManager.groupsByEvent = false
+        let editor = UndoManager()
+        editor.groupsByEvent = false
+        var isOpen = true
+        let loop = PlaybackLoop(player: AVPlayer())
+        loop.shared = LoopRegions()
+        loop.show(nil, duration: CMTime(value: 10, timescale: 1), frameDuration: CMTime(value: 1, timescale: 24), timelineID: main)
+        loop.undoPlaces = {
+            (isOpen ? [LoopUndo(manager: session.undoManager, stepAdded: session.noteOtherStep)] : []) + [LoopUndo(manager: editor)]
+        }
+        #expect(!session.canUndo)
+        let region = LoopRegion(start: CMTime(value: 1, timescale: 1), end: CMTime(value: 3, timescale: 1))
+        loop.draw(region)
+        #expect(session.canUndo)
+        session.undoManager.beginUndoGrouping()
+        session.beginDrag()
+        session.dragPiece(clip.id, by: CMTime(value: 1, timescale: 1))
+        session.endDrag("Move Clip")
+        session.undoManager.endUndoGrouping()
+
+        session.undo()
+        #expect(loop.region == region && session.canRedo)
+        session.undo()
+        #expect(loop.region == nil && !session.canUndo)
+        session.redo()
+        #expect(loop.region == region && !editor.canUndo)
+
+        isOpen = false
+        loop.undoPlacesChanged()
+        #expect(loop.region == region && editor.undoActionName == "Set Loop Region")
+        editor.undo()
+        #expect(loop.region == nil)
+    }
+
     @Test func editsReachTheProjectAsTheyAreMade() throws {
         var project = EditingProject.empty
         let clip = TimelineClip(source: .adjustment, startOffset: CMTime(value: 2, timescale: 1), trimStart: .zero, trimEnd: CMTime(value: 4, timescale: 1))

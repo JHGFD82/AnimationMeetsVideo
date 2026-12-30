@@ -505,7 +505,7 @@ that one is back and off again.
   window's, with the project's (`undoPlaces`).
 - A designer's stack goes as it closes, and the region stays, Cancel or
   Done: what the designer changed of it becomes one step on the stack
-  under it (`undoPlacesChanged`), as its edits do.
+  under it (`undoPlacesChanged`), as its edits do, and apart from theirs.
 - Undone, it is undone in every player on the timeline
   (`LoopRegions.restore`). One that is playing goes to the region's start
   if it is outside it.

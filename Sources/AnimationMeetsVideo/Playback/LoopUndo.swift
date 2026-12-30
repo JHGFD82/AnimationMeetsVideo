@@ -8,6 +8,15 @@ struct LoopUndo {
     /// Told a step went on or came off, for what else keeps count of the
     /// stack: its next edit must not merge into the one before this step.
     var stepAdded: () -> Void = {}
+
+    /// Has the next step not join one put on in the same event, as a
+    /// designer's edits are when it closes: undone together, they went
+    /// under the region's name.
+    @MainActor func beginStep() {
+        guard manager.groupsByEvent, manager.groupingLevel == 1, !manager.isUndoing, !manager.isRedoing else { return }
+        manager.endUndoGrouping()
+        manager.beginUndoGrouping()
+    }
 }
 
 extension LoopRegions {
@@ -72,6 +81,7 @@ extension PlaybackLoop {
                 if places.count > 1, draftedRegions[ObjectIdentifier(place.manager)]?[timelineID] == nil {
                     draftedRegions[ObjectIdentifier(place.manager), default: [:]][timelineID] = was
                 }
+                place.beginStep()
                 shared.registerUndo(restoring: was.region, in: timelineID, named: was.name, on: place)
             }
         }

@@ -123,6 +123,26 @@ struct PatternDesignerMenuTests {
         #expect(editor.state.timelineLocks.isEmpty)
     }
 
+    /// ⌘Z in the designer undoes a loop region set in it.
+    @Test func theLoopRegionIsUndoneInIt() async throws {
+        let editor = Editor()
+        try await editor.harness.settle(400)
+        var (project, pattern) = PatternSetupTests.project()
+        _ = project.addPieces([.timeline(pattern, from: .zero, to: CMTime(value: 5, timescale: 1))], intoTimeline: project.rootTimelineID)
+        editor.state.value = project
+        try await editor.harness.settle(800)
+        let found = try await editor.pick(["Edit in Pattern Designer"])
+        #expect(found, "no clip menu with the item")
+
+        func region() -> LoopRegion? { editor.state.loopRegions.region(of: pattern) }
+        try await editor.key("c", code: 8, [])
+        let set = try #require(region())
+        try await editor.key("z", code: 6)
+        #expect(region() == nil)
+        try await editor.key("z", code: 6, [.command, .shift])
+        #expect(region() == set && editor.card != nil)
+    }
+
     @Test func aPatternIsMadeFromAClipAndCancelLeavesIt() async throws {
         let editor = Editor()
         try await editor.harness.settle(400)
