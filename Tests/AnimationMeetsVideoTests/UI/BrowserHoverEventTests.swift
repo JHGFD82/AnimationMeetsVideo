@@ -271,8 +271,8 @@ struct BrowserHoverEventTests {
             }
             try await waitUntil("\(target.name) drawn for the viewer") { skim.player.currentItem?.videoComposition != nil }
         }
-        #expect(seen.count == 3)
-        #expect(seen.count { $0.base is ShapeTileID } == 2 && seen.count { $0.base is TimelineStripID } == 1)
+        #expect(seen.count == 4)
+        #expect(seen.count { $0.base is ShapeTileID } == 3 && seen.count { $0.base is TimelineStripID } == 1)
 
         harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
         #expect(!skim.isActive, "a tile is still shown with the pointer over the viewer")
