@@ -52,6 +52,55 @@ import Testing
         #expect(found.overlap(with: InkFigure.matte(outline)) > 0.96)
     }
 
+    /// A dark thing on a dark ground, with a step between them no stronger
+    /// than `step`, and the share of its edge that counts as a line.
+    private func foundOfAStep(_ step: Int, sensitivity: Double) -> Double {
+        let width = 200, height = 120, edge = 100
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                for channel in 0..<3 { pixels[(y * width + x) * 4 + channel] = UInt8(x < edge ? 40 : 40 + step) }
+            }
+        }
+        let trace = InkTrace(
+            SubjectPicture(width: width, height: height, pixels: pixels), tuning: InkTrace.Tuning(sensitivity: sensitivity)
+        )
+        return trace.share(of: (20..<100).map { SIMD2(Int32(edge), Int32($0)) })
+    }
+
+    /// Sensitivity says how faint an edge counts: one of 12 levels, as
+    /// dark hair on a dark ground has, only when it is turned up, and one
+    /// of 40 until it is turned down.
+    @Test func sensitivitySaysHowFaintALineCounts() {
+        #expect(foundOfAStep(12, sensitivity: 0.5) == 0)
+        #expect(foundOfAStep(12, sensitivity: 1) == 1)
+        #expect(foundOfAStep(40, sensitivity: 0.5) == 1)
+        #expect(foundOfAStep(40, sensitivity: 0) == 0)
+        #expect(InkTrace.Tuning().faintest == 36)
+    }
+
+    /// A point put beside a line is gone to and left again, not reached by
+    /// a spur from the line and back.
+    @Test func aPointOffTheLineIsGoneThroughWithoutASpur() throws {
+        // A level line across the picture at 60, and a point 14 under it.
+        let width = 240, height = 120
+        var pixels = [UInt8](repeating: 230, count: width * height * 4)
+        for y in 59...61 { for x in 0..<width { for channel in 0..<3 { pixels[(y * width + x) * 4 + channel] = 0 } } }
+        let trace = InkTrace(SubjectPicture(width: width, height: height, pixels: pixels))
+        let start = CGPoint(x: 20, y: 60), off = CGPoint(x: 120, y: 74), end = CGPoint(x: 220, y: 60)
+        #expect(trace.fixed(near: off, reach: 4) == off)
+        func along(_ a: CGPoint, _ b: CGPoint) -> [CGPoint] {
+            (1..<20).map { CGPoint(x: a.x + (b.x - a.x) * Double($0) / 20, y: a.y + (b.y - a.y) * Double($0) / 20) }
+        }
+        let there = try #require(trace.way(from: start, by: along(start, off), to: off, reach: 24))
+        let back = try #require(trace.way(from: off, by: along(off, end), to: end, reach: 24))
+        #expect(there.last == SIMD2(120, 74) && back.first == SIMD2(120, 74))
+        // Where each leaves the line, well apart: a spur would leave and
+        // come back at one place.
+        let leaves = there.last { $0.y <= 61 }?.x ?? 0, returns = back.first { $0.y <= 61 }?.x ?? 0
+        #expect(returns - leaves >= 14, "\(leaves) to \(returns)")
+    }
+
     @Test func theRestOfTheWayRoundIsFound() throws {
         let outline = InkFigure.outline(), trace = InkTrace(InkFigure.picture(InkFigure.image()))
         let part = Array(InkFigure.drag(outline, off: 5).prefix(30))

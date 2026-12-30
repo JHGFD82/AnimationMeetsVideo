@@ -182,13 +182,18 @@ extension TraceTool {
 
     // MARK: Lasso
 
-    /// A freehand loop as a path of few points, kept within a pixel and a
-    /// half of the hand's own line; nil when it goes round nothing. In the
+    /// How far from the hand's own line a lasso's path may be, in pixels:
+    /// more is smoother, with fewer points.
+    static let smoothings: ClosedRange<Double> = 0.5...12
+    static let defaultSmoothing = 1.5
+
+    /// A freehand loop as a path of few points, kept within `smoothing` of
+    /// the hand's own line; nil when it goes round nothing. In the
     /// picture's pixels, as `drag` is.
-    static func path(lassoing drag: [CGPoint]) -> FreePath? {
+    static func path(lassoing drag: [CGPoint], smoothing: Double = defaultSmoothing) -> FreePath? {
         let loop = evened(drag)
         guard loop.count >= 12 else { return nil }
-        let path = OutlineFitting.fitted(loop, tolerance: 1.5)
+        let path = OutlineFitting.fitted(loop, tolerance: smoothing)
         return path.vertices.count >= 3 ? path : nil
     }
 

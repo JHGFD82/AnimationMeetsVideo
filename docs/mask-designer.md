@@ -142,7 +142,9 @@ held as it begins, as in Photoshop:
 - A marquee is a Box or Ellipse Mask, upright on the screen as it was
   dragged, whatever the clip is turned by, with hard edges.
 - A lasso's line is fitted to few points with tangents, within a pixel
-  and a half, to be adjusted by hand. Escape drops a drag in progress.
+  and a half, to be adjusted by hand. **Smoothing**, in the Tool Options,
+  is that distance: up to 12 pixels, for a hand that shakes. Escape drops
+  a drag in progress.
 - The pen and Subject Mask's clicks keep their own uses of Option and
   Shift, so for the pen the way comes from the control alone: a new mask
   begun with a Combined Mask picked is a part of it.
@@ -164,8 +166,10 @@ again on the first point and everything within the lines is selected,
 whatever is drawn inside.
 
 - **Clicks fix points.** A click starts the outline, and each one after
-  fixes a point on the line nearest it, at a corner or a sharp turn (a
-  lock of hair's tip): the way goes through it, so a hairpin's two sides
+  fixes a point where it is clicked, at a corner or a sharp turn (a lock
+  of hair's tip), moved only onto a line within **Click Snap** of there (4
+  points of the screen, up to 20, or Off; a dot at the pointer shows where
+  it lands): the way goes through it, so a hairpin's two sides
   are both kept. Between clicks nothing is fixed: the line from the last
   point follows the pointer, drawn bright, and moving back over a stretch
   redraws it. A click on the first point (a ring shows when it is near)
@@ -196,6 +200,16 @@ whatever is drawn inside.
   loop and come along. That is what tells it from a wand, which stops at
   the first line it meets. A gap to see through, as between arm and
   waist, is traced too, as a Subtract.
+- **The Tool Options** (the button beside the tools) hold how it traces,
+  remembered per Mac: **Sensitivity**, **Reach** (as [ and ]), **Click
+  Snap**, **Widest Line** and **Edge**, with **Reset**, and Snap Mask to Lines.
+- **Sensitivity** is how faint a line may be. Turned up it finds a step
+  between two dark colors, as dark hair on a dark ground; turned down it
+  keeps to strong ink where the picture is busy. **Show Lines Found**
+  colors what counts over the picture, as dragging Sensitivity does
+  meanwhile, so it needn't be guessed. On one dark still, all the way up
+  put 92% of a careful trace on lines, from 73%, and made a loose one
+  (20 pixels off) worse: with more to follow, a smaller Reach helps.
 - **Edge** says which side of the line is cut: **With Line** (the
   default: the outline goes with the object, as Subject Mask's does),
   **Middle** or **Without Line**. **Widest Line**, beside it, is how

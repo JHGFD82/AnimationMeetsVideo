@@ -48,6 +48,15 @@ enum Preferences {
     static let colorScope = "colorScope"
     /// Which side of the line a trace ends on: an `InkTrace.Edge`.
     static let traceEdge = "traceEdge"
+    /// How faint a line may be to be traced, 0...1
+    /// (`InkTrace.Tuning.sensitivity`).
+    static let traceSensitivity = "traceSensitivity"
+    /// How far a click of Trace moves onto a line, in points of the screen
+    /// (`TraceTool.snaps`).
+    static let traceClickSnap = "traceClickSnap"
+    /// How loosely a lasso's line is followed, in pixels
+    /// (`MaskDrawing.smoothings`).
+    static let lassoSmoothing = "lassoSmoothing"
     /// The widest line traced, in pixels of a frame 1080 high.
     static let traceLineWidth = "traceLineWidth"
 

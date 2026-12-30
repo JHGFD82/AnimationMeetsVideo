@@ -697,7 +697,11 @@ The rail's controls are one view (`ViewerControls`), the same on the
 external display's bar. Where they don't fit they are collected a step at
 a time, never squeezed: the tools into a menu showing the one picked, then
 Show Handles, Snapping, the preview options and the quality into another,
-then what the tool can be told (`ViewerToolOptions`) into a popover. The
+then what the tool is told into its options. Beside the tools, at any
+width, is the **Tool Options** button (`ViewerToolSettings`): everything
+the tool picked can be told, by name, in a popover. Only what changes from
+one drag to the next (`ViewerToolOptions`: the pen's Shape or Mask, how a
+new shape joins, the brush's way and size) is also in the rail. The
 time keeps its one line, and a click on it types where to go
 (`ViewerTimecode`): a timecode with fields left out or run over (`:12`,
 `3:`, `0:48`), amounts with their units (`3m 2s`, `20f`, `1.5s`) or a

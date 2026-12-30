@@ -6,8 +6,9 @@ import SwiftUI
 ///
 /// Where there isn't room for all of them they are collected, a step at a
 /// time (`Step`), rather than squeezed: the tools into a menu, then the
-/// switches and the quality into another, then what the tool can be told
-/// into a popover. The time keeps its room throughout.
+/// switches and the quality into another, then what the tool is told into
+/// its options, whose button is there at any width. The time keeps its room
+/// throughout.
 struct ViewerControls: View {
     /// How far the controls are collected, from the widest.
     enum Step: CaseIterable { case all, toolMenu, menus, smallest }
@@ -74,12 +75,11 @@ struct ViewerControls: View {
         if let handles {
             HStack(spacing: Design.Space.close) {
                 ViewerToolPicker(state: handles.state, offersTape: tape != nil, isMenu: step != .all)
-                if ViewerToolOptions.has(handles.state.tool) {
-                    if step == .smallest {
-                        optionsButton(handles.state)
-                    } else {
-                        ViewerToolOptions(state: handles.state, tape: tape, isMeasured: isMeasured)
-                    }
+                if step != .smallest, ViewerToolOptions.has(handles.state.tool) {
+                    ViewerToolOptions(state: handles.state, tape: tape, isMeasured: isMeasured)
+                }
+                if ViewerToolSettings.has(handles.state.tool) || step == .smallest && ViewerToolOptions.has(handles.state.tool) {
+                    optionsButton(handles.state)
                 }
             }
         }
@@ -179,12 +179,10 @@ struct ViewerControls: View {
     private func optionsButton(_ state: ViewerCanvasState) -> some View {
         Button { showsOptions.toggle() } label: { Image(systemName: "slider.horizontal.3") }
             .buttonStyle(.icon)
-            .help("\(state.tool.name)'s options")
+            .help("\(state.tool.name) Options")
             .accessibilityLabel("\(state.tool.name) Options")
             .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
-                ViewerToolOptions(state: state, tape: tape)
-                    .padding(Design.Space.group)
-                    .preferredColorScheme(.dark)
+                ViewerToolSettings(state: state, tape: tape)
             }
     }
 }

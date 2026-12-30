@@ -2241,6 +2241,26 @@ struct UISnapshots {
         )
     }
 
+    /// The Tool Options of each tool that has any.
+    @Test func toolOptions() throws {
+        let kinds: [ViewerTool] = [.trace, .pen, .lasso, .marquee, .shape, .brush]
+        try SnapshotSupport.render(
+            HStack(alignment: .top, spacing: 12) {
+                ForEach([[kinds[0]], [kinds[1], kinds[2]], [kinds[3], kinds[4], kinds[5]]], id: \.self) { column in
+                    VStack(spacing: 12) {
+                        ForEach(column, id: \.self) { tool in
+                            let state = ViewerCanvasState()
+                            ViewerToolSettings(state: state).onAppear { state.pick(tool) }
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .background(Design.Surface.base.color),
+            "tool-options", size: CGSize(width: 900, height: 420)
+        )
+    }
+
     /// Trace over a drawn figure: an outline traced most of the way, the
     /// rest found and dashed; one carried from another drawing that isn't
     /// sure; and the mask's own once it is kept.

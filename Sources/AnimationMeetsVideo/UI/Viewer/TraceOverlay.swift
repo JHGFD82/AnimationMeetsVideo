@@ -21,6 +21,9 @@ struct TraceOverlay: View {
 
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
     @AppStorage(Preferences.traceReach) private var storedReach = TraceTool.defaultReach
+    @AppStorage(Preferences.traceClickSnap) private var storedSnap = TraceTool.defaultSnap
+    @AppStorage(Preferences.traceSensitivity) private var sensitivity = InkTrace.defaultSensitivity
+    @AppStorage(Preferences.traceLineWidth) private var lineWidth = InkTrace.defaultLineWidth
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
     @Environment(ActivePanel.self) private var activePanel: ActivePanel?
@@ -46,6 +49,10 @@ struct TraceOverlay: View {
     private var model: TraceModel { source.state.trace }
     private var project: EditingProject { source.project.wrappedValue }
     private var reach: Double { TraceTool.held(storedReach) }
+    /// How far a click moves onto a line, in the picture's pixels.
+    private var clickSnap: Double {
+        min(reach, storedSnap.clamped(between: TraceTool.snaps.lowerBound, and: TraceTool.snaps.upperBound) / max(mapping.pointsPerPixel, 1e-6))
+    }
 
     /// Paused on the timeline's picture, as the pen needs.
     private var isLive: Bool {
@@ -76,6 +83,21 @@ struct TraceOverlay: View {
         var isLive: Bool
         var clipID: UUID?
         var effectID: UUID?
+    }
+
+    private var place: Place {
+        Place(time: time, isLive: isLive, clipID: source.selection?.timelineClipID, effectID: source.effectsState.selectedEffectID)
+    }
+
+    /// What the lines shown over the picture depend on; nil shows none.
+    private struct Lines: Equatable {
+        var place: Place
+        var tuning: InkTrace.Tuning
+    }
+
+    private var lines: Lines? {
+        guard isLive, model.showsLines || model.isTuning else { return nil }
+        return Lines(place: place, tuning: InkTrace.Tuning(lineWidth: lineWidth, sensitivity: sensitivity))
     }
 
     var body: some View {
@@ -126,10 +148,14 @@ struct TraceOverlay: View {
             undoTitle: { model.canUndo(at: time) ? "Undo Trace Click" : nil }, redoTitle: { model.canRedo(at: time) ? "Redo Trace Click" : nil }
         ))
         // The picture and its lines are ready by the time a click needs them.
-        .task(id: Place(time: time, isLive: live, clipID: source.selection?.timelineClipID, effectID: source.effectsState.selectedEffectID)) {
+        .task(id: place) {
             // real time: the playhead rests before its frame is read.
             guard live, (try? await Task.sleep(for: .milliseconds(120))) != nil, let aim = self.aim else { return }
             await model.prepare(aim, timelineID: source.timelineID, at: time)
+        }
+        .task(id: lines) {
+            guard lines != nil, let aim = self.aim else { return model.hideLines() }
+            await model.showLines(aim, timelineID: source.timelineID, at: time)
         }
         .onChange(of: model.request) { _, request in
             guard let request else { return }
@@ -179,6 +205,20 @@ struct TraceOverlay: View {
             path.addLines(points.map { mapping.toView(aim.toFrame($0)) })
             return path
         }
+        if let shown = model.shownLines, shown.time == time, let aim {
+            // The picture's corners in the view say how it lies there.
+            let size = CGSize(width: shown.image.width, height: shown.image.height)
+            let o = mapping.toView(aim.toFrame(.zero)), x = mapping.toView(aim.toFrame(CGPoint(x: size.width, y: 0)))
+            let y = mapping.toView(aim.toFrame(CGPoint(x: 0, y: size.height)))
+            var over = context
+            over.concatenate(CGAffineTransform(
+                a: (x.x - o.x) / size.width, b: (x.y - o.y) / size.width, c: (y.x - o.x) / size.height, d: (y.y - o.y) / size.height,
+                tx: o.x, ty: o.y
+            ))
+            let rect = CGRect(origin: .zero, size: size)
+            over.clipToLayer { $0.draw(Image(decorative: shown.image, scale: 1), in: rect) }
+            over.fill(Path(rect), with: .color(color.opacity(0.85)))
+        }
         if let proposal {
             // Its two ends met, whichever part they are in.
             var rest = proposal.rest
@@ -207,6 +247,13 @@ struct TraceOverlay: View {
                 PathDrawing.closingRing(at: view(first, aim), color: color, in: &context)
             }
         }
+        if let pointer, let at = aim.flatMap({ picture(pointer, $0) }), let lands = model.landing(of: at, at: time, snap: clickSnap) {
+            // Where a click here puts its point.
+            let spot = view(lands, aim), side = 5.0
+            let mark = Path(ellipseIn: CGRect(x: spot.x - side / 2, y: spot.y - side / 2, width: side, height: side))
+            context.fill(mark, with: .color(color))
+            context.stroke(mark, with: .color(.white), lineWidth: 1)
+        }
         if let pointer {
             let width = 2 * (brush?.reach ?? reach) * mapping.pointsPerPixel
             let circle = Path(ellipseIn: CGRect(x: pointer.x - width / 2, y: pointer.y - width / 2, width: width, height: width))
@@ -216,7 +263,7 @@ struct TraceOverlay: View {
     }
 
     /// How near its first point a click closes an outline, in view points.
-    private var closing: Double { max(12, reach * mapping.pointsPerPixel) }
+    private var closing: Double { 12 }
 
     /// A place in the picture, in the view.
     private func view(_ point: CGPoint, _ aim: TraceTool.Aim?) -> CGPoint {
@@ -295,7 +342,7 @@ struct TraceOverlay: View {
         guard let aim, let at = picture(location, aim) else { return }
         let earlier = carriedFrom
         model.click(
-            count >= 2 ? .double : .single, at: at, aim: aim, timelineID: source.timelineID, at: time, reach: reach,
+            count >= 2 ? .double : .single, at: at, aim: aim, timelineID: source.timelineID, at: time, reach: reach, snap: clickSnap,
             closing: closing / max(mapping.pointsPerPixel, 1e-6),
             onLoop: { path, _ in keep(path, from: earlier) }, onNothing: { show(notice: $0) }
         )
@@ -449,15 +496,10 @@ struct TraceOverlay: View {
     }
 }
 
-/// Trace's controls in the viewer's rail: which side of the line it ends
-/// on, how far it looks for lines and how wide they are, and what to do
-/// with the outline found.
+/// Trace's controls in the viewer's rail: taking the outline shown, and the
+/// next drawing. How it traces is in the Tool Options (`TraceSettings`).
 struct TraceControls: View {
     let model: TraceModel
-
-    @AppStorage(Preferences.traceEdge) private var edge = InkTrace.Edge.withLine
-    @AppStorage(Preferences.traceReach) private var storedReach = TraceTool.defaultReach
-    @AppStorage(Preferences.traceLineWidth) private var lineWidth = InkTrace.defaultLineWidth
 
     var body: some View {
         HStack(spacing: Design.Space.close) {
@@ -472,35 +514,6 @@ struct TraceControls: View {
                 Button("Next Drawing") { model.request = .next }
                     .help("Find the mask's outline on the next drawing")
             }
-            Menu {
-                Picker("Edge", selection: $edge) {
-                    ForEach(InkTrace.Edge.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.inline)
-                Picker("Widest Line", selection: $lineWidth) {
-                    Text("Fine (4 px)").tag(4.0)
-                    Text("Normal (8 px)").tag(InkTrace.defaultLineWidth)
-                    Text("Bold (16 px)").tag(16.0)
-                    Text("Heavy (28 px)").tag(28.0)
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Button("Snap Mask to Lines") { model.request = .snap }
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("Which side of the line the mask ends on, and how wide the lines are")
-            .accessibilityLabel("Trace Settings")
-            .accessibilityValue(edge.name)
-            Slider(
-                value: Binding(get: { TraceTool.held(storedReach) }, set: { storedReach = TraceTool.held($0) }), in: TraceTool.reaches
-            )
-            .frame(width: 70)
-            .help("How far from the pointer a line is looked for, and how much moving back over the line redraws it, in the frame's pixels: [ and ] change it while the viewer is active")
-            .accessibilityLabel("Trace Reach")
-            .accessibilityValue("\(Int(TraceTool.held(storedReach))) pixels")
         }
         .controlSize(.small)
         .disabled(model.isWorking)

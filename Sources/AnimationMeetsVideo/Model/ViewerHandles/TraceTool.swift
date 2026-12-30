@@ -10,6 +10,12 @@ enum TraceTool {
     static let reaches: ClosedRange<Double> = 6...80
     static let defaultReach = 24.0
 
+    /// How far a click moves onto a line, in points of the screen, so
+    /// zooming in places it as finely as it looks: none leaves every point
+    /// where it is clicked.
+    static let snaps: ClosedRange<Double> = 0...20
+    static let defaultSnap = 4.0
+
     static func held(_ reach: Double) -> Double {
         guard reach.isFinite else { return defaultReach }
         return reach.rounded().clamped(between: reaches.lowerBound, and: reaches.upperBound)

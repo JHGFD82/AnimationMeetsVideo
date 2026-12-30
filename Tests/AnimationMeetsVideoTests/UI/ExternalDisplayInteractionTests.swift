@@ -258,6 +258,15 @@ struct ExternalDisplayInteractionTests {
             #expect(window.level.rawValue > NSWindow.Level.mainMenu.rawValue)
             #expect(window.level.rawValue < NSWindow.Level.popUpMenu.rawValue)
             #expect(window.level.rawValue > Int(CGWindowLevelForKey(.dockWindow)))
+            // A popover from its bar is over it too.
+            let popover = NSPopover(), shown = NSViewController()
+            shown.view = NSView(frame: CGRect(x: 0, y: 0, width: 80, height: 40))
+            popover.contentViewController = shown
+            popover.show(relativeTo: CGRect(x: 100, y: 100, width: 10, height: 10), of: try #require(window.contentView), preferredEdge: .maxY)
+            let over = try #require(shown.view.window)
+            #expect(over.level.rawValue >= window.level.rawValue)
+            #expect(over.parent === window)
+            popover.close()
             NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
             #expect(window.level == .normal)
         }

@@ -13,6 +13,7 @@ struct MaskDrawingOverlay: View {
     let showsOtherPicture: Bool
 
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
+    @AppStorage(Preferences.lassoSmoothing) private var smoothing = TraceTool.defaultSmoothing
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
     /// The drag so far, in view points: a marquee's two corners, or a
@@ -145,7 +146,7 @@ struct MaskDrawingOverlay: View {
         guard !dead, drawn.count > 1, let a = drawn.first, let b = drawn.last else { return }
         guard case .success(let aim) = TraceTool.aim(in: project, setting, adding: join) else { return }
         if isLasso {
-            guard let path = TraceTool.path(lassoing: drawn.compactMap { aim.toPicture(mapping.toFrame($0)) }) else { return }
+            guard let path = TraceTool.path(lassoing: drawn.compactMap { aim.toPicture(mapping.toFrame($0)) }, smoothing: smoothing) else { return }
             keep(TraceTool.project(of: aim, tracing: path, timelineID: source.timelineID), aim)
         } else {
             // A click isn't a marquee.

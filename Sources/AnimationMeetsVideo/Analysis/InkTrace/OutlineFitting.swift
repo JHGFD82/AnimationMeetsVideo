@@ -26,7 +26,7 @@ extension InkTrace {
         // The loop may run along either side of the line, so most of
         // its width is looked over. Every other step goes to the
         // corners too, which keeps the reach about the same all round.
-        let steps = max(1, Int((lineWidth * Double(height) / 1080 * 0.75).rounded()))
+        let steps = max(1, Int((tuning.lineWidth * Double(height) / 1080 * 0.75).rounded()))
         for step in 0..<steps {
             var next: [(at: Int, least: UInt8)] = []
             for (i, least) in front {

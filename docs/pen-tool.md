@@ -31,8 +31,10 @@ brings the free paths that [graphic-layers.md](graphic-layers.md) and
   or the timeline has the keys (left alone while text is typed). The
   timeline's own tools keep A, B and Y.
 - Beside the picker, while the pen is picked: **Shape | Mask**, which
-  says what a new path becomes, and a color well for the
-  [path color](#the-path-color).
+  says what a new path becomes. The **Tool Options** button beside it
+  has that too, with a color well for the
+  [path color](#the-path-color)
+  ([viewer-handles.md](viewer-handles.md)).
 - **The pen shows its handles whatever Show Handles says.** Picking it
   is asking for them. The arrow goes back to the preference.
 - The pen draws only where handles could show: the viewer paused on the
@@ -444,8 +446,8 @@ turned on) and Cancel Path.
   `ViewerCanvas` already owns the pinch and the scroll; the hand's drag
   goes through the same `framing.apply(mapping.scrolled(by:))`.
 - **`ViewerToolPicker`** (`UI/Viewer/`) in `ViewerPanel`'s rail and the
-  external display's bar, with the Shape | Mask choice and the
-  color well. **P** is taken by `ViewerCanvas`'s key monitor, beside
+  external display's bar, with the Shape | Mask choice; the color well
+  is in Tool Options (`ViewerToolSettings`). **P** is taken by `ViewerCanvas`'s key monitor, beside
   the zoom keys.
 - **Effects**: the kinds, controls and library order in
   `BuiltInEffects`; `EffectRegistry` (`ControlDefinition.isPath`); the
