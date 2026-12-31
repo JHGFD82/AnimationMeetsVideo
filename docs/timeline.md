@@ -322,19 +322,19 @@ fade in between 6 and 16 points a frame rather than appearing at once,
 and lines on whole seconds are a little stronger than the rest.
 
 A cut goes on a frame, so a beat that falls between two frames can't be
-cut on exactly. For each such beat a faint wash in the beat colour runs
-from the beat to the frame it goes on (see [Snapping](#snapping)), and
-that frame's line is drawn in the beat colour: it shows which way, and by
-how much, a cut snapped to the beat sits off it, so one can choose that frame or the one on the
-beat's other side. A beat within a thousandth of a frame of one has no
+cut on exactly. The beat's line through the areas so stands on the frame
+the beat goes on (see [Snapping](#snapping)), where the cut goes, and a
+faint wash in the beat colour runs from it to the beat itself: it shows
+which way, and by how much, a cut snapped to the beat sits off it, so one
+can choose that frame or the one on the beat's other side. A beat within a thousandth of a frame of one has no
 wash. Only the beats drawn at the zoom get one.
 
 In the ruler, such a beat's tick is a triangle rather than a line
-(`BeatMarkerOverlay.tickShape`): upright on the beat, its slope running
-down to a point on the ruler's foot at the frame it goes on. It leans the
-way a cut snapped to the beat goes, so whether that frame is before or after
-the beat reads at a glance, at any zoom where the two are a point or more
-apart. A beat on a frame, or nearer one than that, keeps its straight
+(`BeatMarkerOverlay.tickShape`): upright on the frame it goes on, its
+tall side in line with the beat's line below, and its slope running down
+to a point on the ruler's foot at the beat. The tall side is where to cut;
+the point only says where the sound is, and is seen at any zoom where the
+two are a point or more apart. A beat on a frame, or nearer one than that, keeps its straight
 tick.
 
 ## Playhead

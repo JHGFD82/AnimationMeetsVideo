@@ -297,7 +297,7 @@ the clips' edges) as on the timeline. A beat gives the frame it goes on
 by the project's setting (`BeatFraming`; see
 [timeline.md](timeline.md#snapping)), not its own time between frames: a
 picture put there would be seen only on the frame after. The music lane
-draws the ruler's triangles along its foot, pointing to those frames. A
+draws the ruler's triangles along its foot, upright on those frames. A
 toggle turns the beat markers
 off, as the timeline's view options do; like the timeline's choice, it
 is remembered between launches (`Preferences.motionDesignerShowsBeats`).

@@ -630,8 +630,8 @@ struct UISnapshots {
     /// title and the actions.
     /// The track area zoomed in to 20 points a frame at 24 fps, over three
     /// beats at 123 bpm: the first on a frame, the other two between
-    /// frames, each washed over to the frame a cut on it would go to. A
-    /// clip's edge sits on the second beat's frame: the one before it,
+    /// frames, each line on the frame a cut on it goes to, washed over to
+    /// the beat, and its triangle upright there. A clip's edge sits on the second beat's frame: the one before it,
     /// though the next is nearer.
     @Test func timelineFrameGrid() throws {
         let rulerHeight: CGFloat = 30, height: CGFloat = 200, width: CGFloat = 640
