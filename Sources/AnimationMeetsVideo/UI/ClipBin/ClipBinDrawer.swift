@@ -109,23 +109,31 @@ struct ClipBinDrawer: View {
                 .foregroundStyle(Design.textTertiary)
                 .multilineTextAlignment(.center)
         } else {
-            let tall = ClipBinMetrics.thumbnailHeight(inDrawer: height, scrollBar: ClipBinMetrics.scrollBar)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: Design.Space.close) {
-                        ForEach(items) { item in
-                            cell(item, height: tall, order: order)
+            let scrollBar = ClipBinMetrics.scrollBar
+            let tall = ClipBinMetrics.thumbnailHeight(inDrawer: height, scrollBar: scrollBar)
+            GeometryReader { geometry in
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: Design.Space.close) {
+                            ForEach(items) { item in
+                                cell(item, height: tall, order: order)
+                            }
                         }
+                        .frame(height: tall)
+                        .padding(ClipBinMetrics.padding)
+                        // A scroll bar that always shows does so only for a
+                        // row wider than its view: without the point more,
+                        // few clips had none, and the row moved up as one
+                        // more brought it in.
+                        .frame(minWidth: scrollBar > 0 ? geometry.size.width + 1 : 0, alignment: .leading)
                     }
-                    .frame(height: tall)
-                    .padding(ClipBinMetrics.padding)
-                }
-                // From the start too: the row is made anew for the first
-                // clip put in an empty bin.
-                .onChange(of: showing, initial: true) { _, id in
-                    guard let id else { return }
-                    proxy.scrollTo(id)
-                    showing = nil
+                    // From the start too: the row is made anew for the first
+                    // clip put in an empty bin.
+                    .onChange(of: showing, initial: true) { _, id in
+                        guard let id else { return }
+                        proxy.scrollTo(id)
+                        showing = nil
+                    }
                 }
             }
         }
