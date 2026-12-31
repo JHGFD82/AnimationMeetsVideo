@@ -61,9 +61,12 @@ per project:
   and throw away what the player had buffered. Instead, once a paused
   player has settled on a frame, that frame is drawn again at full size
   from the frames the player decoded for it (`FrameRedrawer`, see "The
-  viewer's picture" below), and the smaller one is never shown. Scrubbing
-  shows the smaller size until it stops. While Auto is below full, the
-  menu shows ½ or ¼.
+  viewer's picture" below), and the smaller one is never shown. A stretch
+  that plays from its render is drawn again too, the render as it is: a
+  render plays only while it holds the values there are now, and only an
+  edit needs the clips instead. Scrubbing shows the smaller size until it
+  stops, but for a picture that holds still (see "Over a still" below).
+  While Auto is below full, the menu shows ½ or ¼.
 
 Within a size, what a playing frame draws follows how heavy frames are:
 the compositor tells `RenderMeter` how long each playing frame took
@@ -331,6 +334,32 @@ every step. So, as Final Cut and Premiere scrub:
 - Tested on its own (`ScrubPacingTests`) and with a player
   (`PlaybackSkimTests`: a fast drag lands exactly, play after one starts
   exactly).
+
+### Over a still
+
+A freeze frame, a title or a shape that isn't changing is one picture for
+as long as it lasts, drawn without decoding any footage. Treated as
+footage under a fast drag, it went soft for as long as the drag lasted:
+a kept frame of the scrub cache (640 pixels across) or, with Auto below
+full, one drawn at ½ or ¼, then sharp again 100 ms after the drag. On
+moving footage the same softening goes by unseen; on a still nothing else
+changes, so it was all there was to see. So `PlaybackModel.show` asks the
+stretch under the playhead (`HeldPicture.swift`):
+
+- **`holdsStill(at:)`**: nothing in the frame is read from a track, and
+  none of it is animated then. Its first move seeks exactly however fast
+  the drag, and at a smaller size the frame is drawn again at full size
+  before it is shown.
+- **`showsOnePicture(at:and:)`**: both moments draw the same picture. A
+  move to another moment of the picture on screen seeks and draws
+  nothing, and that picture stays; the player catches up once the moves
+  rest. So a drag over a still costs less than it did, not more: nothing
+  is rendered over and over to keep it sharp.
+- In doubt the answer is no (footage under the still, a keyframe, an
+  effect that changes with time, trails), and the drag goes as over
+  footage.
+- An edit, a new item, playing or another preview size lets go of the
+  picture kept. Tested in `StillScrubTests`.
 
 ### Scrub cache
 

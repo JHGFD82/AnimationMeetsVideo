@@ -78,6 +78,8 @@ struct PreviewGovernor {
     private var lastChange = -Double.infinity
     private var behindSamples = 0
 
+    init(level: PreviewLevel = .full) { self.level = level }
+
     /// Samples this soon after playing starts or the level changes are
     /// ignored, since the player fills its buffer in a burst then.
     static let settleSeconds = 0.75

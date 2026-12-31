@@ -27,6 +27,10 @@ final class FrameRedrawer {
         /// Every clip of the project by ID, whose values to draw with; nil
         /// to draw the frame as it was.
         var values: [UUID: TimelineClip]?
+        /// Whether a picture that can't take the values, a render, is drawn
+        /// as it is. A render plays only while it was made with the values
+        /// there are now, so a frame drawn again for its size alone may.
+        var keepsRenders = false
         var size: CGSize
         /// Handed back with the frame, for the caller to tell whether it is
         /// still wanted.
@@ -63,8 +67,8 @@ final class FrameRedrawer {
     }
 
     /// Whether `recorded` can be drawn with `values`.
-    static func canDraw(_ recorded: SourceCapture.Recorded, values: [UUID: TimelineClip]?) -> Bool {
-        guard let values else { return true }
+    static func canDraw(_ recorded: SourceCapture.Recorded, values: [UUID: TimelineClip]?, keepsRenders: Bool = false) -> Bool {
+        guard let values, !keepsRenders else { return true }
         return recorded.instruction.clips.allSatisfy { $0.withValues(from: values) != nil }
     }
 
@@ -81,7 +85,7 @@ final class FrameRedrawer {
         guard let values = request.values else { return recorded.instruction.drawing(recorded.instruction.clips, keeping: .steady) }
         var drawn: [DrawClip] = []
         for clip in recorded.instruction.clips {
-            guard let patched = clip.withValues(from: values) else { return nil }
+            guard let patched = clip.withValues(from: values) ?? (request.keepsRenders ? clip : nil) else { return nil }
             drawn.append(patched)
         }
         return recorded.instruction.drawing(drawn, keeping: .steady)

@@ -134,13 +134,27 @@ final class PlaybackModel {
     /// Whether the picture is a frame of the scrub cache, the player
     /// elsewhere until it lands exactly: its frames don't replace it.
     @ObservationIgnored private var showsKept = false
+    /// The last paused picture shown as sharp as it gets, and its moment:
+    /// over a freeze frame every other moment's is the same
+    /// (`LayeredInstruction.showsOnePicture`), and it is shown for them.
+    /// Let go of whenever what the timeline shows may have changed.
+    @ObservationIgnored private var sharp: ViewerFrame?
+    /// The move sought exactly though the moves go fast, over a still.
+    /// Moves after it to the same picture seek nothing.
+    @ObservationIgnored private var stillSought: CMTime?
+    /// Whether the player is on its way to a moment of the picture already
+    /// on screen, whose own frame needn't be shown.
+    @ObservationIgnored private var landsOnSharp = false
     @ObservationIgnored private var preferencesTask: Task<Void, Never>?
     @ObservationIgnored private var deviceObservation: DeviceListObservation?
 
     private static let qualityKey = Preferences.previewQuality
     private static let motionBlurKey = Preferences.motionBlurInPreview
 
-    init() {
+    /// `level` is the size Auto starts at, for tests of a smaller one.
+    init(level: PreviewLevel = .full) {
+        self.level = level
+        governor = PreviewGovernor(level: level)
         let player = AVPlayer()
         // Media is local, so there's no network to wait on: play starts at
         // once from what `prerollIfPaused` has already decoded, instead of
@@ -354,11 +368,13 @@ final class PlaybackModel {
     func prepare(_ item: AVPlayerItem, with composed: ComposedTimeline, key: StructureKey, frameRate: Double) {
         let composed = composed.capturing(into: capture)
         self.composed = composed
+        stretches = (composed.unrenderedVideoComposition ?? composed.videoComposition)?.instructions.compactMap { $0 as? LayeredInstruction } ?? []
         if memoryScale != composed.largestScale { memoryScale = composed.largestScale }
         item.add(Self.viewerOutput(for: composed))
         prerenderer.cancel()
         scrubCache.reset(frameRate: frameRate)
         showsKept = false
+        dropSharp()
         // Pictures kept for a project of another structure are found by
         // values that no longer say everything about them (a replaced
         // file, a changed package); an edit of values alone keeps them.
@@ -435,6 +451,7 @@ final class PlaybackModel {
         liveValues.clips = clips
         prerenderer.cancel()
         scrubCache.reset(frameRate: frameRate)
+        dropSharp()
         if isPlaying {
             playWithoutRenders()
             turner.redrawWaiting()
@@ -447,16 +464,19 @@ final class PlaybackModel {
     /// Draws the paused frame again from what it was drawn from, with the
     /// project's values, at the timeline's full size. False when there is
     /// nothing to draw it from (it wasn't drawn since the player paused
-    /// there) or a picture in it can't take the values.
+    /// there) or a picture in it can't take the values. `forSize` draws it
+    /// again for its size alone, with nothing edited since: a render in it
+    /// then stays. Refused, a rendered stretch stayed at the smaller size
+    /// for as long as the playhead was on it.
     @discardableResult
-    private func redrawPausedFrame() -> Bool {
+    private func redrawPausedFrame(forSize: Bool = false) -> Bool {
         guard !isPlaying, player.currentItem != nil, let recorded = capture.recorded else { return false }
         let values = liveValues.clips
-        guard FrameRedrawer.canDraw(recorded, values: values) else { return false }
+        guard FrameRedrawer.canDraw(recorded, values: values, keepsRenders: forSize) else { return false }
         redrawToken += 1
         let size = recorded.instruction.renderSize
         return redrawer.redraw(.init(
-            recorded: recorded, values: values,
+            recorded: recorded, values: values, keepsRenders: forSize,
             size: memoryScale < 1 ? ComposedTimeline.reducedSize(size, scale: memoryScale) : size, token: redrawToken
         ))
     }
@@ -467,6 +487,7 @@ final class PlaybackModel {
     /// then the player's time is the frame it is leaving, which was drawn
     /// and kept instead, and the one it was sent to might not show (F213).
     private func refreshPlayerFrame() {
+        dropSharp()
         refreshesAfterSeek = isSeeking
         guard !isSeeking else { return }
         guard !isPlaying, let item = player.currentItem, let videoComposition = item.videoComposition else { return }
@@ -503,10 +524,38 @@ final class PlaybackModel {
             return
         }
         withheld = nil
+        // The picture on screen is this one, sharp.
         scrubOrder.noteShown(time.seconds)
-        if !isSeeking, !playerIsRough, level != .full, redrawPausedFrame() { return }
+        if landsOnSharp, let sharp, display.buffer === sharp.buffer { return }
+        let settles = !playerIsRough || stillSought != nil
+        if level != .full, settles {
+            if !isSeeking, redrawPausedFrame(forSize: true) { return }
+            // Drawn sharp once the seek is done: over a still, the smaller
+            // one in between is a blur and nothing else.
+            if isSeeking, stillSought != nil {
+                withheld = ViewerFrame(buffer: buffer, time: time)
+                return
+            }
+        }
         display.show(buffer)
+        if level == .full, !refreshesAfterSeek { sharp = ViewerFrame(buffer: buffer, time: time) }
     }
+
+    /// Lets go of the picture kept for the moments that show the same.
+    private func dropSharp() {
+        sharp = nil
+        stillSought = nil
+        landsOnSharp = false
+    }
+
+    /// The stretch of the item's drawing at `time`, from its clips and not
+    /// their renders, which don't say what they hold.
+    private func stretch(at time: CMTime) -> LayeredInstruction? {
+        stretches.first { $0.timeRange.containsTime(time) }
+    }
+
+    /// The stretches of `composed`, as drawn from their clips.
+    @ObservationIgnored private var stretches: [LayeredInstruction] = []
 
     /// What says whether a fast scrub's picture is shown.
     @ObservationIgnored private var scrubOrder = ScrubOrder()
@@ -518,6 +567,7 @@ final class PlaybackModel {
         guard token == redrawToken, !isPlaying, !isSwapping else { return }
         prerenderer.cancel()
         display.show(buffer)
+        if let time = capture.recorded?.time { sharp = ViewerFrame(buffer: buffer, time: time) }
     }
 
     /// Lets go of a frame being drawn again: one of where the player was.
@@ -674,6 +724,8 @@ final class PlaybackModel {
         turner.letGo()
         player.replaceCurrentItem(with: nil)
         composed = nil
+        stretches = []
+        dropSharp()
         if memoryScale != 1 { memoryScale = 1 }
         playedKey = nil
         playedUsesRenders = false
@@ -736,6 +788,7 @@ final class PlaybackModel {
             prerenderer.cancel()
             scrubCache.cancel()
             showsKept = false
+            dropSharp()
             dropRedraw()
             capture.arm(at: nil)
             // Playing lets go of the scrub engine and its device.
@@ -788,6 +841,7 @@ final class PlaybackModel {
         let wanted = quality.fixedLevel ?? governor.level
         guard wanted != level else { return }
         level = wanted
+        dropSharp()
         drawingOptions.update(isQuarterSize: wanted == .quarter)
         if let item = player.currentItem, let composed {
             item.videoComposition = composed.videoComposition(scaledBy: wanted.scale, withoutRenders: !playedUsesRenders)
@@ -974,13 +1028,24 @@ final class PlaybackModel {
     /// Seeks the player to `time`, after any seek under way: roughly while
     /// the moves go fast, then exactly once they rest, unless `exact`.
     private func show(_ time: CMTime, exact: Bool = false) {
-        let tolerance = exact ? 0 : pacing.tolerance(forMoveTo: time.seconds, at: paceClock.now())
+        var tolerance = exact ? 0 : pacing.tolerance(forMoveTo: time.seconds, at: paceClock.now())
+        let stretch = stretch(at: time), values = liveValues.clips
+        func isPicture(of other: CMTime?) -> Bool {
+            other.map { stretch?.showsOnePicture(at: $0, and: time, values: values) ?? false } ?? false
+        }
+        // A freeze frame, or anything as still, is drawn without decoding,
+        // so however fast the moves go it is sought exactly and sharp, once.
+        let isStill = stretch?.holdsStill(at: time, values: values) ?? false
+        if isStill { tolerance = 0 }
+        let isSharp = isStill && isPicture(of: sharp?.time)
+        let staysPut = !exact && (isSharp || isStill && isPicture(of: stillSought))
+        landsOnSharp = isSharp
         lastTarget = time
         scrubOrder.noteMove(to: time.seconds)
         moves += 1
         landing?.cancel()
         landing = nil
-        if tolerance > 0 {
+        if tolerance > 0 || staysPut {
             playerIsRough = true
             // From this move, not from when the task first runs (`PaceClock`).
             let rested = paceClock.deadline(after: ScrubPacing.rest)
@@ -993,6 +1058,24 @@ final class PlaybackModel {
         }
         prerenderer.cancel()
         scrubCache.cancel()
+        // The same picture as the last move's: it stays, and the player is
+        // sent on only once the moves rest.
+        if staysPut {
+            restingPreroll?.cancel()
+            restingPreroll = nil
+            heldPreroll?.cancel()
+            heldPreroll = nil
+            // On its way, or being drawn sharp.
+            guard isSharp, let sharp else { return }
+            pendingSeek = nil
+            stillSought = nil
+            showsKept = true
+            dropRedraw()
+            scrubOrder.noteShown(time.seconds)
+            if display.buffer !== sharp.buffer { display.show(sharp.buffer) }
+            return
+        }
+        stillSought = isStill ? time : nil
         // Moving fast over the stretch kept around the last rest: its frame
         // shows at once, and the player isn't seeked until it lands.
         if tolerance > 0, let kept = scrubCache.frame(at: time) {
@@ -1070,15 +1153,19 @@ final class PlaybackModel {
         // Near where it was sent: it lands exactly once the moves rest,
         // and settles then. Unless the rough seeks were let go meanwhile
         // (`forgetRoughSeeks`), which takes the landing with them.
-        playerIsRough = (landedRoughly || showsKept) && landing != nil
-        guard !playerIsRough else { return }
-        if let frame = withheld, !isPlaying, abs(frame.time.seconds - player.currentTime().seconds) < 0.001 {
+        let goesOn = stillSought != nil && landing != nil
+        playerIsRough = (landedRoughly || showsKept || goesOn) && landing != nil
+        guard !playerIsRough || goesOn else { return }
+        // Settled: the frame is drawn at full size if it was drawn smaller.
+        let isSharp = landsOnSharp && display.buffer != nil && display.buffer === sharp?.buffer
+        let redrawn = !isPlaying && level != .full && !isSharp && redrawPausedFrame(forSize: true)
+        if !redrawn, let frame = withheld, !isPlaying, abs(frame.time.seconds - player.currentTime().seconds) < 0.001 {
             scrubOrder.noteShown(frame.time.seconds)
             display.show(frame.buffer)
         }
         withheld = nil
-        // Settled: the frame is drawn at full size if it was drawn smaller.
-        if !isPlaying, level != .full { redrawPausedFrame() }
+        // On over the same still: it settles where the moves rest.
+        guard !playerIsRough else { return }
         restingPreroll?.cancel()
         let rested = paceClock.deadline(after: Self.prerollRest)
         restingPreroll = Task { [weak self, paceClock] in
@@ -1144,6 +1231,8 @@ final class PlaybackModel {
         roughSeek = nil
         droppedWhileSeeking = false
         showsKept = false
+        stillSought = nil
+        landsOnSharp = false
         withheld = nil
         scrubOrder = ScrubOrder()
         pacing.reset()
