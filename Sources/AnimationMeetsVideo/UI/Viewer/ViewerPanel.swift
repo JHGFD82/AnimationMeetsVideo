@@ -90,6 +90,7 @@ struct ViewerPanel: View {
                         Image(systemName: "eye")
                         Text(banner).font(Design.Typeface.bodyEmphasis)
                         Button("Show All", action: onClearBanner)
+                            .help("Show the clip with all its effects again")
                             .controlSize(.small)
                     }
                     .padding(.horizontal, Design.Space.step)

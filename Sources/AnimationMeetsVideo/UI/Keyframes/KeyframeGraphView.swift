@@ -1730,6 +1730,7 @@ struct KeyframeEasePresets: View {
         }
         .fixedSize()
         .disabled(targets.isEmpty)
+        .help(targets.isEmpty ? "Pick keyframes to ease them" : "Change how the picked keyframes speed up and slow down")
         EaseTemplateButton(asksSide: targets.count == 1) { template, side in
             let key = key, targets = targets
             hud.onEdit { $0.editComponents(of: key) { $0.applyEase(.template(template, side), at: targets) } }

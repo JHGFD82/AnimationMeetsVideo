@@ -85,6 +85,7 @@ struct PatternTile<Placeholder: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }

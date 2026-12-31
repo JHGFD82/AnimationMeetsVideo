@@ -427,6 +427,7 @@ extension TimelineView {
             Spacer()
             Button("Done") { expandedJoint = nil }
                 .controlSize(.small)
+                .help("Close the transition\u{2019}s footage and sound rows")
         }
         .padding(.leading, 30)
         .padding(.trailing, 8)

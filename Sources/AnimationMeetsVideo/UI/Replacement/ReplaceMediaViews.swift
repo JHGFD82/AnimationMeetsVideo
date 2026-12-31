@@ -80,7 +80,9 @@ struct ReplaceMediaSheet: View {
                     // The rest of the batch goes on unless asked not to.
                     Button("Cancel All") { controller.cancel(session) }
                         .keyboardShortcut(.cancelAction)
+                        .help("Leave this file and those after it as they are")
                     Button("Skip This File") { controller.skip(session) }
+                        .help("Leave this file as it is and go on to the next")
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {
@@ -232,6 +234,7 @@ private struct ReplaceMediaDetails: View {
                     value: Bindable(session).probeSeconds,
                     in: 0...max(session.originalDuration.seconds, 0.1)
                 )
+                .help("The moment of the file shown in both pictures, to compare them")
                 .accessibilityLabel("Moment compared")
                 .accessibilityValue(Self.format(session.probeSeconds, signed: false))
             }
@@ -242,8 +245,10 @@ private struct ReplaceMediaDetails: View {
             HStack(spacing: Design.Space.step) {
                 HStack(spacing: Design.Space.tight) {
                     Button("\u{2212}1 s") { nudge(seconds: -1) }
+                        .help("Line the new file up one second earlier")
                         .accessibilityLabel("Offset one second earlier")
                     Button("\u{2212}1 fr") { nudge(by: session.frameDuration, sign: -1) }
+                        .help("Line the new file up one frame earlier")
                         .accessibilityLabel("Offset one frame earlier")
                     Text(Self.format(session.offset.seconds, signed: true))
                         .font(Design.Typeface.numeric)
@@ -252,8 +257,10 @@ private struct ReplaceMediaDetails: View {
                         .accessibilityLabel("Offset")
                         .accessibilityValue(Self.format(session.offset.seconds, signed: true))
                     Button("+1 fr") { nudge(by: session.frameDuration, sign: 1) }
+                        .help("Line the new file up one frame later")
                         .accessibilityLabel("Offset one frame later")
                     Button("+1 s") { nudge(seconds: 1) }
+                        .help("Line the new file up one second later")
                         .accessibilityLabel("Offset one second later")
                 }
                 Spacer()
@@ -261,7 +268,9 @@ private struct ReplaceMediaDetails: View {
                     if let suggestion = analysis.suggestion { session.offset = suggestion.offset }
                 }
                 .disabled(analysis.suggestion == nil)
+                .help("Line the files up where their pictures or sound match best")
                 Button("Zero") { session.offset = .zero }
+                    .help("Line the files up at their starts")
             }
 
             if !missing.isEmpty {

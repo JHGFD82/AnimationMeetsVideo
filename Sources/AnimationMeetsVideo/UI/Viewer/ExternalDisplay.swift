@@ -233,6 +233,7 @@ struct ExternalViewerContent: View {
             Toggle("Sync with primary", isOn: $isSynced)
                 .toggleStyle(.switch)
                 .fixedSize()
+                .help("Show what the editor\u{2019}s viewer shows; off, this display keeps to its own playback")
             Groove(axis: .vertical).frame(height: 18)
             if isSynced {
                 ViewerControls(
@@ -249,6 +250,7 @@ struct ExternalViewerContent: View {
             Groove(axis: .vertical).frame(height: 18)
             Button("Close") { onClose() }
                 .buttonStyle(.bordered)
+                .help("Turn off the external display")
         }
         .font(Design.Typeface.body)
         .foregroundStyle(Design.textPrimary)

@@ -48,6 +48,7 @@ struct PasteChangesSheet: View {
             Button(isBlockingExport ? "Accept All and Export" : "Accept All", action: onAcceptAll)
                 .keyboardShortcut(.defaultAction)
                 .disabled(entries.isEmpty)
+                .help("Keep every effect listed as it is now")
         }
     }
 
@@ -68,9 +69,11 @@ struct PasteChangesSheet: View {
             }
             Spacer(minLength: Design.Space.step)
             Button("Go To") { onGoTo(entry) }
+                .help("Select the clip and show the effect")
             Button("Mark Resolved") {
                 project.resolvePasteChange(entry.change, ofEffect: entry.effectID, onClip: entry.clipID, in: entry.timelineID)
             }
+            .help("Keep the effect as it is now and take it off this list")
         }
     }
 }

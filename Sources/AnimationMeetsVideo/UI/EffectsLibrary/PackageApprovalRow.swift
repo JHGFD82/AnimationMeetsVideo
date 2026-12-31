@@ -22,6 +22,7 @@ struct PackageApprovalRow: View {
             Spacer(minLength: 0)
             Button("Approve\u{2026}") { NewEffectPackagePrompt.shared.askApproval(for: package) }
                 .controlSize(.small)
+                .help("Look at what the package is and where it came from, and let its code run on this Mac")
                 .accessibilityLabel("Approve \(package.name)")
         }
         .font(Design.Typeface.label)

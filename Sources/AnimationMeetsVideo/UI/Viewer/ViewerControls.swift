@@ -134,6 +134,7 @@ struct ViewerControls: View {
             get: { playback.motionBlurInPreview },
             set: { playback.motionBlurInPreview = $0 }
         ))
+        .help("Draw motion blur in the viewer; off is quicker, and exports have it either way")
     }
 
     private var previewMenu: some View {

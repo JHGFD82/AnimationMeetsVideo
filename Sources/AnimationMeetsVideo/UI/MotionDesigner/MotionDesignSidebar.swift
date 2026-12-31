@@ -63,6 +63,7 @@ struct MotionDesignSidebar: View {
                 Button("Lock") { session.setLockedOfPicked(true) }
                     .help("Lock the picked markers (L)")
                 Button("Unlock") { session.setLockedOfPicked(false) }
+                    .help("Unlock the picked markers (L)")
             }
             HStack(spacing: Design.Space.close) {
                 Menu("Ease") {
@@ -72,6 +73,7 @@ struct MotionDesignSidebar: View {
                     }
                 }
                 .fixedSize()
+                .help("Change how the motion speeds up and slows down at the picked markers")
                 templatesButton(asksSide: false)
             }
             HStack(spacing: Design.Space.close) {

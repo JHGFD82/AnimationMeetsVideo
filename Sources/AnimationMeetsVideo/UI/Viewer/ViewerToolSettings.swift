@@ -190,6 +190,7 @@ private struct TraceSettings: View {
                 .labelsHidden()
                 .fixedSize()
             }
+            .help("The thickest a line may be and still be followed as one, not as an area of dark")
             ToolSettingRow("Edge") {
                 Picker("Edge", selection: $edge) {
                     ForEach(InkTrace.Edge.allCases) { Text($0.name).tag($0) }

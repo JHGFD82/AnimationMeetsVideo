@@ -47,6 +47,7 @@ struct RecordPopover: View {
                 .labelsHidden()
                 .fixedSize()
                 .disabled(recorder.isRecording)
+                .help("The microphone, or the app, whose sound is recorded")
                 Toggle("Play the timeline while recording", isOn: $playsTimeline)
                     .disabled(recorder.isRecording)
                     .help("On, the timeline plays from the playhead and the take lands where you heard it; off, it lands at the playhead")
@@ -64,6 +65,7 @@ struct RecordPopover: View {
                     Button(action: onStop) {
                         Label("Stop", systemImage: "stop.fill")
                     }
+                    .help("Stop recording and put the take on the timeline")
                     .keyboardShortcut(.defaultAction)
                     Text(Self.duration(recorder.seconds))
                         .font(Design.Typeface.numericMicro)
@@ -78,6 +80,7 @@ struct RecordPopover: View {
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(source == nil || isSaving)
+                    .help("Record onto a new sound clip")
                     if isSaving {
                         ProgressView()
                             .controlSize(.small)

@@ -527,6 +527,11 @@ the snap line's arrival.
   actions, since VoiceOver can't reach a menu on an element it ignores.
 - Icon-only buttons get an `accessibilityLabel`; toggles an
   `accessibilityValue` of on or off.
+- A control whose words don't say what it does gets `.help`, a sentence
+  that says it and its key if it has one: a symbol always, and a button,
+  switch or menu outside a sheet with a `SheetNote`. The help shows after
+  0.35 s (`ToolTipDelay`), not AppKit's 1.5 s, unless the person has set a
+  delay of their own.
 - Anything a drag can do needs a keyboard or menu path too, at least one
   step at a time.
 - Use `Design` text tones, not new greys, so contrast holds: 4.5:1 for

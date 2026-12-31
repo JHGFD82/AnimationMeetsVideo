@@ -59,10 +59,12 @@ struct ProjectStartView: View {
                 }
                 Spacer()
                 Button("Open Project…", action: onOpen)
+                    .help("Open a project saved before")
                 Button("New Project…", action: onNew)
                     .buttonStyle(.borderedProminent)
                     .tint(Design.accentFill)
                     .keyboardShortcut(.defaultAction)
+                    .help("Choose where to save a new, empty project")
             }
             .padding(.horizontal, Design.Space.sheet + 4)
             .padding(.vertical, Design.Space.group)

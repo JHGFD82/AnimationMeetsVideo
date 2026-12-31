@@ -343,6 +343,7 @@ private struct ScriptingSettings: View {
                 SheetRow("This Mac", alignment: .center) {
                     Button("Forget Allowed Code") { CodeApproval.shared.forgetAll() }
                         .disabled(CodeApproval.shared.isEmpty)
+                        .help("Ask again before any script or expression from a project runs")
                         .accessibilityHint("Scripts and expressions from projects ask again before they run")
                 }
                 SheetNote("Python that came with a project from somewhere else runs only once you allow it here. Forgetting asks again for every script and expression you allowed, and for the projects whose scripts you let run.")
@@ -438,6 +439,7 @@ private struct LayoutSettings: View {
                         isCustom = false
                     }
                     .disabled(!isCustom)
+                    .help("Put every panel back to its first size and place")
                 }
                 SheetNote("Puts every panel back to its first-launch size and place: the browser, inspector, effects and timeline, which are open, and the timeline's areas and layer heights. Projects are untouched. Also in the View menu.")
             }

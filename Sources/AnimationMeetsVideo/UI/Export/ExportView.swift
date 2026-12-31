@@ -32,6 +32,7 @@ struct ExportView: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .fixedSize()
+                    .help("The kind of file to make; what each is for is said below")
                 }
                 if export.format.movie != nil {
                     SheetRow("Transparency") {
@@ -54,6 +55,7 @@ struct ExportView: View {
                     .labelsHidden()
                     .fixedSize()
                     .disabled(export.format == .wavStems)
+                    .help("How loud the whole mix is made, for where it will be played")
                 }
                 SheetRow("Movie tracks") {
                     Picker("Movie sound tracks", selection: $audioTracks) {
@@ -65,6 +67,7 @@ struct ExportView: View {
                     .labelsHidden()
                     .fixedSize()
                     .disabled(export.format.movie == nil)
+                    .help("Whether a movie\u{2019}s sound is one mix or tracks of its own for another editor")
                 }
                 SheetNote(soundNote)
             }
@@ -78,8 +81,10 @@ struct ExportView: View {
         } actions: {
             if export.isRunning {
                 Button("Stop Export\u{2026}") { export.confirmAndCancel() }
+                    .help("Stop the export under way, after asking")
             }
             Button("Close") { export.close() }
+                .help("Close this window; an export under way goes on")
                 .keyboardShortcut(.cancelAction)
             Button("Export…") { export.onExport() }
                 .keyboardShortcut(.defaultAction)
@@ -154,6 +159,7 @@ struct ExportView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Design.Space.step)
             Button("Review\u{2026}") { export.onReviewPasteChanges() }
+                .help("List the pasted effects that came out differently here")
         }
     }
 

@@ -165,6 +165,7 @@ struct MaskDesigner<List: View>: View {
                         .fixedSize()
                     Menu("This Drawing") { drawingControls }
                         .fixedSize()
+                        .help("What to do with the mask on the drawing shown")
                 }
                 .layoutPriority(1)
             }

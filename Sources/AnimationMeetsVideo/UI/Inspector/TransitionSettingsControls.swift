@@ -182,17 +182,20 @@ struct TransitionSettingsControls: View {
             Picker("Shape", selection: binding(\.shape)) {
                 ForEach(IrisShape.allCases) { Text($0.name).tag($0) }
             }
+            .help("The shape the next clip opens in")
         case .count:
             Stepper(value: binding(\.count), in: TransitionOptions.countRange) {
                 Text("\(kind.countName): \(transition.options.count)")
                     .font(Design.Typeface.numericSmall)
                     .foregroundStyle(Design.textSecondary)
             }
+            .help("How many there are across the frame: more makes each smaller")
         case .order:
             Picker("Order", selection: binding(\.order)) {
                 ForEach(GridOrder.allCases) { Text($0.name).tag($0) }
             }
             .pickerStyle(.segmented)
+            .help("Which pieces change first")
         case .amount:
             fractionSlider(kind.amountName, value: binding(\.amount))
         case .zoomMotion:

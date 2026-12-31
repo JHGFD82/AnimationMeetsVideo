@@ -170,6 +170,7 @@ struct ColorDesigner<Settings: View>: View {
                     .foregroundStyle(Design.textTertiary)
                     .multilineTextAlignment(.center)
                 Button("Add Color") { add(.color) }
+                    .help("Add a Color effect to the clip, for the wheels to change")
             }
             .padding(Design.Space.group)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

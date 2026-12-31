@@ -237,6 +237,7 @@ struct BrowserPanel: View {
             Text("Import footage and music, or drag files here from the Finder.")
         } actions: {
             Button("Import Media…", action: importMedia)
+                .help("Choose video, pictures, music or PDFs to add to the project")
                 .buttonStyle(.borderedProminent)
                 .tint(Design.accentFill)
         }
@@ -291,6 +292,7 @@ struct BrowserPanel: View {
                     Text("All")
                 }
                 .labelsHidden()
+                .help("How much of a clip each thumbnail stands for: fewer seconds show more of it and take longer to draw")
                 .accessibilityValue(interval.title)
             }
             Picker("Thumbnail size", selection: $thumbnailSize) {
@@ -299,6 +301,7 @@ struct BrowserPanel: View {
                 }
             }
             .pickerStyle(.segmented)
+            .help("How large the browser draws its thumbnails")
             VStack(alignment: .leading, spacing: Design.Space.tight) {
                 Toggle("Skimming", isOn: $skimming)
                     .help("Show the frame under the pointer in the viewer as it moves over a clip; off, click to show a frame")

@@ -426,6 +426,7 @@ struct ClipsTab: View {
                         Text("No clip has every keyword picked and the text searched for.")
                     } actions: {
                         Button("Show All") { filter.wrappedValue.clear() }
+                            .help("Clear the keywords and the search")
                     }
                 }
             }

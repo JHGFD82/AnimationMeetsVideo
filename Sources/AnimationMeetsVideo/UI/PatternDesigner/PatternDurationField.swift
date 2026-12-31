@@ -24,6 +24,7 @@ struct PatternDurationField: View {
                 Stepper("Duration", value: Binding(get: { frames }, set: { setFrames(Double($0), within: range) }), in: range)
                     .labelsHidden()
                     .controlSize(.small)
+                    .help("Make the pattern a frame shorter or longer")
                     .accessibilityValue(Self.name(frames))
                 if let offered = project.framesToOffer(timeline) {
                     Button("Make It \(offered) Frames") { setFrames(Double(offered), within: range) }

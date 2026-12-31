@@ -167,6 +167,7 @@ struct TextSelectionRows: View {
             Spacer()
             Button("Use the Block's \(name)") { onChange(clear) }
                 .buttonStyle(.link)
+                .help("Give the selected letters the \(name.lowercased()) the rest of the text has")
                 .font(Design.Typeface.label)
         }
     }
