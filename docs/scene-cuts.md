@@ -346,9 +346,10 @@ over the viewer, its arrow pointing at the browser (`EditorPopovers`). It
 is drawn in the editor window itself (`WindowPopover`), not a window of
 its own as an `NSPopover` is, so sharing the window's screen shows it. It
 closes with its close button, Escape, or a press anywhere outside it and
-the browser, which still does what it was aimed at. A press in the browser
-leaves it open: it shows the video or the scenes picked there, so one
-episode after another can be gone through. The browser keeps
+the browser, which still does what it was aimed at. A click on a scene in
+the browser, or on nothing there, closes it too; one on an episode's name
+leaves it open and turns it to that episode, so one after another can be
+gone through. The browser keeps
 its place as scenes are split and merged: the scene worked on, or the first
 clip in view when that one isn't, stays at the height it had
 (`ClipsTabPlace`). The popover opens on what is picked in the browser.
@@ -369,7 +370,12 @@ browser. The picture takes the room, fitted inside it, and the ruler and
 strip run edge to edge along its bottom.
 
 - **The picture** plays from the file with a player of its own, so the
-  viewer, the browser's skimming and the timeline are left alone.
+  viewer, the browser's skimming and the timeline are left alone. The
+  pointer over the popover is the popover's: the timeline and the viewer
+  under it neither skim, scroll nor take a press
+  (`WindowInputBlock.isCovered`). An external display in sync shows the
+  popover's picture while it is open (`SplitterPicture`), but the
+  timeline's while that plays or is skimmed.
 - **What redraws.** What moves with the pointer (the skim line, the
   marker, whether Split can cut) is read only by small views of their own,
   so skimming doesn't rebuild the strip. Scene numbers are kept in a table
@@ -414,7 +420,8 @@ strip run edge to edge along its bottom.
 - **Keys** while the popover is open and no text is being typed (the
   editor's own keys wait meanwhile, `KeyClaim`): ← and → move the marker a
   frame (ten with Shift), ↑ and ↓ to the previous or next cut, Return picks
-  the marker's scene (Shift and Command as clicks), Space plays and
+  the marker's scene (Shift and Command as clicks), Space plays from
+  the pointer when it is over the strip, or else from the marker, and
   pauses, S splits, M merges, = and - zoom, Escape closes, and Option with
   the arrows moves the popover. VoiceOver reads
   the strip as one adjustable element (a frame a step) with the picks,

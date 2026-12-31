@@ -42,6 +42,9 @@ struct LassoMonitor: EventMonitoring {
         private func follow(_ event: NSEvent, at point: CGPoint) {
             let local = location(of: event)
             switch event.type {
+            case .leftMouseDown where WindowInputBlock.isCovered(self, at: event.locationInWindow),
+                 .rightMouseDown where WindowInputBlock.isCovered(self, at: event.locationInWindow):
+                following = false
             case .rightMouseDown:
                 if bounds.contains(local) { onSecondaryDown?(point) }
             case .leftMouseDown where event.modifierFlags.contains(.control):

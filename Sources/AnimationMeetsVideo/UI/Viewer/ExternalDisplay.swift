@@ -13,6 +13,7 @@ import SwiftUI
 /// `ViewerCanvasState`, so its handles and tools edit the selected clip as
 /// the viewer's do, designers' included, and a drag on either display is
 /// drawn on both. Its zoom and place are its own; Fit fills the screen.
+/// While the scene splitter is open it shows that one's picture instead.
 ///
 /// While the app is the active one the window is over everything on its
 /// screen, the menu bar and the Dock included: at a window's usual level
@@ -50,6 +51,7 @@ final class ExternalDisplayController {
         musicUses: MusicUses,
         renderer: RenderScheduler,
         tapeScrubber: TapeScrubber?,
+        splitter: SceneSplitter? = nil,
         analysis: AssetAnalysis,
         history: ProjectHistory?,
         undoManager: UndoManager?
@@ -86,7 +88,7 @@ final class ExternalDisplayController {
         // drag held in either window is drawn in both, and one made here is
         // a step of the project's history.
         window.contentView = DisplayHostingView(
-            rootView: content.environment(projectState).environment(\.projectHistory, history).environment(renderer).environment(tapeScrubber)
+            rootView: content.environment(projectState).environment(\.projectHistory, history).environment(renderer).environment(tapeScrubber).environment(splitter)
         )
         window.makeKeyAndOrderFront(nil)
 
@@ -160,6 +162,8 @@ struct ExternalViewerContent: View {
     @State private var height: CGFloat = 0
     @AppStorage(Preferences.externalBarEdge) private var barEdge = ExternalBarReveal.Edge.bottom
     @Environment(TapeScrubber.self) private var tapeScrubber: TapeScrubber?
+    /// The editor's scene splitter, whose picture shows here while it is open.
+    @Environment(SceneSplitter.self) private var splitter: SceneSplitter?
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
 
     /// VoiceOver has no pointer to bring the bar back with, so it stays.
@@ -272,8 +276,12 @@ struct ExternalViewerContent: View {
                 playback: sharedPlayback, frameRate: timeline?.frameRate ?? 24, frameSize: frameSize, framing: framing,
                 showsEdge: false
             )
-            ViewerCanvas(framing: framing, frameSize: frameSize, playback: sharedPlayback, handles: source, onPlay: togglePlay)
+            ViewerCanvas(
+                framing: framing, frameSize: frameSize, playback: sharedPlayback, handles: source,
+                showsOtherPicture: splitter?.isShowingPicture ?? false, onPlay: togglePlay
+            )
             ProcessingNotice(playback: sharedPlayback)
+            if let splitter { SplitterPicture(splitter: splitter, playback: sharedPlayback) }
             ViewerFramingChips(framing: framing)
             SubjectMaskProgress()
         }

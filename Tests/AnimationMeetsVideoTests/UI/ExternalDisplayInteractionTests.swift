@@ -23,6 +23,7 @@ struct ExternalDisplayInteractionTests {
         let playhead = PlayheadState()
         let effects = EffectsPanelState()
         let playback = PlaybackModel()
+        let splitter = SceneSplitter()
         let framing = ViewerFraming(fitMargin: 0)
         /// The framing the pressed view maps with, when not `framing`.
         var shown: ViewerFraming?
@@ -53,7 +54,7 @@ struct ExternalDisplayInteractionTests {
                 primarySelection: Binding(get: { self.selection }, set: { self.selection = $0 }),
                 sharedPlayback: playback, canvasState: canvas, musicUses: MusicUses(), analysis: AssetAnalysis(), onClose: {}, framing: framing
             )
-            .environment(state).environment(\.projectHistory, history).environment(TapeScrubber())
+            .environment(state).environment(\.projectHistory, history).environment(TapeScrubber()).environment(splitter)
         }
 
         var points: [CGPoint] {
@@ -174,6 +175,32 @@ struct ExternalDisplayInteractionTests {
         let before = try #require(rig.framing.current).effectiveZoom
         try await harness.pinch(by: [0.2, 0.3], at: CGPoint(x: 400, y: 300))
         #expect(try #require(rig.framing.current).effectiveZoom > before * 1.3)
+    }
+
+    /// The scene splitter's picture is here while the splitter is open.
+    @Test func theSplittersPictureShowsWhileItIsOpen() async throws {
+        let rig = try Rig()
+        let harness = EventHarness(rig.view, size: Self.screen)
+        func isShown() -> Bool {
+            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+            return harness.window.contentView.map(all)?.contains {
+                ($0 as? PlayerContainerView)?.playerLayer.player === rig.splitter.skim.player
+            } ?? false
+        }
+        try await harness.settle(300)
+        #expect(!isShown())
+        let footage = MediaClip(
+            name: "Skate", kind: .video, url: URL(fileURLWithPath: "/nonexistent/skate.mov"), duration: CMTime(value: 10, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        var project = EditingProject.empty
+        project.addMedia(footage)
+        rig.splitter.update(project: project)
+        rig.splitter.openForPreview(SceneSplitter.Focus(assetID: footage.id, start: .zero, end: footage.duration))
+        rig.splitter.hover(atSeconds: 3)
+        try await waitUntil("the splitter's picture to show") { isShown() }
+        rig.splitter.close()
+        try await waitUntil("the timeline's picture to come back") { !isShown() }
     }
 
     // MARK: Beside the editor

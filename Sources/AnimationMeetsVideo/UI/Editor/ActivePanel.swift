@@ -187,6 +187,8 @@ struct ActivePanelMonitor: EventMonitoring {
                 if active?.current != panel { active?.current = panel }
                 return
             }
+            // A popover over a panel isn't the panel.
+            guard !WindowInputBlock.isCovered(self, at: event.locationInWindow) else { return }
             active?.click(at: point)
         }
     }

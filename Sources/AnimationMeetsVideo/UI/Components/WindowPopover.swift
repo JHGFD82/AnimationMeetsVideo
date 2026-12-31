@@ -118,6 +118,8 @@ struct WindowPopover<Content: View>: View {
             if onPlace != nil { WindowPopoverEdges(onDrag: resize, onEnded: settle) }
         }
         .background { if onPlace != nil { KeyPressMonitor(handler: takeKey, takesClaimedKeys: true) } }
+        .background { WindowPopoverGround() }
+        .environment(\.isInWindowPopover, true)
         .onExitCommand(perform: onClose)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -231,6 +233,40 @@ private struct TitleDrag: ViewModifier {
             content
         }
     }
+}
+
+/// Where a popover is in its window, so that the event monitors of the views
+/// it covers leave the pointer to it (`WindowInputBlock.isCovered`): they
+/// hear every event over their own bounds, whatever is drawn on top, and the
+/// timeline skimmed under the scene splitter.
+private struct WindowPopoverGround: NSViewRepresentable {
+    func makeNSView(context: Context) -> WindowPopoverGroundView { WindowPopoverGroundView() }
+    func updateNSView(_ view: WindowPopoverGroundView, context: Context) {}
+    static func dismantleNSView(_ view: WindowPopoverGroundView, coordinator: ()) { WindowPopoverGroundView.all.remove(view) }
+}
+
+final class WindowPopoverGroundView: NSView {
+    fileprivate static let all = NSHashTable<WindowPopoverGroundView>.weakObjects()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        Self.all.add(self)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Whether a popover of `window` is at `location`, in its coordinates.
+    static func covers(_ location: NSPoint, in window: NSWindow) -> Bool {
+        all.allObjects.contains { $0.window === window && $0.bounds.contains($0.convert(location, from: nil)) }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether a view is in a popover drawn in the window (`WindowPopover`).
+    @Entry var isInWindowPopover = false
 }
 
 extension View {

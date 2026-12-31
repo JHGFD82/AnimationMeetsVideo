@@ -89,7 +89,12 @@ struct TimelineInputMonitor: EventMonitoring {
             // Scrolling and pinching go on beside a draft card, to look
             // along the timeline; hovering, which skims, doesn't, and the
             // card's own events are the card's.
-            guard !WindowInputBlock.blocks(event, for: self) else { return false }
+            guard !WindowInputBlock.blocks(event, for: self) else {
+                // Onto a popover over it, the scene splitter, the pointer
+                // has left.
+                if event.type == .mouseMoved, WindowInputBlock.isCovered(self, at: event.locationInWindow) { onHover?(nil) }
+                return false
+            }
             let point = location(of: event)
             guard bounds.contains(point) else {
                 if event.type == .mouseMoved { onHover?(nil) }

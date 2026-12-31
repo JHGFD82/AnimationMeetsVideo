@@ -14,11 +14,26 @@ struct SceneSplitterEventTests {
     private static let stage = CGSize(width: 1400, height: 900)
     private static let browser = CGRect(x: 0, y: 40, width: 260, height: 560)
 
+    /// What the timeline under the splitter hears of the pointer, and which
+    /// panel is the active one.
+    @MainActor
+    private final class Under {
+        var hovers: [CGFloat?] = []
+        let panels = ActivePanel()
+    }
+
     private struct Editor: View {
         let splitter: SceneSplitter
+        let under: Under
 
         var body: some View {
             Color.black
+                .editorPanel(.timeline, under.panels)
+                .background(ActivePanelMonitor(active: under.panels))
+                .background(TimelineInputMonitor(
+                    onMagnify: { _, _, _, _ in }, onScroll: { _, _, _, _, _ in true },
+                    onHover: { under.hovers.append($0) }
+                ))
                 .overlay(alignment: .topLeading) {
                     Color.gray
                         .frame(width: browser.width, height: browser.height)
@@ -33,6 +48,7 @@ struct SceneSplitterEventTests {
         let splitter: SceneSplitter
         let harness: EventHarness
         let defaults: UserDefaults
+        let under: Under
 
         /// Where it was put, once it was.
         @MainActor var place: CGRect? { WindowPopoverPlace(rawValue: defaults.string(forKey: Preferences.sceneSplitterPlace) ?? "")?.frame }
@@ -52,10 +68,11 @@ struct SceneSplitterEventTests {
         splitter.update(project: project)
         let suite = "SceneSplitterEventTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        let harness = EventHarness(Editor(splitter: splitter).defaultAppStorage(defaults), size: Self.stage)
+        let under = Under()
+        let harness = EventHarness(Editor(splitter: splitter, under: under).defaultAppStorage(defaults), size: Self.stage)
         splitter.show(SceneSplitter.Focus(assetID: footage.id, start: .zero, end: footage.duration))
         try await harness.settle(400)
-        return Opened(splitter: splitter, harness: harness, defaults: defaults)
+        return Opened(splitter: splitter, harness: harness, defaults: defaults, under: under)
     }
 
     private static let beside = CGRect(x: 269, y: 20, width: 680, height: 600)
@@ -88,6 +105,24 @@ struct SceneSplitterEventTests {
         // Off the strip, the picture goes back to the marker.
         harness.mouse(.mouseMoved, at: CGPoint(x: Self.beside.midX, y: Self.beside.minY + 200))
         #expect(splitter.skimming == nil)
+    }
+
+    /// The timeline behind the splitter hears nothing of a pointer over it:
+    /// it skimmed under it, in the viewer and on the external display.
+    @Test func theTimelineUnderItIsLeftAlone() async throws {
+        let opened = try await opened(), harness = opened.harness, under = opened.under
+        defer { opened.splitter.close() }
+        let beside = CGPoint(x: 1200, y: 500), over = CGPoint(x: Self.beside.midX, y: 300)
+        harness.mouse(.mouseMoved, at: beside)
+        #expect(under.hovers.last == .some(.some(1200)))
+        under.hovers = []
+        harness.mouse(.mouseMoved, at: over)
+        harness.mouse(.mouseMoved, at: strip(0.4))
+        // Only that the pointer left it.
+        #expect(!under.hovers.isEmpty && under.hovers.allSatisfy { $0 == nil }, "\(under.hovers)")
+        under.panels.current = .browser
+        try await harness.click(at: strip(0.4))
+        #expect(under.panels.current == .browser)
     }
 
     @Test func aPressInTheBrowserLeavesItOpenAndOneElsewhereClosesIt() async throws {

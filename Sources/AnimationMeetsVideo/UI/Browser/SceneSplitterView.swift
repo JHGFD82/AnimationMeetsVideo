@@ -132,7 +132,7 @@ private struct SplitterTransport: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .accessibilityLabel(splitter.skim.isPlaying ? "Pause" : "Play")
-            .help("Play from the marker, or pause (Space)")
+            .help("Play from the marker, or from the pointer over the strip, and pause (Space)")
             Button { splitter.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }
                 .accessibilityLabel("Forward one frame")
                 .help("Move the marker forward one frame (→, Shift for ten)")
