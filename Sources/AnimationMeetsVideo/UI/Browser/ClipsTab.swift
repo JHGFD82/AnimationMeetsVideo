@@ -340,13 +340,21 @@ struct ClipsTab: View {
         let rules = ClipsTabModel.rules(of: lines)
         return ScrollViewReader { scroller in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(lines) { line in
-                        lineView(line, rule: rules[line.id], picked: picked, snapshot: snapshot)
-                            .ruled(rules[line.id])
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ClipsTabPlace.space)) } action: { place.frames[line.id] = $0 }
-                            .onAppear { place.shown.insert(line.id) }
-                            .onDisappear { place.shown.remove(line.id) }
+                // A file's name stays at the top while any of what is under
+                // it shows, until the next one pushes it off.
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(ClipsTabModel.sections(of: lines)) { section in
+                        Section {
+                            ForEach(section.lines) { line in
+                                placedLine(line, rule: rules[line.id], picked: picked, snapshot: snapshot)
+                            }
+                        } header: {
+                            if let label = section.label {
+                                placedLine(label, rule: rules[label.id], picked: picked, snapshot: snapshot)
+                                    .pinnedLabel()
+                                    .id(label.id)
+                            }
+                        }
                     }
                     if let imports {
                         ImportingClips(imports: imports)
@@ -389,7 +397,8 @@ struct ClipsTab: View {
                 // would leave an animation behind.
                 .task(id: pendingKeyScroll) {
                     guard let line = pendingKeyScroll else { return }
-                    scroller.scrollTo(line)
+                    let target = place.target(toShow: line, in: memos.lines.latest ?? [], viewHeight: height)
+                    scroller.scrollTo(target.line, anchor: target.anchor)
                     pendingKeyScroll = nil
                 }
                 .padding(.horizontal, Self.padding)
@@ -423,7 +432,8 @@ struct ClipsTab: View {
             .background {
                 if let skim {
                     PlayFollower(line: { playingLine(skim) }, scroll: { line in
-                        withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(line) }
+                        let target = place.target(toShow: line, in: memos.lines.latest ?? [], viewHeight: height)
+                        withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(target.line, anchor: target.anchor) }
                     })
                 }
             }
@@ -820,6 +830,17 @@ struct ClipsTab: View {
             isSelected: isSelected,
             onCommit: { project.renameMedia(clip.id, to: $0) }
         )
+    }
+
+    /// A line of the list, saying where it is (`ClipsTabPlace`).
+    private func placedLine(
+        _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
+    ) -> some View {
+        lineView(line, rule: rule, picked: picked, snapshot: snapshot)
+            .ruled(rule)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ClipsTabPlace.space)) } action: { place.frames[line.id] = $0 }
+            .onAppear { place.shown.insert(line.id) }
+            .onDisappear { place.shown.remove(line.id) }
     }
 
     /// One line of the list, with the room around it, set in under the
@@ -1930,5 +1951,31 @@ private extension View {
         case .below: browserShelf(.bottom, bleed: ClipsTab.sidePadding)
         case nil: self
         }
+    }
+
+    /// A file's name at the head of what is under it, which stays at the
+    /// top of the list.
+    func pinnedLabel() -> some View { modifier(PinnedLabel()) }
+}
+
+/// Covers what scrolls under a file's name while it is kept at the top of
+/// the list; in its place among the lines, it is drawn as any of them.
+private struct PinnedLabel: ViewModifier {
+    @State private var isKept = false
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if isKept {
+                    Design.Surface.raised.color
+                        .browserShelf(.bottom)
+                        .padding(.horizontal, -ClipsTab.sidePadding)
+                }
+            }
+            // At the top of the view, and not because the list is.
+            .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .scrollView).minY < 0.5 && $0.frame(in: .named(ClipsTabPlace.space)).minY > 0.5
+            } action: { isKept = $0 }
     }
 }

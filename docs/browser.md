@@ -569,6 +569,13 @@ brings the app forward (`InactiveMouse`).
   the `revealInBrowser` notification). A pattern finished in the Pattern
   Designer that the timeline doesn't use yet is shown likewise, among the
   patterns.
+- **The file's name stays in sight**: while anything under a file's name
+  shows (its scenes, or a whole clip's filmstrip), the name is kept at the
+  top of the list, until the next file's pushes it off, and works as it
+  does in its place (`ClipsTabModel.sections`, pinned headers of the
+  list's stack). An opening's or ending's is kept likewise; a series' and a
+  season's heading scrolls away. What the arrow keys, or playing, scroll
+  up to goes under the name, not behind it (`ClipsTabPlace.target`).
 - **Pointing a clip out**: what Show in Assets went to, a scene picked in
   the scene splitter, a freeze frame just made and a pattern just finished
   wiggle once (`PointedOut`). The list doesn't scroll there, which would draw

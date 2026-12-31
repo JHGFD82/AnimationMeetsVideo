@@ -41,6 +41,20 @@ import Testing
         #expect(ClipsTabPlace.place(in: lines, frames: frames, offset: 0, viewHeight: 240) { _ in false } == nil)
     }
 
+    @Test func aFilesNameHeadsWhatIsUnderIt() {
+        let clip = F.clip("Video", seconds: 40), other = F.clip("Other", seconds: 5)
+        let snapshot = F.snapshot([clip, other], found: [clip.id: F.coverage(cuts: [0, 20], end: 40)])
+        let lines = ClipsTabModel.lines(snapshot: snapshot, used: [:]) {
+            FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+        }
+        let sections = ClipsTabModel.sections(of: lines)
+        #expect(sections.flatMap { [$0.label].compactMap(\.self) + $0.lines } == lines)
+        #expect(sections.count == 2)
+        #expect(sections.first { $0.label?.id == .heading(clip.id) }?.lines.count == 2)
+        #expect(sections.first { $0.label?.id == .title(.asset(other.id)) }?.lines.count == 1)
+        #expect(Set(sections.map(\.id)).count == 2)
+    }
+
     /// Side by side, a split before the clip puts it in another row, whose
     /// ID is another clip's.
     @Test func aClipDealtIntoAnotherRowIsFoundThere() throws {
@@ -78,15 +92,75 @@ struct ClipsTabPlaceEventTests {
         let shelf: Shelf
         let access: ProjectAccess
         let place: ClipsTabPlace
+        var analysis = AssetAnalysis()
+        var onPicked: (BrowserSelection<BrowserItemID>) -> Void = { _ in }
 
         var body: some View {
             let project = shelf.project
             access.value = project
             return ClipsTab(
-                access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: AssetAnalysis(),
+                access: access, activeTimelineID: project.rootTimelineID, selection: .constant(nil), analysis: analysis,
                 replacement: MediaReplacementController(), packageURL: nil, revealing: .constant(nil), onImport: {},
-                listPlace: place
+                onPicked: onPicked, listPlace: place
             )
+        }
+    }
+
+    /// Scrolled into a video's scenes, its name stays at the top, takes
+    /// clicks there, and covers no scene the arrow keys go up to.
+    @Test func aVideosNameStaysAtTheTopOverItsScenes() async throws {
+        let clip = MediaClip(
+            name: "Episode", kind: .video, url: URL(filePath: "/nonexistent/episode.mov"), duration: CMTime(value: 60, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        let shelf = Shelf()
+        shelf.project.addMedia(clip)
+        for second in stride(from: 2, to: 60, by: 2) {
+            shelf.project.editScenesFollowingClips(ofAsset: clip.id, track: nil) { $0.addCut(at: CMTime(value: CMTimeValue(second), timescale: 1)) }
+        }
+        let analysis = AssetAnalysis()
+        let track = ChangeScoreTrack(timescale: 24, times: (0..<1440).map(Int64.init), scores: Array(repeating: 2, count: 1440))
+        analysis.reset(tracks: [clip.id: track], sources: AnalysisSources(scores: [clip.id: FileStamp(byteCount: 100, modified: 1)]))
+        let defaults = try #require(UserDefaults(suiteName: "amv-clips-tab-label"))
+        defaults.set(ThumbnailInterval.oneSecond.rawValue, forKey: Preferences.thumbnailInterval)
+        let place = ClipsTabPlace()
+        var picked = BrowserSelection<BrowserItemID>()
+        let harness = EventHarness(
+            Host(shelf: shelf, access: ProjectAccess(), place: place, analysis: analysis) { picked = $0 }.defaultAppStorage(defaults),
+            size: CGSize(width: 320, height: 420), hearsScrolledTaps: true
+        )
+        try await harness.settle(300)
+        let label = ClipsTabModel.LineID.heading(clip.id)
+        func top(_ line: ClipsTabModel.LineID) throws -> CGFloat {
+            try #require(place.frames[line]).minY - (try #require(place.scroller.offset))
+        }
+        #expect(try top(label) == 0)
+        place.scroller.scroll(toOffset: 700)
+        try await waitUntil("the name at the top") { place.shown.contains(label) && abs((try? top(label)) ?? 99) < 1 }
+        harness.keepPicture("pinned-label")
+
+        // The list is under the filter bar.
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        let root = try #require(harness.window.contentView)
+        let scroll = try #require(all(root).compactMap { $0 as? NSScrollView }.max { $0.frame.height < $1.frame.height })
+        let list = harness.window.frame.height - scroll.convert(scroll.bounds, to: nil).maxY
+        try await harness.click(at: CGPoint(x: 100, y: list + 12))
+        try await waitUntil("the whole video picked; \(harness.delivered)") { picked.items.count == 30 }
+
+        // Up from a scene in view, to those above.
+        let height = try #require(place.frames[label]).height
+        let first = try #require(place.frames.filter { place.shown.contains($0.key) && $0.key != label && $0.value.minY - 700 > height }
+            .min { $0.value.minY < $1.value.minY })
+        harness.hearScrolledTaps(false)
+        try await harness.click(at: CGPoint(x: 60, y: list + first.value.midY - 700))
+        try await waitUntil("a scene picked") { picked.items.count == 1 }
+        for _ in 0..<4 {
+            harness.key(code: 126, characters: "\u{F700}")
+            try await harness.settle(150)
+            let item = try #require(picked.items.first)
+            let line = try #require(place.frames.keys.first { if case .strip(item, 0, _) = $0 { true } else { false } })
+            #expect(place.shown.contains(line))
+            #expect(try top(line) >= height - 1.5)
         }
     }
 
