@@ -101,6 +101,8 @@ struct TimelineView: View {
     /// The clip skimmed in the browser, which J, K and L play meanwhile.
     @Environment(BrowserSkim.self) var skim: BrowserSkim?
     @State var autoScroll = TimelineAutoScroll()
+    /// The next page's clips, built while playing goes toward it.
+    @State var pageAhead = TimelinePageAhead()
     /// Each area's up-and-down scrolling while a drag holds the pointer at
     /// its top or bottom (`EdgeAutoScroll`).
     @State var areaScrollers = Dictionary(uniqueKeysWithValues: LayerKind.allCases.map { ($0, EdgeAutoScroll()) })
@@ -524,6 +526,7 @@ struct TimelineView: View {
             Button("Cancel", role: .cancel) {}
         }
         .environment(autoScroll)
+        .environment(pageAhead)
         // Again whenever the timeline changes: the closures read its
         // length, through this view's copy of it.
         .onChange(of: timeline.version, initial: true) { _, _ in

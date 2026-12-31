@@ -94,10 +94,10 @@ extension TimelineView {
     }
 
     /// Scrolls so `time` sits just inside the left edge: a page turn, as
-    /// when playback runs off the right of the view.
+    /// when playback runs off the right of the view. Its clips are built by
+    /// then (`TimelinePageAhead`).
     func page(to time: CMTime) {
-        let viewport = currentViewport
-        viewportModel.scroll(to: CGFloat(time.seconds) * viewport.pixelsPerSecond - viewport.width * 0.05)
+        viewportModel.scroll(to: currentViewport.pageStart(at: time.seconds))
     }
 
     /// Lets drags at the edges of the tracks scroll them (`TimelineAutoScroll`).

@@ -389,6 +389,13 @@ just inside the left edge again (and starting playback with the playhead
 out of view brings it into view). The player reports the playhead
 reaching the right edge with a boundary time observer, and seeks with
 its time-jumped notification, so following needs no per-frame check. The view options can turn this off.
+The rows build only the clips in view, so turning a page would build a
+whole view of them at once, and the picture stood still for as long as
+that took. So the next page's are built while playing goes toward it, a
+few every tenth of a second, over the first 70 % of the time left
+(`TimelinePageAhead`), and the turn finds them there. Those too narrow
+for a block of their own are drawn together, and aren't built ahead.
+`PageTurnProbe` measures it.
 Moving the playhead from the keyboard scrolls it to the middle when it
 lands out of view.
 

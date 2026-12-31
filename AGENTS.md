@@ -164,6 +164,9 @@ Follow Google's change-description conventions for every commit.
   focus; its `episode` scenarios are 1,200 clips over 24 minutes.
   Run its `episode-sound` scenarios (waveforms) one a process: each holds
   some 2,450 threads that stay for the next (F223).
+  `PAGE_TURN=1` for `PageTurnProbe` times how long the main thread is held
+  as the timeline turns a page while an episode plays (about a minute;
+  takes the focus).
   `INTERFACE_SCALE=all` for `InterfaceScaleBenchmark` times the keyframe
   graph, the browser's filmstrips and waveforms at an episode's size, and
   takes the focus too. `INTERFACE_SCALE_PACE=8` starts steps at least 8 ms

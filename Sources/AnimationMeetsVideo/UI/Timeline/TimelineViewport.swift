@@ -117,6 +117,20 @@ struct TimelineViewport: Equatable {
     /// The visible span, in the tracks' own (unscrolled) coordinates.
     var visibleContentX: ClosedRange<CGFloat> { scrollX...(scrollX + width) }
 
+    /// How far into the view the playhead is once a page is turned to it, as
+    /// a share of the width.
+    static let pageLead: CGFloat = 0.05
+
+    /// The scroll offset of the page that begins just before `seconds`.
+    func pageStart(at seconds: Double) -> CGFloat { CGFloat(seconds) * pixelsPerSecond - width * Self.pageLead }
+
+    /// What the view shows after the page turned to at its right edge, in
+    /// the tracks' own coordinates.
+    var nextPage: ClosedRange<CGFloat> {
+        let start = min(pageStart(at: visibleSeconds.upperBound), maxScrollX)
+        return start...(start + width)
+    }
+
     var visibleSeconds: ClosedRange<Double> { seconds(atX: 0)...seconds(atX: width) }
 
     /// The scale and scroll offset after zooming to `pixelsPerSecond`
