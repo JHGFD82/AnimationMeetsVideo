@@ -88,7 +88,10 @@ import Testing
         var base = Self.options(kind, kind == .glitch ? [.colorSplit: 1] : [:])
         // A circle looks the same however it is turned.
         base.shape = .star
-        for number in kind.numbers {
+        // Only a gradient across the frame has an angle. Where footage
+        // starts needs a video read (`MatteMapsTests`).
+        if kind == .speedLines { (base.fill, base.gradientRun) = (.gradient, .across) }
+        for number in kind.numbers where number != .footageStart {
             var changed = base
             changed.set(number, to: number.other(than: base.value(number, on: kind)), on: kind)
             let most = stride(from: 0.1, to: 0.95, by: 0.08).map { difference(pixels(kind, base, $0), pixels(kind, changed, $0)) }.max() ?? 0

@@ -333,7 +333,8 @@ extension CompositionExporter {
                     switch (drawn.kind, drawn.options.matte) {
                     case (.matteWipe, .clip(let id)): text += " \(mattes.stamps[id] ?? "noise even")"
                     case (.matteWipe, .noise), (.ripple, _): text += " even"
-                    default: break
+                    default:
+                        if let source = drawn.options.fillFootage(on: drawn.kind) { text += " \(mattes.stamps[source.asset] ?? "no footage")" }
                     }
                 }
                 text += "\n"

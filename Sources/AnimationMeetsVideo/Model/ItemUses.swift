@@ -63,7 +63,10 @@ extension EditingProject {
                     }
                     // A matte wipe reads its video's first frame alone.
                     for (edge, transition) in clip.transitions where transition.matteAsset.map({ item == .media($0) }) == true {
-                        if Self.overlaps(.zero, CMTime(value: 1, timescale: 1000), range) { found.append(use(matteOf: edge)) }
+                        // A map is the video's first frame; lines play it.
+                        let start = CMTime(seconds: transition.fillFootage?.start ?? 0, preferredTimescale: 600)
+                        let end = CMTimeAdd(start, transition.fillFootage == nil ? CMTime(value: 1, timescale: 1000) : transition.duration)
+                        if Self.overlaps(start, end, range) { found.append(use(matteOf: edge)) }
                     }
                 }
             }

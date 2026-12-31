@@ -1546,6 +1546,30 @@ struct UISnapshots {
         )
     }
 
+    /// Speed Lines by each of its fills, at the inspector's width.
+    @Test func speedLinesSettings() throws {
+        let video = MediaClip(
+            name: "Episode 4.mov", kind: .video, url: URL(filePath: "/nonexistent/e4.mov"), duration: CMTime(value: 90, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        let view = HStack(alignment: .top, spacing: 0) {
+            ForEach(TransitionFill.allCases) { fill in
+                let options = {
+                    var options = TransitionKind.speedLines.defaultOptions
+                    options.fill = fill
+                    options.gradientRun = .across
+                    if fill == .footage { options.matte = .clip(video.id) }
+                    options.set(.footageStart, to: 12.5, on: .speedLines)
+                    return options
+                }()
+                TransitionSettingsControls(
+                    transition: ClipTransition(kind: .speedLines, duration: CMTime(value: 1, timescale: 1), options: options), videos: [video]
+                ) { _ in }.padding().frame(width: 300)
+            }
+        }
+        try SnapshotSupport.render(view.background(Design.Surface.base.color), "speed-lines-settings", size: CGSize(width: 1200, height: 420))
+    }
+
     /// Glitch, with every option it has, at the inspector's width.
     @Test func glitchSettings() throws {
         var options = TransitionKind.glitch.defaultOptions
@@ -1579,6 +1603,9 @@ struct UISnapshots {
         ]
         let more: [Row] = [
             with(.whipPan, [:]), with(.slices, [:]), with(.doors, [:]), with(.doors, [.reversed: 1, .depth: 1]) { $0.direction = .up }, with(.speedLines, [:]),
+            with(.speedLines, [.blur: 1]) { $0.bulge = 1 }, with(.speedLines, [:]) { $0.fill = .otherPicture },
+            with(.speedLines, [:]) { $0.fill = .gradient; $0.color = TransitionColor(red: 1, green: 0.9, blue: 0.2); $0.secondColor = TransitionColor(red: 0.9, green: 0.1, blue: 0.4) },
+            with(.speedLines, [.gradientAngle: 30]) { $0.fill = .gradient; $0.gradientRun = .across; $0.color = TransitionColor(red: 0.1, green: 0.8, blue: 1) },
             with(.lightLeak, [:]), with(.cube, [.depth: 1, .pullBack: 0.6]), with(.flip, [.pullBack: 1]) { $0.color = .white }, with(.pageCurl, [.curl: 1, .tilt: 30]),
             with(.push, [.blur: 1]), with(.split, [.settle: 1]), with(.pixelate, [.hold: 0.6]),
         ]

@@ -156,7 +156,7 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         case .wipe, .flip, .cube: [.direction, .color]
         case .slices, .halftone: [.direction, .count]
         case .lightLeak: [.color, .direction, .amount]
-        case .speedLines: [.color, .center, .amount]
+        case .speedLines: [.fill, .color, .center, .amount, .bulge]
         case .crossZoom: [.zoomMotion, .center, .amount, .fringing, .bulge]
         case .ripple: [.center, .amount]
         case .pixelate, .glitch, .morph: [.amount]
@@ -298,7 +298,7 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         for number in numbers where previous.kind.numbers.contains(number) {
             if let value = previous.options.numbers[number] { options.set(number, to: value, on: self) }
         }
-        // Each kind has at most five settings, too few to be worth a set.
+        // Each kind has at most five or so settings, too few to be worth a set.
         let mine = settings, theirs = previous.kind.settings
         func shared(_ setting: TransitionSetting) -> Bool { mine.contains(setting) && theirs.contains(setting) }
         let old = previous.options
@@ -313,6 +313,11 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         if shared(.zoomMotion) { options.zoomMotion = old.zoomMotion }
         if shared(.fringing) { options.fringing = old.fringing }
         if shared(.bulge) { options.bulge = old.bulge }
+        if shared(.fill) {
+            options.fill = old.fill
+            options.secondColor = old.secondColor
+            options.gradientRun = old.gradientRun
+        }
         return options
     }
 
@@ -967,13 +972,13 @@ struct EdgeTransitions: Sendable {
         if leadingDrawsTwoPictures, let elapsed = leadingElapsed(at: time), let leading {
             return TransitionFrame(
                 kind: leading.kind, options: leading.options,
-                progress: leading.curve.value(at: max(elapsed, 0)), entering: true
+                progress: leading.curve.value(at: max(elapsed, 0)), entering: true, seconds: max(elapsed, 0) * leading.duration.seconds
             )
         }
         if trailingDrawsTwoPictures, let elapsed = trailingElapsed(at: time), let trailing {
             return TransitionFrame(
                 kind: trailing.kind, options: trailing.options,
-                progress: trailing.curve.value(at: min(elapsed, 1)), entering: false
+                progress: trailing.curve.value(at: min(elapsed, 1)), entering: false, seconds: max(elapsed, 0) * trailing.duration.seconds
             )
         }
         return nil
@@ -1156,11 +1161,15 @@ struct TransitionFrame: Equatable, Sendable {
     /// True on a way in, where the picture after is the clip over what's
     /// under it; false on a way out, where it is what's under the clip.
     let entering: Bool
+    /// How long it has played, which footage filling its lines goes by: it
+    /// runs at its own speed, whatever the curve.
+    var seconds = 0.0
 
     /// Everything that decides how it draws, for the render cache's key.
     /// It names cached renders on disk, so its text must not change.
     var key: String {
-        "\(kind.rawValue) \(Self.fiveDecimals(progress)) \(entering) \(Self.optionsKey(options))"
+        let played = options.fillFootage(on: kind) == nil ? "" : " \(Self.fiveDecimals(seconds))"
+        return "\(kind.rawValue) \(Self.fiveDecimals(progress)) \(entering) \(Self.optionsKey(options))\(played)"
     }
 
     /// The part of `key` that a transition's settings decide. Making it
@@ -1203,6 +1212,7 @@ struct TransitionFrame: Equatable, Sendable {
                 && a.count == b.count && a.order == b.order && a.matte == b.matte
                 && a.zoomMotion == b.zoomMotion && a.fringing.bitPattern == b.fringing.bitPattern
                 && a.bulge.bitPattern == b.bulge.bitPattern && a.numbers == b.numbers
+                && a.fill == b.fill && a.secondColor == b.secondColor && a.gradientRun == b.gradientRun
         }
 
         func hash(into hasher: inout Hasher) {
@@ -1222,6 +1232,7 @@ struct TransitionFrame: Equatable, Sendable {
             hasher.combine(options.fringing.bitPattern)
             hasher.combine(options.bulge.bitPattern)
             hasher.combine(options.numbers)
+            hasher.combine(options.fill)
         }
     }
 
@@ -1238,9 +1249,14 @@ struct TransitionFrame: Equatable, Sendable {
         // was first drawn, when its bulge swelled the shrunk picture too.
         let zoom = o.zoomMotion == .inAndOut && o.fringing == 0 && o.bulge == 0
             ? "" : " \(o.zoomMotion.rawValue) \(String(format: "%.4f,%.4f", o.fringing, o.bulge)) 2"
+        let fill = switch o.fill {
+        case .color: ""
+        case .gradient: " gradient \(o.gradientRun.rawValue) " + String(format: "%.4f,%.4f,%.4f", o.secondColor.red, o.secondColor.green, o.secondColor.blue)
+        case .otherPicture, .footage: " \(o.fill.rawValue)"
+        }
         // Likewise only those set, in an order of their own.
         let numbers = o.numbers.map { " \($0.key.rawValue)=\(String(format: "%.4f", $0.value))" }.sorted().joined()
-        return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)\(zoom)\(numbers)"
+        return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)\(zoom)\(numbers)\(fill)"
     }
 
     /// `String(format: "%.5f", value)`, mostly without the formatter.

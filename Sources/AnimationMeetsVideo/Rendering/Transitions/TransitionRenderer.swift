@@ -192,7 +192,7 @@ enum TransitionRenderer {
                 kCIInputScaleKey: options.amount * 0.1 * bounds.width,
             ]).cropped(to: bounds)
         case .speedLines:
-            return rushed(a, b, frame, in: bounds)
+            return rushed(a, b, frame, in: bounds, mattes: mattes)
         case .glitch:
             return glitched(a, b, frame, in: bounds)
         case .morph:

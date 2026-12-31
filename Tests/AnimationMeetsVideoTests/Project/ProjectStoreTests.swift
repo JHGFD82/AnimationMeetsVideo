@@ -784,6 +784,29 @@ private struct Sandbox {
         #expect(clip.transitionIn == zoom)
     }
 
+    @Test func roundTripKeepsWhatFillsSpeedLines() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let t = project.timelines.firstIndex { $0.id == project.rootTimelineID }!
+        let video = try #require(project.clips.first).id
+        for fill in TransitionFill.allCases {
+            var options = TransitionKind.speedLines.defaultOptions
+            options.fill = fill
+            options.secondColor = TransitionColor(red: 0.25, green: 0.5, blue: 0.75)
+            options.gradientRun = .across
+            options.bulge = 0.5
+            options.matte = .clip(video)
+            options.set(.footageStart, to: 1.5, on: .speedLines)
+            let lines = ClipTransition(kind: .speedLines, duration: CMTime(value: 1, timescale: 1), options: options)
+            project.timelines[t].layers[0].clips[0].transitionIn = lines
+            try await ProjectStore.save(project, to: sandbox.packageURL)
+            let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+            let clip = try #require(loaded.project.timeline(id: project.rootTimelineID)?.layers.first?.clips.first { $0.id == clipID })
+            #expect(clip.transitionIn == lines)
+        }
+    }
+
     /// Every number of every kind, and in the file only those set.
     @Test func roundTripKeepsEveryNumberSetOnATransition() async throws {
         let sandbox = try Sandbox()

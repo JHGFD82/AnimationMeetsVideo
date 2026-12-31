@@ -156,8 +156,11 @@ extension TransitionRenderer {
 
     /// The pictures cut from one to the other under lines of speed that
     /// rush in from the edges and out again, other lines each twelfth of a
-    /// transition.
-    static func rushed(_ a: CIImage, _ b: CIImage, _ frame: TransitionFrame, in bounds: CGRect) -> CIImage {
+    /// transition. The picture under them bulges and all of it blurs toward
+    /// the center, most in the middle, when set to.
+    static func rushed(
+        _ a: CIImage, _ b: CIImage, _ frame: TransitionFrame, in bounds: CGRect, mattes: MatteMapSet = MatteMapSet()
+    ) -> CIImage {
         let p = frame.progress.clamped(between: 0, and: 1), cover = 1 - abs(2 * p - 1)
         let picture = p < 0.5 ? a : b
         guard cover > 0.001 else { return picture }
@@ -166,9 +169,58 @@ extension TransitionRenderer {
             center: center, count: Int(frame.value(.lines)), cover: cover * (0.3 + 0.9 * frame.options.amount),
             pattern: Int(frame.value(.seed)) * 1009 + Int(p * 12), in: bounds
         )
-        let color = frame.options.color
-        let ink = CIImage(color: CIColor(red: color.red, green: color.green, blue: color.blue)).cropped(to: bounds)
-        return reveal(ink, over: scaled(picture, by: 1 + 0.2 * cover * cover, about: center).cropped(to: bounds), mask: mask)
+        let ink = switch frame.options.fill {
+        case .color: flat(frame.options.color, in: bounds)
+        case .gradient: gradient(frame, center: center, in: bounds)
+        case .otherPicture: opaque(p < 0.5 ? b : a, in: bounds)
+        // The color until a video is picked, or for one that can't be read.
+        case .footage: footage(frame, in: bounds, mattes: mattes) ?? flat(frame.options.color, in: bounds)
+        }
+        let under = bulged(scaled(picture, by: 1 + 0.2 * cover * cover, about: center), by: frame.options.bulge * cover, center: center, in: bounds)
+        let drawn = reveal(ink, over: under.cropped(to: bounds), mask: mask)
+        let blur = frame.value(.blur)
+        return blur > 0 ? zoomBlurred(drawn, amount: blur * 0.08 * bounds.width * cover, center: center, in: bounds) : drawn
+    }
+
+    private static func ciColor(_ color: TransitionColor) -> CIColor { CIColor(red: color.red, green: color.green, blue: color.blue) }
+
+    private static func flat(_ color: TransitionColor, in bounds: CGRect) -> CIImage {
+        CIImage(color: ciColor(color)).cropped(to: bounds)
+    }
+
+    /// From the transition's color to its second: out from `center` to the
+    /// farthest corner, or from corner to corner at its angle.
+    private static func gradient(_ frame: TransitionFrame, center: CGPoint, in bounds: CGRect) -> CIImage {
+        let colors: [String: Any] = ["inputColor0": ciColor(frame.options.color), "inputColor1": ciColor(frame.options.secondColor)]
+        let filter: CIFilter?
+        switch frame.options.gradientRun {
+        case .outward:
+            let reach = [bounds.minX, bounds.maxX].flatMap { x in [bounds.minY, bounds.maxY].map { hypot(x - center.x, $0 - center.y) } }.max() ?? 1
+            // The lines hardly come nearer the center than this.
+            filter = CIFilter(name: "CIRadialGradient", parameters: colors.merging([
+                kCIInputCenterKey: CIVector(x: center.x, y: center.y), "inputRadius0": 0.15 * reach, "inputRadius1": reach,
+            ]) { $1 })
+        case .across:
+            // Clockwise as seen, where Core Image measures up.
+            let angle = -frame.value(.gradientAngle) * .pi / 180
+            let half = (abs(cos(angle)) * bounds.width + abs(sin(angle)) * bounds.height) / 2
+            filter = CIFilter(name: "CILinearGradient", parameters: colors.merging([
+                "inputPoint0": CIVector(x: bounds.midX - half * cos(angle), y: bounds.midY - half * sin(angle)),
+                "inputPoint1": CIVector(x: bounds.midX + half * cos(angle), y: bounds.midY + half * sin(angle)),
+            ]) { $1 })
+        }
+        return filter?.outputImage?.cropped(to: bounds) ?? flat(frame.options.color, in: bounds)
+    }
+
+    /// The video filling the lines as it is by now, over the whole frame
+    /// and cut to its shape.
+    private static func footage(_ frame: TransitionFrame, in bounds: CGRect, mattes: MatteMapSet) -> CIImage? {
+        guard let source = frame.options.fillFootage(on: frame.kind), let picture = mattes.footage[source]?.frame(at: frame.seconds),
+              picture.extent.width > 0, picture.extent.height > 0 else { return nil }
+        let extent = picture.extent, scale = max(bounds.width / extent.width, bounds.height / extent.height)
+        return opaque(picture.transformed(by: CGAffineTransform(translationX: -extent.midX, y: -extent.midY)
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(translationX: bounds.midX, y: bounds.midY))).cropped(to: bounds), in: bounds)
     }
 
     /// Light spilling over the film: glows of its color sweep across while

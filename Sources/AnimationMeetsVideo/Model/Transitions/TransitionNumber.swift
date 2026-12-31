@@ -20,20 +20,21 @@ enum TransitionNumber: String, CaseIterable, Identifiable, Sendable {
     // In space
     case depth, pullBack, curl
     // Stylized
-    case waveWidth, lines
+    case waveWidth, lines, gradientAngle, footageStart
     case noise, edges, tears, tearHeight, tearDistance, blocks, wobble, colorSplit, splitAngle, scanLines, roll, colorCrush, flash, rate
     case seed
 
     var id: Self { self }
 
     enum Unit: Sendable {
-        case percent, degrees, whole, turns, toggle
+        case percent, degrees, whole, turns, toggle, seconds
     }
 
     var unit: Unit {
         switch self {
         case .turns: .turns
-        case .tilt, .startAngle, .splitAngle: .degrees
+        case .tilt, .startAngle, .splitAngle, .gradientAngle: .degrees
+        case .footageStart: .seconds
         case .hands, .lines, .tears, .blocks, .rate, .seed: .whole
         case .alternate, .reversed: .toggle
         default: .percent
@@ -45,7 +46,8 @@ enum TransitionNumber: String, CaseIterable, Identifiable, Sendable {
         case .startSize: 0...3
         case .turns: -4...4
         case .tilt: -60...60
-        case .startAngle: -180...180
+        case .startAngle, .gradientAngle: -180...180
+        case .footageStart: 0...86_400
         case .splitAngle: 0...360
         case .hands: 1...8
         case .cellFade: 0.05...1
@@ -86,6 +88,8 @@ enum TransitionNumber: String, CaseIterable, Identifiable, Sendable {
         case .curl: "Curl size"
         case .waveWidth: "Wave width"
         case .lines: "Lines"
+        case .gradientAngle: "Gradient angle"
+        case .footageStart: "Starts at"
         case .noise: "Noise"
         case .edges: "Edge distortion"
         case .tears: "Tears"
@@ -131,6 +135,8 @@ enum TransitionNumber: String, CaseIterable, Identifiable, Sendable {
         case .curl: "How wide the page rolls up"
         case .waveWidth: "How wide the rings are"
         case .lines: "How many lines there are"
+        case .gradientAngle: "Which way the gradient runs, clockwise from left to right"
+        case .footageStart: "How far into the video it plays from, in seconds"
         case .noise: "How much static covers the picture"
         case .edges: "How far the picture's own outlines are torn out of place"
         case .tears: "How many bands are torn sideways at once"
@@ -165,6 +171,7 @@ enum TransitionNumber: String, CaseIterable, Identifiable, Sendable {
         case .whole: "\(Int(value.rounded()))"
         case .turns: value.formatted(.number.precision(.fractionLength(0...2)))
         case .toggle: value > 0.5 ? "On" : "Off"
+        case .seconds: value.formatted(.number.precision(.fractionLength(0...2))) + " s"
         }
     }
 }
@@ -199,7 +206,7 @@ extension TransitionKind {
         case .doors: [.depth, .reversed]
         case .pixelate: [.hold]
         case .ripple: [.waveWidth]
-        case .speedLines: [.lines, .seed]
+        case .speedLines: [.lines, .blur, .gradientAngle, .footageStart, .seed]
         case .glitch: [
             .colorSplit, .splitAngle, .tears, .tearHeight, .tearDistance, .blocks, .edges, .wobble, .roll, .noise, .scanLines, .colorCrush, .flash,
             .rate, .seed,
@@ -223,7 +230,7 @@ extension TransitionKind {
         case .tears: 6
         case .rate: 24
         case .startSize, .overshoot, .beforeZoom, .settle, .softness, .tilt, .border, .reversed, .startAngle, .hold, .glow, .pullBack,
-             .noise, .edges, .blocks, .wobble, .splitAngle, .scanLines, .roll, .colorCrush, .flash, .seed: 0
+             .noise, .edges, .blocks, .wobble, .splitAngle, .scanLines, .roll, .colorCrush, .flash, .seed, .gradientAngle, .footageStart: 0
         }
     }
 }

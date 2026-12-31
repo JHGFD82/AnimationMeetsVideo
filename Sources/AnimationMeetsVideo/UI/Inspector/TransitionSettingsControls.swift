@@ -12,7 +12,15 @@ struct TransitionSettingsControls: View {
         let settings = transition.kind.settings
         // A circle looks the same however it is turned.
         let isRound = transition.kind == .iris && transition.options.shape == .circle
-        let numbers = transition.kind.numbers.filter { !(isRound && $0 == .turns) }
+        let fill = transition.kind.settings.contains(.fill) ? transition.options.fill : nil
+        let numbers = transition.kind.numbers.filter { number in
+            switch number {
+            case .turns: !isRound
+            case .gradientAngle: fill == .gradient && transition.options.gradientRun == .across
+            case .footageStart: transition.fillFootage != nil
+            default: true
+            }
+        }
         if !settings.isEmpty || !numbers.isEmpty {
             VStack(alignment: .leading, spacing: Design.Space.close) {
                 ForEach(settings, id: \.self) { setting in
@@ -44,6 +52,8 @@ struct TransitionSettingsControls: View {
                 .help(number.help)
         } else if number == .seed {
             seedRow(value)
+        } else if number == .footageStart {
+            startRow(value)
         } else {
             NumberSlider(name: number.name, value: value, range: number.range, text: number.text, rounded: { round($0, for: number) })
                 .help(number.help)
@@ -56,6 +66,70 @@ struct TransitionSettingsControls: View {
         case .percent: (value * 100).rounded() / 100
         case .turns: (value * 4).rounded() / 4
         case .degrees, .whole, .toggle: value.rounded()
+        case .seconds: (value * 100).rounded() / 100
+        }
+    }
+
+    /// Where in the video its footage starts, within how long it is.
+    private func startRow(_ value: Binding<Double>) -> some View {
+        let number = TransitionNumber.footageStart
+        let video = videos.first { $0.id == transition.matteAsset }
+        return HStack(spacing: Design.Space.step) {
+            Text(number.name)
+                .font(Design.Typeface.label)
+                .foregroundStyle(Design.textTertiary)
+                .frame(width: NumberSlider.nameWidth, alignment: .leading)
+            NumericField(
+                value: value.wrappedValue, unit: "s", fractionDigits: 2, dragStep: 0.1,
+                dragRange: 0...max(video?.duration.seconds ?? number.range.upperBound, 0.1), accessibilityName: number.name
+            ) { value.wrappedValue = $0 }
+            Spacer(minLength: 0)
+        }
+        .help(number.help)
+    }
+
+    /// What fills the lines, and what that takes; the first color is the
+    /// `color` setting's own row.
+    @ViewBuilder
+    private var fillControls: some View {
+        Picker("Fill", selection: binding(\.fill)) {
+            ForEach(TransitionFill.allCases) { Text($0.name).tag($0) }
+        }
+        .help("What the lines show: a color, a gradient, the clip on the other side of the cut, or a video of the project")
+        switch transition.options.fill {
+        case .color, .otherPicture:
+            EmptyView()
+        case .gradient:
+            Picker("Runs", selection: binding(\.gradientRun)) {
+                ForEach(GradientRun.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .help("Which way the gradient goes: out from the center, or across the frame at an angle")
+        case .footage:
+            Picker("Video", selection: binding(\.matte)) {
+                Text("None").tag(MatteSource.noise)
+                ForEach(videos) { video in
+                    Text(video.name).tag(MatteSource.clip(video.id))
+                }
+            }
+            .help("The video that plays in the lines, without its sound")
+        }
+    }
+
+    /// The color, where it shows: not under lines filled with a picture.
+    @ViewBuilder
+    private var colorRows: some View {
+        let kind = transition.kind, fills = kind.settings.contains(.fill)
+        let fill = fills ? transition.options.fill : .color
+        if fill == .color || fill == .gradient {
+            HeldColorWell(name: fill == .gradient ? "From" : "Color", selection: colorBinding(\.color), supportsOpacity: false)
+                .font(Design.Typeface.label)
+                .help(fill == .gradient ? "The color the gradient starts with: at the center, or at the left" : kind.colorHelp)
+        }
+        if fill == .gradient {
+            HeldColorWell(name: "To", selection: colorBinding(\.secondColor), supportsOpacity: false)
+                .font(Design.Typeface.label)
+                .help("The color the gradient ends with")
         }
     }
 
@@ -98,9 +172,9 @@ struct TransitionSettingsControls: View {
             .pickerStyle(.segmented)
             .help("Which way it moves")
         case .color:
-            HeldColorWell(name: "Color", selection: colorBinding, supportsOpacity: false)
-                .font(Design.Typeface.label)
-                .help(kind.colorHelp)
+            colorRows
+        case .fill:
+            fillControls
         case .center:
             fractionSlider("Center across", value: centerBinding(\.x))
             fractionSlider("Center down", value: centerBinding(\.y))
@@ -170,10 +244,10 @@ struct TransitionSettingsControls: View {
         )
     }
 
-    private var colorBinding: Binding<CGColor> {
+    private func colorBinding(_ keyPath: WritableKeyPath<TransitionOptions, TransitionColor>) -> Binding<CGColor> {
         Binding(
             get: {
-                let color = transition.options.color
+                let color = transition.options[keyPath: keyPath]
                 return CGColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
             },
             set: { cgColor in
@@ -182,7 +256,7 @@ struct TransitionSettingsControls: View {
                       let parts = srgb.components, parts.count >= 3
                 else { return }
                 var options = transition.options
-                options.color = TransitionColor(red: Double(parts[0]), green: Double(parts[1]), blue: Double(parts[2]))
+                options[keyPath: keyPath] = TransitionColor(red: Double(parts[0]), green: Double(parts[1]), blue: Double(parts[2]))
                 onChange(options)
             }
         )

@@ -78,7 +78,7 @@ on (see [Two pictures](#two-pictures)).
 | --- | --- | --- |
 | Pixelate | Blocks grow to their largest halfway, where the pictures change, then shrink. Up to a tenth of the width at full size. | Block size (50%), hold |
 | Ripple | Rings spread from a point and carry the picture after in. | Center, wave height (50%), wave width (50%) |
-| Speed Lines | Lines rush in from the edges as in a comic, and the cut is under them. | Color (black), center, coverage (70%), lines (60), seed |
+| Speed Lines | Lines rush in from the edges as in a comic, and the cut is under them. | [Fill](#speed-lines-fill) (color), color (black), center, coverage (70%), bulge (0%), lines (60), blur (0%), seed |
 | Glitch | Color channels pull apart and bands tear sideways, most in the middle; the cut is halfway. | Intensity (50%) and those [below](#glitch) |
 | Morph | Both pictures are pulled along the motion between them while they dissolve, so a shape moves across instead of fading twice. | Motion (100%) |
 
@@ -106,6 +106,28 @@ Intensity, which rises to the middle and falls again:
 
 With the rest at their defaults it is the glitch as it was before it had
 them.
+
+### Speed Lines' fill
+
+What the lines show (`TransitionFill`):
+
+- **Color**: one color.
+- **Gradient**: from one color to another, **Along Lines** (out from the
+  center) or **Across Frame** (at an angle). Two colors, drawn by Core
+  Image; it isn't the gradient of a shape's Fill, with its stops.
+- **Other Clip**: the clip on the other side of the cut, playing: the one
+  after shows through the lines until the cut, and the one before from
+  then on. It costs nothing more, as both are drawn already.
+- **Footage**: a video of the project, from **Starts at** seconds in. It
+  plays at its own speed, whatever the transition's curve, without sound,
+  fills the frame and is cut to its shape. Its frames are read as the
+  composition is built (`MatteMaps`, `FillFootage`), at most 1280 on the
+  longer side and 20 seconds, then its last frame is held; the last twelve
+  stretches read are kept in memory as JPEG. An export stops if it can't be
+  read; the viewer shows the color.
+
+**Bulge** swells the picture under the lines and **Blur** streaks picture
+and lines toward the center, both most in the middle.
 
 ## Settings
 

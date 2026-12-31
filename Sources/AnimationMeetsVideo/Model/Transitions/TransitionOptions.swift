@@ -47,6 +47,12 @@ struct TransitionColor: Equatable, Sendable {
 
     static let black = TransitionColor(red: 0, green: 0, blue: 0)
     static let white = TransitionColor(red: 1, green: 1, blue: 1)
+
+    var clamped: TransitionColor {
+        TransitionColor(
+            red: red.clamped(between: 0, and: 1), green: green.clamped(between: 0, and: 1), blue: blue.clamped(between: 0, and: 1)
+        )
+    }
 }
 
 /// The shape an iris opens in.
@@ -105,19 +111,79 @@ enum ZoomMotion: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// What a matte wipe reads its map from: generated noise, or a frame of a
-/// video in the project.
+/// What a transition's lines are filled with.
+enum TransitionFill: String, CaseIterable, Identifiable, Sendable {
+    case color
+    /// From its color to its second (`GradientRun`).
+    case gradient
+    /// The picture the lines aren't over: the one after until the cut, the
+    /// one before from then on, both moving.
+    case otherPicture
+    /// A video of the project, playing (`ClipTransition.fillFootage`).
+    case footage
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .color: "Color"
+        case .gradient: "Gradient"
+        case .otherPicture: "Other Clip"
+        case .footage: "Footage"
+        }
+    }
+}
+
+/// Which way a transition's gradient runs.
+enum GradientRun: String, CaseIterable, Identifiable, Sendable {
+    /// Out from the center, along the lines.
+    case outward
+    /// Across the frame, at an angle (`TransitionNumber.gradientAngle`).
+    case across
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .outward: "Along Lines"
+        case .across: "Across Frame"
+        }
+    }
+}
+
+/// A stretch of a video a transition's lines are filled with: which, and
+/// from how many seconds into it.
+struct FillFootage: Hashable, Sendable {
+    var asset: UUID
+    var start: Double
+}
+
+/// The video a transition draws with: for a matte wipe its map, a frame of
+/// a video or generated noise; for lines filled with footage the video,
+/// noise standing for none picked.
 enum MatteSource: Hashable, Sendable {
     case noise
     case clip(UUID)
 }
 
 extension ClipTransition {
-    /// The video a matte wipe reads its map from; nil for noise, and for
-    /// any other kind, which keeps the setting without using it.
+    /// The video a matte wipe reads its map from, or lines are filled with;
+    /// nil for noise, and for any other kind, which keeps the setting
+    /// without using it.
     var matteAsset: UUID? {
+        if let fillFootage { return fillFootage.asset }
         guard kind == .matteWipe, case .clip(let id) = options.matte else { return nil }
         return id
+    }
+
+    /// The footage its lines are filled with, if that is what fills them.
+    var fillFootage: FillFootage? { options.fillFootage(on: kind) }
+}
+
+extension TransitionOptions {
+    func fillFootage(on kind: TransitionKind) -> FillFootage? {
+        guard fill == .footage, kind.settings.contains(.fill), case .clip(let id) = matte else { return nil }
+        return FillFootage(asset: id, start: value(.footageStart, on: kind))
     }
 }
 
@@ -142,6 +208,9 @@ enum TransitionSetting: Hashable, Sendable {
     case zoomMotion
     case fringing
     case bulge
+    /// What its lines are filled with, and what that takes: a gradient's
+    /// second color and way, or a video.
+    case fill
 }
 
 /// A transition's settings. Every kind has the same fields; each uses only
@@ -163,6 +232,10 @@ struct TransitionOptions: Equatable, Sendable {
     var fringing = 0.0
     /// How much the middle swells, as through a lens, from 0 to 1.
     var bulge = 0.0
+    var fill: TransitionFill = .color
+    /// What a gradient goes to from `color`.
+    var secondColor: TransitionColor = .white
+    var gradientRun: GradientRun = .outward
     /// The numbers set to something else than their kind's default
     /// (`TransitionNumber`).
     var numbers: [TransitionNumber: Double] = [:]
@@ -172,9 +245,8 @@ struct TransitionOptions: Equatable, Sendable {
     /// Clamped to what each field allows.
     var clamped: TransitionOptions {
         var options = self
-        options.color = TransitionColor(
-            red: color.red.clamped(between: 0, and: 1), green: color.green.clamped(between: 0, and: 1), blue: color.blue.clamped(between: 0, and: 1)
-        )
+        options.color = color.clamped
+        options.secondColor = secondColor.clamped
         options.center = CGPoint(x: center.x.clamped(between: 0, and: 1), y: center.y.clamped(between: 0, and: 1))
         options.count = count.clamped(between: Self.countRange.lowerBound, and: Self.countRange.upperBound)
         options.amount = amount.clamped(between: 0, and: 1)
