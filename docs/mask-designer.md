@@ -302,6 +302,18 @@ result is fitted with few points where it moved. On ten masks of real footage,
 their points moved up to 8 pixels at random, about 90% of the outline came back
 to within 1.5 pixels, from 20%.
 
+**Thin tips**, as of hair, are then put where their lines end
+(`LineSnapping.tipped`). Looking across the outline can't do that: toward a
+tip its two lines run together, and how far the tip is off is along them. So
+at each place the outline turns back by more than some 120 degrees, the end is
+looked for, within the reach, that both sides go to with ink all the way and
+none beyond. A dark band beside the tip goes on past any end, so the tip isn't
+drawn onto it. Where nothing fits, as at a round fingertip, or where it would
+make the outline cross itself, the tip is left as the lines across it put it.
+On tufts drawn by hand 1,440 ways in a synthetic picture, those off by more
+than 3 pixels near the tip went from 20% to 2.5%. A tip that is itself behind a
+dark band, or drawn farther off than the reach, still has no end to find.
+
 ### Frame by frame
 
 - **Redraw** gives the picked part a shape of its own from this drawing

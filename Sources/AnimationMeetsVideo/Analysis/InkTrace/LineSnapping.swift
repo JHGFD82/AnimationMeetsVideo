@@ -72,6 +72,7 @@ struct LineSnapping {
         for i in samples.indices where places.contains(where: { TraceTool.distance($0, samples[i].point) <= radius }) {
             samples[i].back /= 2
             samples[i].on /= 2
+            samples[i].endsTip = false
             if max(samples[i].back, samples[i].on) < 2 { samples[i].isKept = true }
         }
     }
@@ -102,7 +103,7 @@ struct LineSnapping {
         let offsets = follow(samples, reach: Int(reach.rounded(.up)))
         guard offsets.contains(where: { $0 != nil }) else { return nil }
         let outward = Self.turnsRight(samples.map(\.point)) ? 1.0 : -1.0
-        let places = edges(samples, offsets, side: side, outward: outward), on = offsets.map { $0 != nil }
+        let (places, on) = tipped(samples, edges(samples, offsets, side: side, outward: outward), on: offsets.map { $0 != nil }, reach: reach, side: side)
         let shown = samples.indices.filter { isInside(samples[$0].point) }
         let onLine = shown.isEmpty ? 1 : Double(shown.count { on[$0] }) / Double(shown.count)
         let farthest = samples.indices.compactMap { i in places[i].map { TraceTool.distance($0, samples[i].point) } }.max() ?? 0
@@ -125,6 +126,9 @@ struct LineSnapping {
         /// How far across it may be moved each way, in pixels: not past the
         /// middle of a mask narrower there than the reach, to its other side.
         var back = 0, on = 0
+        /// Whether a thin tip drawn here may be put where its lines end; not
+        /// where that made the outline cross itself.
+        var endsTip = true
         /// Left as drawn, whatever lines are near.
         var isKept = false
     }
@@ -267,7 +271,7 @@ struct LineSnapping {
     /// is where what is beyond it begins; where something as dark touches it
     /// there, that is as far from its near edge as the line is wide about
     /// there.
-    private func edges(_ samples: [Sample], _ offsets: [Int?], side: Side, outward: Double) -> [CGPoint?] {
+    private func edges(_ samples: [Sample], _ offsets: [Int?], side: Side, outward: Double) -> Edges {
         let n = samples.count, widest = max(3, trace.tuning.lineWidth * Double(trace.height) / 1080), step = 0.25
         // Toward what the outline leaves out of the line's own picture.
         let beyond = side == .within ? -outward : outward
@@ -355,7 +359,225 @@ struct LineSnapping {
             let way = CGVector(dx: samples[i].normal.dy, dy: -samples[i].normal.dx), went = at - last
             if way.dx * went.dx + way.dy * went.dy < 0 { places[i] = nil }
         }
-        return places
+        let middles = (0..<n).map { i in
+            core[i].map { CGPoint(x: samples[i].point.x + samples[i].normal.dx * $0, y: samples[i].point.y + samples[i].normal.dy * $0) }
+        }
+        return Edges(places: places, middles: middles)
+    }
+
+    /// Where the outline goes at each sample on a line, and the line's middle
+    /// there.
+    private struct Edges {
+        var places: [CGPoint?]
+        var middles: [CGPoint?]
+    }
+
+    // MARK: Thin tips
+
+    /// How far from a tip, along the outline, its sides are taken from, with
+    /// a reach under 32.
+    private static let arms = [12, 18, 26, 36]
+    /// The cosine of the widest a tip may be: some 60 degrees.
+    private static let widestTip = 0.5
+    /// How badly the best end may fit and still be a tip.
+    private static let worstTip = 0.34
+
+    /// `found` with each thin tip put where its lines end. The search across
+    /// the outline can't find that: toward a tip its two lines run together,
+    /// what is across from one is the other, and how far the tip is off is
+    /// along them. So from where each side is on its line, the end is looked
+    /// for that both go straight to with ink all the way and none beyond: a
+    /// band beside the tip goes on past any end, and the tip isn't put on it.
+    private func tipped(_ samples: [Sample], _ found: Edges, on: [Bool], reach: Double, side: Side) -> ([CGPoint?], [Bool]) {
+        let n = samples.count
+        var places = found.places, on = on
+        func sharpness(_ i: Int, _ arm: Int) -> Double {
+            let a = samples[(i + n - arm) % n].point - samples[i].point, b = samples[(i + arm) % n].point - samples[i].point
+            let long = a.length * b.length
+            return long > 0 ? Double(a.dx * b.dx + a.dy * b.dy) / Double(long) : -1
+        }
+        guard n > 80 else { return (places, on) }
+        let sharp = (0..<n).map { sharpness($0, 10) }
+        // As far apart as the reach goes, for a larger picture's tips.
+        let arms = Self.arms.map { $0 * max(1, Int(reach / 16)) }.filter { $0 * 2 < n / 2 }
+        for tip in 0..<n where sharp[tip] > Self.widestTip && samples[tip].endsTip && isInside(samples[tip].point) {
+            guard (1...10).allSatisfy({ sharp[(tip + n - $0) % n] < sharp[tip] && sharp[(tip + $0) % n] <= sharp[tip] }) else { continue }
+            var best: (cost: Double, from: Int, to: Int, end: CGPoint)?
+            for back in arms {
+                for ahead in arms where max(back, ahead) <= 2 * min(back, ahead) {
+                    let from = (tip + n - back) % n, to = (tip + ahead) % n
+                    guard let a = found.middles[from], let b = found.middles[to], on[from], on[to] else { continue }
+                    guard let end = end(from: a, b, near: samples[tip].point, reach: reach) else { continue }
+                    if end.cost < best?.cost ?? Self.worstTip { best = (end.cost, from, to, end.at) }
+                }
+            }
+            guard let best, let a = found.middles[best.from], let b = found.middles[best.to] else { continue }
+            put(best.end, from: (best.from, a), to: (best.to, b), tip: tip, samples, found, side: side, &places, &on)
+        }
+        return (places, on)
+    }
+
+    /// How sure a line is there, 0...1, by the surest pixel within one of it.
+    private func ink(_ point: CGPoint) -> Double {
+        let x = Int(point.x), y = Int(point.y)
+        guard x >= 1, y >= 1, x < trace.width - 1, y < trace.height - 1 else { return 0 }
+        var most: UInt8 = 0
+        for dy in -1...1 { for dx in -1...1 { most = max(most, trace.line[(y + dy) * trace.width + x + dx]) } }
+        return Double(most) / 255
+    }
+
+    /// The best place for a tip drawn at `drawn` whose sides are on their
+    /// lines at `a` and `b`; nil when none is good enough.
+    private func end(from a: CGPoint, _ b: CGPoint, near drawn: CGPoint, reach: Double) -> (at: CGPoint, cost: Double)? {
+        let base = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), out = drawn - base, far = out.length
+        guard far > 4 else { return nil }
+        let axis = out / far, across = CGVector(dx: -axis.dy, dy: axis.dx), wide = Int(reach.rounded())
+        var best: (at: CGPoint, cost: Double)?
+        /// What the end being `u` pixels on from the drawn tip and `v` across
+        /// costs, or nil where there is no line or it costs more than `most`.
+        func tried(_ u: Int, _ v: Int, most: Double) -> (at: CGPoint, cost: Double)? {
+            let off = Double(u * u + v * v) / (reach * reach)
+            guard Double(far) + Double(u) > 5, off <= 1 else { return nil }
+            let at = CGPoint(
+                x: drawn.x + axis.dx * Double(u) + across.dx * Double(v), y: drawn.y + axis.dy * Double(u) + across.dy * Double(v)
+            )
+            let ahead = at - base, long = Double(ahead.length)
+            guard ink(at) > 0.3, long > 0 else { return nil }
+            var cost = 0.25 * off
+            // Ink that goes on, whichever way, isn't at its end.
+            var beyond = 0.0
+            for turn in [-0.6, -0.3, 0, 0.3, 0.6] {
+                let dx = (ahead.dx * cos(turn) - ahead.dy * sin(turn)) / long, dy = (ahead.dx * sin(turn) + ahead.dy * cos(turn)) / long
+                beyond = max(beyond, [3.0, 4.5, 6].reduce(0) { $0 + ink(CGPoint(x: at.x + dx * $1, y: at.y + dy * $1)) } / 3)
+            }
+            cost += beyond
+            for from in [a, b] {
+                guard cost < most else { return nil }
+                let way = at - from, long = Double(way.length)
+                guard long > 4, Double(way.dx * axis.dx + way.dy * axis.dy) > 0.7 * long else { return nil }
+                let steps = max(4, Int(long / 1.5))
+                cost += (0..<steps).reduce(0.0) { sum, k in
+                    let t = Double(k) / Double(steps), missing = 1 - ink(CGPoint(x: from.x + way.dx * t, y: from.y + way.dy * t))
+                    return sum + missing * missing
+                } / Double(steps)
+            }
+            return cost < most ? (at, cost) : nil
+        }
+        // Every few pixels with a long reach, then all those by the best.
+        let apart = max(1, wide / 16)
+        var nearest = (u: 0, v: 0)
+        for u in stride(from: -wide, through: wide, by: apart) {
+            for v in stride(from: -wide, through: wide, by: apart) {
+                if let found = tried(u, v, most: best?.cost ?? Self.worstTip) { (best, nearest) = (found, (u, v)) }
+            }
+        }
+        if apart > 1, best != nil {
+            let (u, v) = nearest
+            for du in -apart...apart {
+                for dv in -apart...apart { if let found = tried(u + du, v + dv, most: best?.cost ?? 0) { best = found } }
+            }
+        }
+        return best
+    }
+
+    /// The line's middle from `a` to `b`, found again near the straight way.
+    private func way(from a: CGPoint, to b: CGPoint) -> [CGPoint] {
+        let way = b - a, long = way.length, steps = max(2, Int(long)), wide = 4
+        guard long > 0 else { return [a, b] }
+        let across = CGVector(dx: -way.dy / long, dy: way.dx / long), width = 2 * wide + 1
+        func at(_ k: Int, _ d: Int) -> CGPoint {
+            let t = Double(k) / Double(steps)
+            return CGPoint(x: a.x + way.dx * t + across.dx * Double(d), y: a.y + way.dy * t + across.dy * Double(d))
+        }
+        var cost = [Double](repeating: 1000, count: width), from: [[Int]] = []
+        cost[wide] = 0
+        for k in 1...steps {
+            var next = cost, came = [Int](repeating: 0, count: width)
+            for d in 0..<width {
+                let least = (max(0, d - 1)...min(width - 1, d + 1)).min { cost[$0] + ($0 == d ? 0 : 0.3) < cost[$1] + ($1 == d ? 0 : 0.3) } ?? d
+                let off = Double(d - wide) / Double(wide)
+                next[d] = cost[least] + (least == d ? 0 : 0.3) + brightness(at(k, d - wide)) / 100 + 0.2 * off * off
+                came[d] = least
+            }
+            cost = next
+            from.append(came)
+        }
+        var d = wide, found: [CGPoint] = []
+        for k in stride(from: steps, through: 1, by: -1) {
+            found.append(at(k, d - wide))
+            d = from[k - 1][d]
+        }
+        found.append(a)
+        return found.reversed()
+    }
+
+    /// Puts the outline along both lines from `from` and `to` to `end`, as far
+    /// from their middles as it is where they start.
+    private func put(
+        _ end: CGPoint, from: (index: Int, at: CGPoint), to: (index: Int, at: CGPoint), tip: Int, _ samples: [Sample], _ found: Edges, side: Side,
+        _ places: inout [CGPoint?], _ on: inout [Bool]
+    ) {
+        let n = samples.count
+        /// How far from the line's middle the outline is put, to the left.
+        func aside(_ index: Int) -> Double {
+            let near = (-5...5).compactMap { k -> Double? in
+                let i = (index + k + n) % n
+                guard let place = found.places[i], let middle = found.middles[i] else { return nil }
+                let off = place - middle
+                return Double(off.dx * samples[i].normal.dx + off.dy * samples[i].normal.dy)
+            }.sorted()
+            return near.isEmpty ? 0 : near[near.count / 2]
+        }
+        let base = CGPoint(x: (from.at.x + to.at.x) / 2, y: (from.at.y + to.at.y) / 2), out = end - base
+        guard out.length > 0 else { return }
+        let axis = out / out.length
+        // Where the ink ends: halfway from its darkness to what is past it.
+        let shades = (-8...12).map { brightness(CGPoint(x: end.x + axis.dx * Double($0) / 2, y: end.y + axis.dy * Double($0) / 2)) }
+        let darkest = shades.min() ?? 0, brightest = shades.dropFirst(9).max() ?? 0
+        var last = end
+        if let past = shades.indices.last(where: { shades[$0] < (darkest + brightest) / 2 }), past < shades.count - 1 {
+            last = CGPoint(x: end.x + axis.dx * (Double(past - 8) / 2 + 0.25), y: end.y + axis.dy * (Double(past - 8) / 2 + 0.25))
+        }
+        let into = way(from: from.at, to: end), back = Array(way(from: to.at, to: end).reversed())
+        func moved(_ line: [CGPoint], _ off: Double) -> [CGPoint] {
+            line.indices.map { i in
+                let a = line[max(0, i - 3)], b = line[min(line.count - 1, i + 3)], way = b - a, long = way.length
+                guard long > 0 else { return line[i] }
+                return CGPoint(x: line[i].x - way.dy / long * off, y: line[i].y + way.dx / long * off)
+            }
+        }
+        let half = max(abs(aside(from.index)), abs(aside(to.index)))
+        // In the middle of a stroke they share, the sides a little apart, or
+        // they would cross.
+        let gap = side == .middle ? 0.4 * (Double(axis.dx * (from.at.y - base.y) - axis.dy * (from.at.x - base.x)) < 0 ? -1.0 : 1) : 0
+        var one = moved(into, aside(from.index) + gap), other = moved(back, aside(to.index) + gap), point = last
+        switch side {
+        case .around: break
+        case .middle: point = CGPoint(x: last.x - axis.dx * 1.2, y: last.y - axis.dy * 1.2)
+        case .within:
+            // Its sides meet short of the end, where the line's inner edges do.
+            let across = CGVector(dx: -axis.dy, dy: axis.dx)
+            func apart(_ a: CGPoint, _ b: CGPoint) -> Double { Double((b.x - a.x) * across.dx + (b.y - a.y) * across.dy) }
+            let begun = apart(one[0], other[other.count - 1])
+            while one.count > 2, other.count > 2, apart(one[one.count - 1], other[0]) * begun <= abs(begun) * 0.8 {
+                one.removeLast()
+                other.removeFirst()
+            }
+            point = CGPoint(x: (one[one.count - 1].x + other[0].x) / 2 + axis.dx * half, y: (one[one.count - 1].y + other[0].y) / 2 + axis.dy * half)
+        }
+        // No nearer the end than the tip is, or it would turn back.
+        func short(_ p: CGPoint) -> Bool { Double((point.x - p.x) * axis.dx + (point.y - p.y) * axis.dy) > 0.75 }
+        one = one.filter(short)
+        other = other.filter(short)
+        let line = one + [point] + other
+        let count = (to.index - from.index + n) % n
+        for k in 0...count {
+            let at = Double(k) / Double(count) * Double(line.count - 1), i = min(Int(at), line.count - 2), t = at - Double(i)
+            places[(from.index + k) % n] = CGPoint(x: line[i].x + (line[i + 1].x - line[i].x) * t, y: line[i].y + (line[i + 1].y - line[i].y) * t)
+            on[(from.index + k) % n] = true
+        }
+        // The tip itself, which the even steps may pass by.
+        places[(from.index + Int((Double(one.count) / Double(line.count - 1) * Double(count)).rounded())) % n] = point
     }
 
     // MARK: The path again
