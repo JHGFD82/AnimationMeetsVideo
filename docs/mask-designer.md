@@ -288,9 +288,10 @@ lines (`LineSnapModel`).
   **Edge**, in Trace's options, says otherwise, as it does for a trace.
 - **How far** it looks is two thirds of Trace's Reach, 16 pixels unless
   changed, since a mask drawn is nearer its lines than a pointer following
-  them. In a thin part of a mask it is less than half way to its other side,
-  and an outline that would cross itself is looked for nearer. Sensitivity
-  and Widest Line count too.
+  them. In a thin part of a mask it is less than half way to its other side.
+  Where the outline would cross itself, as between two fingers, lines are
+  looked for nearer just there, and in the end it stays as drawn there; the
+  rest is snapped all the same. Sensitivity and Widest Line count too.
 
 `LineSnapping` looks across the outline at every pixel along it for the line's
 edge, and picks the way round that is on lines, near what was drawn and

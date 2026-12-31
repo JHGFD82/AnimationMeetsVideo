@@ -42,26 +42,46 @@ struct LineSnapping {
     }
 
     /// `path`, closed and in the picture's pixels, with each stretch that
-    /// has a line within `reach` on it. Nil when none has. An outline that
-    /// would cross itself, where a small mask has lines all about it, is
-    /// looked for nearer.
+    /// has a line within `reach` on it. Nil when none has. Where it would
+    /// cross itself, as between two fingers, lines are looked for nearer just
+    /// there, and in the end it stays as drawn there: one such place is no
+    /// reason to let go of the lines found all round the rest.
     func snapped(_ path: FreePath, reach: Double, side: Side) -> Snapped? {
-        let crossings = Self.crossings(of: path)
-        var reach = reach
-        while reach >= 2 {
-            guard let found = tried(path, reach: reach, side: side) else { return nil }
-            if Self.crossings(of: found.path) <= crossings { return found }
-            reach /= 2
+        guard path.encloses else { return nil }
+        let drawn = Self.crossings(of: path)
+        var samples = Self.samples(of: path, near: reach)
+        guard samples.count >= 16 else { return nil }
+        for round in 1...Self.rounds {
+            guard let found = tried(path, samples, reach: reach, side: side) else { return nil }
+            let crossings = Self.crossings(of: found.path)
+            if crossings.count <= drawn.count { return found }
+            // One it was drawn with isn't the search's doing.
+            let made = crossings.filter { at in !drawn.contains { TraceTool.distance($0, at) < reach } }
+            Self.narrow(&samples, about: made.isEmpty ? crossings : made, within: max(8, reach / 2) * Double(round))
         }
         return nil
     }
 
-    /// How often an outline crosses itself, but for loops too small to see.
-    static func crossings(of path: FreePath) -> Int {
+    /// How often an outline that crosses itself is looked for again, farther
+    /// about each crossing every time.
+    private static let rounds = 16
+
+    /// Halves how far the samples by `places` may be moved, and keeps those
+    /// as drawn that are left hardly any way.
+    private static func narrow(_ samples: inout [Sample], about places: [CGPoint], within radius: Double) {
+        for i in samples.indices where places.contains(where: { TraceTool.distance($0, samples[i].point) <= radius }) {
+            samples[i].back /= 2
+            samples[i].on /= 2
+            if max(samples[i].back, samples[i].on) < 2 { samples[i].isKept = true }
+        }
+    }
+
+    /// Where an outline crosses itself, but for loops too small to see.
+    static func crossings(of path: FreePath) -> [CGPoint] {
         let points = samples(of: path, near: 1, every: 3).map(\.point), n = points.count
-        guard n >= 8 else { return 0 }
+        guard n >= 8 else { return [] }
         func side(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> Double { Double((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) }
-        var squares: [SIMD2<Int32>: [Int]] = [:], count = 0
+        var squares: [SIMD2<Int32>: [Int]] = [:], found: [CGPoint] = []
         func square(_ p: CGPoint) -> SIMD2<Int32> { SIMD2(Int32((p.x / 8).rounded(.down)), Int32((p.y / 8).rounded(.down))) }
         for i in 0..<n { squares[square(points[i]), default: []].append(i) }
         for i in 0..<n {
@@ -70,18 +90,15 @@ struct LineSnapping {
                 for dx in Int32(-1)...1 {
                     for j in squares[SIMD2(at.x + dx, at.y + dy)] ?? [] where j > i && min(j - i, n - j + i) > 3 {
                         let c = points[j], d = points[(j + 1) % n]
-                        if (side(a, b, c) < 0) != (side(a, b, d) < 0), (side(c, d, a) < 0) != (side(c, d, b) < 0) { count += 1 }
+                        if (side(a, b, c) < 0) != (side(a, b, d) < 0), (side(c, d, a) < 0) != (side(c, d, b) < 0) { found.append(a) }
                     }
                 }
             }
         }
-        return count
+        return found
     }
 
-    private func tried(_ path: FreePath, reach: Double, side: Side) -> Snapped? {
-        guard path.encloses else { return nil }
-        let samples = Self.samples(of: path, near: reach)
-        guard samples.count >= 16 else { return nil }
+    private func tried(_ path: FreePath, _ samples: [Sample], reach: Double, side: Side) -> Snapped? {
         let offsets = follow(samples, reach: Int(reach.rounded(.up)))
         guard offsets.contains(where: { $0 != nil }) else { return nil }
         let outward = Self.turnsRight(samples.map(\.point)) ? 1.0 : -1.0
@@ -108,6 +125,8 @@ struct LineSnapping {
         /// How far across it may be moved each way, in pixels: not past the
         /// middle of a mask narrower there than the reach, to its other side.
         var back = 0, on = 0
+        /// Left as drawn, whatever lines are near.
+        var isKept = false
     }
 
     private static func samples(of path: FreePath, near reach: Double, every: Double = 1) -> [Sample] {
@@ -196,7 +215,7 @@ struct LineSnapping {
     private func follow(_ samples: [Sample], reach: Int) -> [Int?] {
         let n = samples.count, width = 2 * reach + 1, none = width
         func lineCost(_ sample: Sample, _ d: Int) -> Float {
-            guard d >= -sample.back, d <= sample.on else { return 20 }
+            guard !sample.isKept, d >= -sample.back, d <= sample.on else { return 20 }
             let at = CGPoint(x: sample.point.x + sample.normal.dx * Double(d), y: sample.point.y + sample.normal.dy * Double(d))
             guard isInside(at) else { return 20 }
             let off = 1 - Float(trace.line[Int(at.y) * trace.width + Int(at.x)]) / 255, far = Float(d) / Float(reach)

@@ -24,7 +24,7 @@ import Testing
         #expect(found.onLine > 0.9)
         #expect(found.path.closed)
         #expect(found.path.vertices.count < 80)
-        #expect(LineSnapping.crossings(of: found.path) == 0)
+        #expect(LineSnapping.crossings(of: found.path).isEmpty)
     }
 
     /// The line itself goes with what is inside, or outside, or half each.
@@ -56,6 +56,22 @@ import Testing
         #expect(abs(nearest - was) < 12)
     }
 
+    /// A long outline that would cross itself in one place, however near lines
+    /// are looked for, is let go of there and not all round.
+    @Test func aCrossingIsLeftAsDrawnAndTheRestSnapped() throws {
+        let outline = InkFigure.outline()
+        let rough = path(stride(from: 0, to: outline.count, by: 6).enumerated().map { i, at in
+            let across = sin(Double(i * i * 7 + i * 143)), down = cos(Double(i * i * 5 + i * 187))
+            return CGPoint(x: outline[at].x + 7 * across, y: outline[at].y + 7 * down)
+        })
+        #expect(LineSnapping.crossings(of: rough).isEmpty)
+        let found = try #require(snap(rough, InkFigure.image()))
+        #expect(LineSnapping.crossings(of: found.path).isEmpty)
+        #expect(found.onLine > 0.8)
+        let truth = InkFigure.matte(outline).grown(by: 1)
+        #expect(InkFigure.matte(found.path).overlap(with: truth) > 0.97)
+    }
+
     @Test func withoutLinesThereIsNothingToSnapTo() {
         let rough = path(InkFigure.drag(InkFigure.outline(), off: 4))
         #expect(snap(rough, InkFigure.image(hasFigure: false)) == nil)
@@ -65,7 +81,7 @@ import Testing
     @Test func crossingsAreCounted() {
         let square = path([CGPoint(x: 0, y: 0), CGPoint(x: 90, y: 0), CGPoint(x: 90, y: 90), CGPoint(x: 0, y: 90)])
         let bow = path([CGPoint(x: 0, y: 0), CGPoint(x: 90, y: 90), CGPoint(x: 90, y: 0), CGPoint(x: 0, y: 90)])
-        #expect(LineSnapping.crossings(of: square) == 0)
-        #expect(LineSnapping.crossings(of: bow) > 0)
+        #expect(LineSnapping.crossings(of: square).isEmpty)
+        #expect(!LineSnapping.crossings(of: bow).isEmpty)
     }
 }
