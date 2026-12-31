@@ -50,6 +50,8 @@ struct InlineNameField: View {
                 if editing { cancelPending() }
             }
             .onDisappear(perform: cancelPending)
+            // Over what is beside the name, which it can reach across.
+            .zIndex(isEditing ? 1 : 0)
     }
 
     private var field: some View {
@@ -77,6 +79,9 @@ struct InlineNameField: View {
             .onAppear {
                 draft = name
                 focused = true
+                // Asked again on the next turn: a row a list makes as it
+                // scrolls to it isn't in the window yet, and gets nothing.
+                Task { if isEditing, !focused { focused = true } }
             }
     }
 

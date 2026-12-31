@@ -109,7 +109,11 @@ wide in each.
   double-click still opens), Return, or **Rename Timeline** in its menu
   renames it: the name
   becomes a bordered field over it, Return or clicking away keeps the new
-  name, Escape puts the old one back. Its menu also has **Open**,
+  name, Escape puts the old one back. A timeline just made of clips by
+  **Put in New Timeline** is named the same way at once: the browser goes
+  to this tab, selects it and opens its name with all of it selected, so
+  typing replaces "Nested 1" (`TimelineNaming`). The timeline worked in
+  stays open. Its menu also has **Open**,
   **Open in New Window** (a second editor on that timeline, sharing the
   project with its window: the same undo, so ⌘Z in either undoes the last
   edit made in either, and it closes when the project's window does; its

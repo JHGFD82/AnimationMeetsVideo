@@ -83,6 +83,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The timelines nested clips play, as pictures along those clips and
     /// in the trim preview.
     @State private var nestedPreviews = NestedTimelinePreviews()
+    @State private var timelineNaming = TimelineNaming()
     /// What the last step of a held drag draws, to tell the next from it.
     @State private var lastHeld = LastHeld()
     /// The browser's, which follow the project from here.
@@ -493,6 +494,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .environment(activePanel)
         .environment(newObjects)
         .environment(nestedPreviews)
+        .environment(timelineNaming)
         .environment(\.stillReimport, stillReimport)
         .background(ActivePanelMonitor(active: activePanel))
         .background {

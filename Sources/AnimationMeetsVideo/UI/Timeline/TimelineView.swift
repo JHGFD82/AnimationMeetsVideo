@@ -164,6 +164,7 @@ struct TimelineView: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     @Environment(MotionDesignController.self) var motionDesign: MotionDesignController?
     @Environment(PatternDesignController.self) var patternDesign: PatternDesignController?
+    @Environment(TimelineNaming.self) var timelineNaming: TimelineNaming?
     @Environment(\.editorWindowID) var windowID
     @Environment(RenderScheduler.self) var renderer: RenderScheduler?
     /// The playhead that drags snap to, brought up to date at each redraw

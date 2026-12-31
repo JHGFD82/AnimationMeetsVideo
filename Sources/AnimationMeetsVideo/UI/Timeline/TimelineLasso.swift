@@ -614,7 +614,8 @@ extension TimelineView {
     }
 
     /// Puts the clips in a timeline of their own, which takes their place
-    /// as one clip, selected.
+    /// as one clip, selected, and has its name edited in the browser
+    /// (`TimelineNaming`).
     func nest(_ ids: Set<UUID>) {
         var nested: (timelineID: UUID, layerID: UUID, clipID: UUID)?
         host.dispatch(.editProject { project in
@@ -629,6 +630,7 @@ extension TimelineView {
             pickedSections.clear()
             host.dispatch(.selectClip(layer: nested.layerID, clip: clip))
         }
+        timelineNaming?.toName = nested.timelineID
     }
 }
 

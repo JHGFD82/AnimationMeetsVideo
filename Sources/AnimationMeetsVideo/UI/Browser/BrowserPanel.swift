@@ -95,6 +95,7 @@ struct BrowserPanel: View {
     /// The designers of the timeline beside the browser.
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
     @Environment(\.projectHistory) private var history
+    @Environment(TimelineNaming.self) private var naming: TimelineNaming?
     @Environment(NewObjects.self) private var newObjects: NewObjects?
     /// The clip a new object goes beside: the one selected in the timeline.
     private var clipForNewObjects: UUID? { selection.flatMap { $0.timelineID == activeTimelineID ? $0.timelineClipID : nil } }
@@ -148,6 +149,12 @@ struct BrowserPanel: View {
             guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
             tab = .clips
             revealing = piece
+        }
+        // The list, once it shows, takes it from there. A pattern's designer
+        // has no Timelines tab, and what is put in one there keeps its name.
+        .onChange(of: naming?.toName) { _, made in
+            guard made != nil else { return }
+            if offeredTabs.contains(.timelines) { tab = .timelines } else { naming?.toName = nil }
         }
         // Without this a new pattern was nowhere to be seen once finished.
         .onChange(of: patternDesign?.toReveal, initial: true) { _, finished in
