@@ -140,8 +140,8 @@ final class EventHarness {
     }
 
     /// `hearsScrolledTaps` from here on, for a window whose AppKit views
-    /// were to be found first.
-    func hearScrolledTaps() { (window.contentView as? FirstMouseHostingView)?.hearsScrolledTaps = true }
+    /// were to be found first; off again for the pointer to find them.
+    func hearScrolledTaps(_ hears: Bool = true) { (window.contentView as? FirstMouseHostingView)?.hearsScrolledTaps = hears }
 
     /// What takes a press at `point`, in the view's top-left coordinates.
     func view(at point: CGPoint) -> NSView? {

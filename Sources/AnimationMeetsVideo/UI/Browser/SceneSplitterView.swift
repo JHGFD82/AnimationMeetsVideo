@@ -435,11 +435,10 @@ private struct ScrubArea: View {
         }
         .frame(width: geometry.contentWidth, height: Self.stripHeight, alignment: .topLeading)
         .contentShape(Rectangle())
-        .onContinuousHover { phase in
-            switch phase {
-            case .active(let point): splitter.hover(atSeconds: geometry.seconds(atX: point.x))
-            case .ended: splitter.hover(atSeconds: nil)
-            }
+        // Not SwiftUI's hover, which could go quiet after a press on the strip
+        // (`StripPointer`), so the picture stayed on the scene clicked.
+        .background {
+            TilePointer { along in splitter.hover(atSeconds: along.map { $0.clamped(between: 0, and: 1) * geometry.length }) }
         }
         .gesture(
             DragGesture(minimumDistance: 0)

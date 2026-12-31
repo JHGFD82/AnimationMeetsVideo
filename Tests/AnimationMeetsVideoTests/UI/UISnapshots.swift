@@ -291,6 +291,20 @@ struct UISnapshots {
             .preferredColorScheme(.dark),
             "scene-splitter-popover", size: stage, settle: .seconds(1)
         )
+        // Moved and made as small as it goes: no arrow, and its controls fit.
+        try await SnapshotSupport.render(
+            ZStack(alignment: .topLeading) {
+                Design.viewerSurround
+                WindowPopover(
+                    title: "Scene Splitter", anchor: browser, edge: .trailing, size: CGSize(width: 680, height: 600), stage: stage, onClose: {},
+                    place: CGRect(x: 420, y: 200, width: 520, height: 452), onPlace: { _, _ in }
+                ) {
+                    SceneSplitterView(splitter: splitter)
+                }
+            }
+            .preferredColorScheme(.dark),
+            "scene-splitter-least", size: stage, settle: .seconds(1)
+        )
         splitter.drag(sensitivity: 0.95)
         try SnapshotSupport.render(SceneSplitterView(splitter: splitter), "scene-splitter-sensitivity", size: size)
         // Made larger, the picture takes the room and the strip stays at
