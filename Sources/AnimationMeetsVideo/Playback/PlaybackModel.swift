@@ -195,6 +195,9 @@ final class PlaybackModel {
                 // after the playhead has gone to the start of that frame.
                 if !self.isPlaying, !self.isTapeScrubbing, self.isInPlayheadsFrame(time) { return }
                 if self.isPlaying, self.stopAtHold() { return }
+                // Stopped, and on the way to where the playhead already is: the
+                // tick of stopping put it back where the player still was.
+                if self.isSeeking, self.player.rate == 0, !self.isTapeScrubbing { return }
                 self.currentTime = time
             }
         }
