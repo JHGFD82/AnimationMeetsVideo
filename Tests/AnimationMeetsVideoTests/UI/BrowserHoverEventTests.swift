@@ -228,6 +228,8 @@ struct BrowserHoverEventTests {
         return (harness, skim, playback, still, tiles)
     }
 
+    private func hasOneFrame(_ target: BrowserSkim.Target) -> Bool { target.seconds * target.frameRate < 1.5 }
+
     private func across(_ rect: CGRect, _ fraction: CGFloat) -> CGPoint { CGPoint(x: rect.minX + rect.width * fraction, y: rect.midY) }
 
     /// Everything else in the Assets tab is shown by the pointer as clips
@@ -254,24 +256,27 @@ struct BrowserHoverEventTests {
         }
         harness.keepPicture("still-skimmed")
 
-        var seen: Set<AnyHashable> = []
+        var seen: Set<AnyHashable> = [], oneFrame = 0
         for tile in tiles {
             harness.mouse(.mouseMoved, at: across(tile, 0.25))
             let target = try #require(skim.target, "a tile isn't skimmed")
             #expect(!target.isStill)
             seen.insert(target.item)
+            if hasOneFrame(target) { oneFrame += 1 }
             let early = skim.seconds
             harness.mouse(.mouseMoved, at: across(tile, 0.75))
             #expect(skim.target?.item == target.item)
-            // A pattern with nothing moving is one frame.
-            if target.item.base is TimelineStripID {
-                #expect(target.seconds * target.frameRate < 1.5 && skim.seconds == 0)
+            // A pattern with nothing moving is one frame, and so is the
+            // star's copy in it.
+            if hasOneFrame(target) {
+                #expect(skim.seconds == 0)
             } else {
                 #expect(skim.seconds > early && skim.seconds < target.seconds)
             }
             try await waitUntil("\(target.name) drawn for the viewer") { skim.player.currentItem?.videoComposition != nil }
         }
         #expect(seen.count == 4)
+        #expect(oneFrame == 2)
         #expect(seen.count { $0.base is ShapeTileID } == 3 && seen.count { $0.base is TimelineStripID } == 1)
 
         harness.mouse(.mouseMoved, at: CGPoint(x: 800, y: 250))
@@ -307,7 +312,7 @@ struct BrowserHoverEventTests {
                 try await harness.click(at: across(tile, 0.5))
                 try await harness.settle(Int(NSEvent.doubleClickInterval * 1000) + 100)
                 let target = try #require(skim.target, "the click ended the skim, with skimming \(skimming)")
-                #expect(skim.seconds > 0 || target.item.base is TimelineStripID)
+                #expect(skim.seconds > 0 || hasOneFrame(target))
 
                 let before = skim.seconds
                 harness.key(code: 124, characters: right, flags: [.option, .function, .numericPad])
