@@ -286,8 +286,9 @@ lines (`LineSnapModel`).
 - **The line stays with the picture it is drawn in**: kept with the clip's
   own, and left showing where the clip is cut away over a layer below.
   **Edge**, in Trace's options, says otherwise, as it does for a trace.
-- **How far** it looks is two thirds of Trace's Reach, 16 pixels unless
-  changed, since a mask drawn is nearer its lines than a pointer following
+- **How far** it looks is two thirds of **Reach**, 16 pixels unless
+  changed. That is one setting with Trace's, and in the Tool Options of
+  every tool that draws masks. It is less than Trace looks, since a mask drawn is nearer its lines than a pointer following
   them. In a thin part of a mask it is less than half way to its other side.
   Where the outline would cross itself, as between two fingers, lines are
   looked for nearer just there, and in the end it stays as drawn there; the

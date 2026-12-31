@@ -32,6 +32,7 @@ struct PenOverlay: View {
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     @State private var book = PenPressBook()
     /// Where the pointer rests, in view points, for the next stretch's
     /// preview and the pointer's badge.
@@ -43,6 +44,9 @@ struct PenOverlay: View {
     /// The end of a match's line being dragged: whose, where it is in view
     /// points, and the point of the keyframe before it would be let go on.
     @State private var matchDrag: MatchDrag?
+    /// Whether the pointer is over the pen's canvas, asked as a key is
+    /// pressed: hovering is only told of as the pointer moves.
+    @State private var place = PointerPlace()
     @FocusState private var isFocused: Bool
 
     private struct MatchDrag: Equatable {
@@ -86,6 +90,8 @@ struct PenOverlay: View {
         .background(KeyHoldMonitor(keyCode: 49, isActive: true, onDown: { spaceWentDown() }, onUp: { spaceCameUp() }))
         .background(FlagsMonitor { flags in flagsChanged(flags) })
         .background(KeyPressMonitor { selectAllKey($0) })
+        .background(PointerPlaceView(place: place))
+        .onAppear { source.effectsState.isPenOverPicture = { [place] in place.isPointerOver } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pen")
         .accessibilityHint(isDrawing
@@ -115,6 +121,7 @@ struct PenOverlay: View {
             if matchDrag != nil { source.state.isPenPressed = false }
             finishPress()
             source.state.snapMarks = []
+            source.effectsState.isPenOverPicture = { false }
             NSCursor.arrow.set()
         }
         // The chip saying a Path or Path Mask waits for its path is read
@@ -536,12 +543,20 @@ struct PenOverlay: View {
         }
     }
 
-    /// What a press can catch on, with snapping on.
+    /// Whether what the pen works on, or would start, is a mask. Its points
+    /// follow the picture, so they catch on nothing: lining up with the
+    /// frame and the layers is for shapes.
+    private var drawsMask: Bool {
+        if let outcome = book.begun { return outcome.located.effect.kind == .pathMask }
+        return (current()?.located.effect.kind ?? (source.state.pen.mode == .mask ? .pathMask : .path)) == .pathMask
+    }
+
+    /// What a press can catch on, with snapping on; nothing for a mask.
     /// `arrow` is the handle Command took, with what it was taken in.
     private func snapDrag(
         excluding clipID: UUID, at location: CGPoint, commandHeld: Bool, arrow: (handle: HandleID, context: HandleContext)? = nil
     ) -> SnapDrag? {
-        guard snapping else { return nil }
+        guard snapping, !drawsMask else { return nil }
         let extra = if let arrow {
             source.patternTargets(for: arrow.handle, arrow.context, at: time)
         } else {
@@ -969,10 +984,11 @@ struct PenOverlay: View {
     private func joinCount(of target: PenTarget) -> Int { project.clipAndLayer(target.clipID, in: source.timelineID)?.clip.joinCount ?? 0 }
 
     /// ⌘A picks every point of the path the pen works on, while the pen has
-    /// the keys or the pointer is over the viewer.
+    /// the keys, the viewer is the active panel, or the pointer is over it,
+    /// whichever panel was clicked in last (`EffectsPanelState.isPenOverPicture`).
     private func selectAllKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard isLive, isFocused || pointer != nil, flags == .command,
+        guard isLive, isFocused || pointer != nil || place.isPointerOver || activePanel?.current == .viewer, flags == .command,
               event.charactersIgnoringModifiers?.lowercased() == "a"
         else { return false }
         return pickAllPoints()

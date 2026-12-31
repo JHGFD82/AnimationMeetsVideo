@@ -93,6 +93,9 @@ As Illustrator's pen, with one path being drawn at a time:
   curved by the last point's out tangent. It follows the pointer through
   a scroll or a pinch.
 - Points land on **whole pixels** of the timeline; tangents to a tenth.
+- A shape's points **catch on guides**: the frame, the other layers, the
+  clip's other shapes and the path's own points, with snapping on. A
+  mask's don't, since they follow what is in the picture.
 - Ending a shape's draw open turns its Stroke on if the shape would
   otherwise draw nothing (an open path has no fill).
 - A draw ended with fewer than two points is removed, as Escape would.
@@ -217,7 +220,9 @@ click on it would close the path.
 its drag gave it; a point added to or removed from a stretch; a
 conversion. So **⌘Z goes back one point**, never the whole shape, and
 ⇧⌘Z puts it back. The steps are named for the Edit menu ("Undo Add
-Point", "Undo Close Path", "Undo Convert Point").
+Point", "Undo Close Path", "Undo Convert Point"). In the Mask Designer
+they are steps of the designer's own, one for each press as well, however
+quickly one follows another.
 
 - The first point's step is also the one that made the effect (and the
   clip and layer, for a new shape layer), so undoing it leaves nothing
@@ -262,7 +267,8 @@ the Transform handles, as a shape or a mask shows its own today:
   | Drag a point | Picks it alone and moves it; one already picked moves them all | Adds it if it wasn't picked, and moves them all |
   | Click nothing | Nothing | Lets the picked points go |
 
-  ⌘A picks every point. Whether a press was a click or a drag is told
+  ⌘A picks every point, with the pointer over the viewer whatever panel was
+  clicked in last. Whether a press was a click or a drag is told
   when the button comes up, so ⌘-clicking a picked point takes it out
   only if it wasn't dragged. To move one point alone while others are
   picked, ⌘-click nothing first. The picked points move as one step

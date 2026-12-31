@@ -942,7 +942,8 @@ struct EffectsPanel: View {
         }
         if flags == .command, key == "v", let clip = selectedClip, pasteCopiedKeyframes(on: clip) { return true }
         // Keyframes picked in the lanes take Delete, ← and → (ten frames
-        // with Shift), and Escape lets go of them; ⌘A picks every one.
+        // with Shift), and Escape lets go of them; ⌘A picks every one,
+        // or the path's points with the pen over the picture.
         if [51, 117].contains(event.keyCode), flags.isEmpty, state.keyframes.deletePicked() { return true }
         if [123, 124].contains(event.keyCode), flags.isDisjoint(with: [.command, .control, .option]), !state.keyframes.isEmpty,
            !(event.window?.firstResponder is NSText) {
@@ -959,7 +960,7 @@ struct EffectsPanel: View {
             pendingScroll = stop?.id
             return stop != nil
         }
-        if flags == .command, key == "a", showsKeyframeLanes, !(isOfDesignedShape && state.keyframes.isEmpty), !(event.window?.firstResponder is NSText), state.keyframes.selectAll() {
+        if flags == .command, key == "a", !state.isPenOverPicture(), showsKeyframeLanes, !(isOfDesignedShape && state.keyframes.isEmpty), !(event.window?.firstResponder is NSText), state.keyframes.selectAll() {
             return true
         }
         if event.keyCode == 53, flags.isEmpty, !state.keyframes.isEmpty, !ValueDragSession.isActive, !DragEscape.isActive {

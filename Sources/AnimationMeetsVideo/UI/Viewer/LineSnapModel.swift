@@ -149,7 +149,7 @@ final class LineSnapModel {
         case .noOutline: "The mask has no closed path here to snap. Close its path, or move the playhead to where it has one."
         case .noPicture: "The picture here can\u{2019}t be read, so no lines can be found in it."
         case .noLayersBelow: "Nothing shows on the layers below this clip here. Set Lines From to This Clip or Automatic in the pen\u{2019}s Tool Options."
-        case .noLines, .found: "No drawn lines were found near the mask. To look farther from it, pick Trace (\u{21E7}P) and raise Reach in its Tool Options: masks drawn with the pen are snapped by it too."
+        case .noLines, .found: "No drawn lines were found near the mask. To look farther from it, raise Reach in the Tool Options."
         }
     }
 

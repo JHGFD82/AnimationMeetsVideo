@@ -327,7 +327,11 @@ final class ProjectHistory {
     private func tellSession(_ project: EditingProject, as name: String? = nil) {
         guard let session = sessions.last, project != session.last else { return }
         sessions[sessions.count - 1].last = project
-        let step = name.map { ProjectChange.Step(name: $0, identity: UUID().hashValue) }
+        // A step named beforehand is one of its own here too: each press of
+        // the pen, however soon after the last.
+        let given = name ?? nextStepName
+        nextStepName = nil
+        let step = given.map { ProjectChange.Step(name: $0, identity: UUID().hashValue) }
             ?? ProjectChange.step(from: session.last, to: project, scenes: scenes)
         session.onStep(project, step)
     }

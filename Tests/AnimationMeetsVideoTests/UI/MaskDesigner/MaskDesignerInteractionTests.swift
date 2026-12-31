@@ -170,6 +170,58 @@ struct MaskDesignerInteractionTests {
         #expect(rig.clip?.effects.maskParts(of: mask).count == 2)
     }
 
+    /// Drawing with the pen under the card: each point is a step of the
+    /// card's to undo, and ⌘A picks them all with the pointer over the
+    /// picture, whatever was pressed last.
+    @Test func thePensPointsAreUndoneAndPickedTogether() async throws {
+        let rig = try await Rig()
+        defer { rig.close() }
+        let (harness, card) = try await opened(rig)
+        let mask = try #require(rig.graphs.maskDesign?.maskID)
+        func points() -> Int {
+            rig.clip?.effects.maskParts(of: mask).first?.control(.path)?.freePath(at: .zero).vertices.count ?? 0
+        }
+        rig.canvas.pick(.pen)
+        try await harness.settle(200)
+        let viewer = uncovered(card), c = CGPoint(x: viewer.midX, y: viewer.midY)
+        let corners = [(-40, -40), (40, -37), (40, 40), (-40, 40)].map { CGPoint(x: c.x + CGFloat($0.0), y: c.y + CGFloat($0.1)) }
+        for corner in corners {
+            // A mask's points line up with nothing: the second is let go
+            // three points below the first.
+            harness.mouse(.leftMouseDown, at: corner)
+            try await harness.settle(30)
+            #expect(rig.canvas.snapMarks.isEmpty)
+            harness.mouse(.leftMouseUp, at: corner)
+            try await harness.settle(150)
+        }
+        #expect(points() == 4)
+        harness.key(code: 6, characters: "z", flags: .command)
+        try await harness.settle(150)
+        #expect(points() == 3)
+        harness.key(code: 6, characters: "z", flags: [.command, .shift])
+        try await harness.settle(150)
+        #expect(points() == 4)
+        try await harness.click(at: corners[0])
+        try await harness.settle(200)
+        let part = try #require(rig.clip?.effects.maskParts(of: mask).first)
+        harness.mouse(.mouseMoved, at: c)
+        try await harness.settle(100)
+        harness.key(code: 0, characters: "a", flags: .command)
+        try await harness.settle(100)
+        #expect(rig.canvas.pickedPoints(of: part.id, count: 4).count == 4)
+
+        // Worked on in the card since, with keyframes there to pick too.
+        rig.graphs.onEdit { $0.redrawShape(of: part.id, at: .zero, ofClip: rig.fixture.clipID, in: rig.fixture.timelineID) }
+        rig.canvas.pickPoints([], of: part.id, count: 4)
+        try await harness.settle(200)
+        try await harness.click(at: CGPoint(x: card.frame.midX, y: card.frame.maxY - 12))
+        harness.mouse(.mouseMoved, at: CGPoint(x: c.x + 3, y: c.y + 3))
+        try await harness.settle(100)
+        harness.key(code: 0, characters: "a", flags: .command)
+        try await harness.settle(100)
+        #expect(rig.canvas.pickedPoints(of: part.id, count: 4).count == 4)
+    }
+
     /// The second picture of the strip, under the card's grip, its bar and
     /// the clip's time.
     @Test func aClickOnTheStripGoesToThatDrawing() async throws {

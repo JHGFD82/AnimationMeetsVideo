@@ -51,6 +51,11 @@ struct ViewerToolSettings: View {
             }
             if drawsMask {
                 ToolSettingRow("New Shape") { MaskJoinControl(state: state, isNamed: true) }
+                // Trace has it among its own.
+                if state.tool != .trace {
+                    ReachRow(name: "Snap Reach")
+                        .help("How far from the mask Snap Mask to Lines looks for a line. Raise it when a line is missed, lower it when the mask goes to the wrong one. It is Trace\u{2019}s Reach too.")
+                }
                 LineSnapSettings(state: state)
             }
             if [.pen, .trace, .marquee, .lasso].contains(state.tool) {
@@ -123,6 +128,23 @@ private struct LineSnapSettings: View {
     }
 }
 
+/// How far lines are looked for, by Trace from the pointer and by Snap Mask
+/// to Lines from the outline: one setting for both.
+private struct ReachRow: View {
+    /// What VoiceOver calls it.
+    let name: String
+    @AppStorage(Preferences.traceReach) private var stored = TraceTool.defaultReach
+
+    var body: some View {
+        let reach = TraceTool.held(stored)
+        ToolSettingRow("Reach", value: "\(Int(reach)) px") {
+            Slider(value: Binding(get: { reach }, set: { stored = TraceTool.held($0) }), in: TraceTool.reaches)
+                .accessibilityLabel(name)
+                .accessibilityValue("\(Int(reach)) pixels")
+        }
+    }
+}
+
 /// Trace's settings: how faint a line counts, how far from the pointer it is
 /// looked for, how far a click moves onto one, how wide it may be and which side of it the mask ends on.
 private struct TraceSettings: View {
@@ -150,11 +172,7 @@ private struct TraceSettings: View {
                     .accessibilityValue("\(percent) percent")
             }
             .help("How faint a line may be and still be followed. Higher finds lines between two dark colors; lower keeps to strong ones where the picture is busy.")
-            ToolSettingRow("Reach", value: "\(Int(reach)) px") {
-                Slider(value: Binding(get: { reach }, set: { storedReach = TraceTool.held($0) }), in: TraceTool.reaches)
-                    .accessibilityLabel("Trace Reach")
-                    .accessibilityValue("\(Int(reach)) pixels")
-            }
+            ReachRow(name: "Trace Reach")
             .help("How far from the pointer a line is looked for, in the frame's pixels: smaller strays less, larger forgives a looser hand. [ and ] change it while the viewer is active.")
             ToolSettingRow("Click Snap", value: snap == 0 ? "Off" : "\(Int(snap)) pt") {
                 Slider(value: $snap, in: TraceTool.snaps, step: 1)
