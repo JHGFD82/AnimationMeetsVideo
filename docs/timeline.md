@@ -676,9 +676,9 @@ adjusts it as the playhead.
 Each clip shown has its **render bar** along its bottom edge while some
 of it is still to be rendered, as on the timeline
 ([rendering.md](rendering.md#render-cache-implemented)): on the row of clips, in the
-Motion Designer on its footage, and in the Keyframe Designer, which has no
-row of clips, along the bottom of the graph's time row, between the
-clip's brackets (`ClipRenderBar`). The Pattern Designer's timeline is the
+Motion Designer on its footage, and in the Keyframe Designer on its clip,
+in a row over the graph that is placed by the graph's own time
+(`GraphClipRow`). The Pattern Designer's timeline is the
 editor's, with its bars. Beat Match works on a song, which isn't
 rendered.
 

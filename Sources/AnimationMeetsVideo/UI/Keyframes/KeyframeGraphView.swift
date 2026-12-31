@@ -182,6 +182,10 @@ struct KeyframeGraphView: View {
     /// row, with a player to loop, while the loop row shows.
     private var showsLoopBar: Bool { showsTimeRow && hud.playback != nil && areaLayout.showsLoop }
 
+    /// Whether the clip is in a row of its own over the graph, as in the
+    /// other designers.
+    private func showsClip(_ c: Context) -> Bool { isInDesigner && showsTimeRow && c.axis.clip != nil }
+
     /// The keyframe selected on its own, whose handles show.
     private var selected: CMTime? { picked.single }
 
@@ -209,7 +213,7 @@ struct KeyframeGraphView: View {
                     // The time row over the first graph of a panel, to
                     // drag the playhead along whether or not it skims,
                     // and the loop bar under it.
-                    let row = (showsTimeRow ? GraphTimeRow.height : 0) + (showsLoopBar ? LoopBar.height : 0)
+                    let row = (showsTimeRow ? GraphTimeRow.height : 0) + (showsLoopBar ? LoopBar.height : 0) + (showsClip(c) ? GraphClipRow.height : 0)
                     let size = CGSize(width: geometry.size.width, height: max(1, geometry.size.height - row))
                     let layout = drag?.layout ?? layout(c, size: size)
                     VStack(spacing: 0) {
@@ -222,6 +226,9 @@ struct KeyframeGraphView: View {
                                 keyframes: c.value.keyframes.map(\.time), pastClip: isInDesigner && hud.goesPastClip,
                                 onSelect: { picked.clear() }
                             )
+                        }
+                        if showsClip(c) {
+                            GraphClipRow(project: hud.project, axis: c.axis, timeline: c.timeline, layout: layout)
                         }
                         graph(c, layout: layout)
                             .rubberBand(timeBandBinding, axis: .horizontal)
