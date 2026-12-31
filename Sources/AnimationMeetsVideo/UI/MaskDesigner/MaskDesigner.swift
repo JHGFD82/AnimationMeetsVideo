@@ -5,18 +5,22 @@ import SwiftUI
 /// the editor, under the viewer it leaves working, for one Combined Mask.
 /// Along the top, playing and looping, stepping by frame and by drawing, how
 /// the viewer shows the mask; then a picture of each of the shot's drawings
-/// (`MaskDrawingStrip`); below, the mask's settings and parts with their
-/// keyframes, as the effects panel lists them (`list`). Shapes are drawn
-/// with the viewer's own tools and handles.
+/// (`MaskDrawingStrip`); below, the ways to add a part (`MaskAddBar`) and
+/// the mask's settings and parts with their keyframes, as the effects panel
+/// lists them (`list`). A mask with nothing in it has only the ways to
+/// start one (`MaskStart`). Shapes are drawn with the viewer's own tools and
+/// handles, and what doesn't apply to the part picked isn't shown.
 struct MaskDesigner<List: View>: View {
     let hud: KeyframeGraphHUDs
     let design: MaskDesign
     let timelineID: UUID
     let effects: EffectsPanelState
+    let canvas: ViewerCanvasState
     let playhead: PlayheadState
     @ViewBuilder let list: () -> List
 
     @Environment(RenderScheduler.self) private var renderer: RenderScheduler?
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     /// A drawing being looked for.
     @State private var stepping: Task<Void, Never>?
     @State private var isStepping = false
@@ -27,9 +31,13 @@ struct MaskDesigner<List: View>: View {
     private var timeline: Timeline? { project.timeline(id: timelineID) }
 
     /// The part picked, which Solo and Only Here are about.
-    private var part: Effect? {
-        guard let id = effects.selectedEffectID, let effect = clip?.effect(id: id), effect.part?.mask == design.maskID else { return nil }
-        return effect
+    private var part: Effect? { design.part(effects.selectedEffectID, in: project, timelineID: timelineID) }
+    private var isEmpty: Bool { clip?.effects.everyMaskPart(of: design.maskID).isEmpty ?? true }
+
+    /// The part the next outline drawn is a shape of, by name.
+    private var redrawing: String? {
+        guard let redrawing = canvas.redrawing, let part, part.id == redrawing.effectID, playhead.time == redrawing.time else { return nil }
+        return part.displayName
     }
 
     var body: some View {
@@ -39,7 +47,13 @@ struct MaskDesigner<List: View>: View {
                 MaskDrawingStrip(hud: hud, design: design, timelineID: timelineID, part: part)
                 Groove()
                 otherMasks
-                list()
+                if isEmpty {
+                    MaskStart(canvas: canvas, make: make)
+                } else {
+                    MaskAddBar(canvas: canvas, redrawing: redrawing, make: make)
+                    Groove()
+                    list()
+                }
             } else {
                 Text("This mask is no longer on the clip.")
                     .font(Design.Typeface.label)
@@ -49,7 +63,45 @@ struct MaskDesigner<List: View>: View {
         }
         .background(Design.Surface.base.color)
         .toolEdge(.maskDesigner)
+        .background(KeyPressMonitor(handler: toolKey))
+        .onChange(of: effects.selectedEffectID) { _, _ in canvas.redrawing = nil }
         .onDisappear { stepping?.cancel() }
+    }
+
+    // MARK: Making parts
+
+    /// Picks the tool that draws one, or puts it down again, or adds the
+    /// effect that finds it, beside the part picked, in its region.
+    private func make(_ way: MaskMaking) {
+        switch way {
+        case .draw(let tool, let shape):
+            let wasPicked = way.isPicked(in: canvas)
+            if let shape { canvas.marquee = shape }
+            canvas.pick(wasPicked ? .arrow : tool)
+            // The keys are the picture's: Return, Escape and the arrows.
+            activePanel?.current = .viewer
+        case .find(let kind):
+            canvas.pick(.arrow)
+            var added: UUID?
+            hud.history?.nameNextStep("Add \(kind.name)")
+            hud.onEdit { added = $0.addMaskPart(kind, to: design.maskID, within: part?.part?.within, ofClip: design.clipID, in: timelineID) }
+            guard let added else { return }
+            effects.expandedParts.insert(added)
+            effects.select(effect: added)
+        }
+    }
+
+    /// The drawing tools' own keys while the designer is worked in; the
+    /// viewer hears them itself while it is.
+    private func toolKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard activePanel?.current == .sidePanel, flags.isSubset(of: .shift), !DragEscape.isActive, !ValueDragSession.isActive,
+              let typed = event.charactersIgnoringModifiers?.lowercased(),
+              let tool = ViewerTool.allCases.first(where: { $0.key.map { String($0.letter) == typed && $0.shift == flags.contains(.shift) } ?? false }),
+              canvas.offers(tool)
+        else { return false }
+        canvas.pick(canvas.tool == tool ? .arrow : tool)
+        return true
     }
 
     /// The clip's masks that are effects of their own, outside this one, and
@@ -96,41 +148,53 @@ struct MaskDesigner<List: View>: View {
             showsTime: clip?.effect(id: design.maskID) == nil
         ) {
             steps
-            Groove(axis: .vertical).frame(height: 18)
-            Picker("View", selection: Binding(get: { design.view }, set: { design.view = $0 })) {
-                Text("Result").tag(SubjectMaskView.result)
-                Text("Matte").tag(SubjectMaskView.matte)
-                Text("Over Picture").tag(SubjectMaskView.overlay)
+            // Nothing is cut yet, so there is only the picture to see.
+            if !isEmpty {
+                Groove(axis: .vertical).frame(height: 18)
+                views
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("What the viewer shows while this is open: the cut picture, the matte in black and white, or the matte tinted over the picture. Renders and exports always have the result.")
-            .accessibilityLabel("Viewer Shows")
-            Toggle("Solo", isOn: Binding(get: { design.isSolo }, set: { design.isSolo = $0 }))
-                .toggleStyle(.button)
-                .fixedSize()
-                .help("Show only the picked part, with what is in it, in the viewer")
-            Groove(axis: .vertical).frame(height: 18)
-            // In a menu where the bar hasn't room for them.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Design.Space.step) { drawingControls.toggleStyle(.button) }
+            if part != nil {
+                Groove(axis: .vertical).frame(height: 18)
+                Toggle("Solo", isOn: Binding(get: { design.isSolo }, set: { design.isSolo = $0 }))
+                    .toggleStyle(.button)
                     .fixedSize()
-                Menu("This Drawing") { drawingControls }
-                    .fixedSize()
+                    .help("Show only the picked part, with what is in it, in the viewer")
+                // In a menu where the bar hasn't room for them.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Design.Space.step) { drawingControls.toggleStyle(.button) }
+                        .fixedSize()
+                    Menu("This Drawing") { drawingControls }
+                        .fixedSize()
+                }
+                .layoutPriority(1)
             }
-            .layoutPriority(1)
         }
     }
 
-    /// What is done to the picked part on the drawing at the playhead.
+    private var views: some View {
+        Picker("View", selection: Binding(get: { design.view }, set: { design.view = $0 })) {
+            Text("Result").tag(SubjectMaskView.result)
+            Text("Matte").tag(SubjectMaskView.matte)
+            Text("Over Picture").tag(SubjectMaskView.overlay)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("What the viewer shows while this is open: the cut picture, the matte in black and white, or the matte tinted over the picture. Renders and exports always have the result.")
+        .accessibilityLabel("Viewer Shows")
+    }
+
+    /// What is done to the picked part on the drawing at the playhead: what
+    /// can be, of its kind.
     @ViewBuilder private var drawingControls: some View {
-        Button("Redraw", action: redraw)
-            .disabled(part?.isDrawnMask != true || isStepping)
-            .help("Give the picked part a shape of its own from this drawing on, to draw again or adjust; the one before holds until here")
-        blendToggle
+        if part?.isDrawnMask == true {
+            Button("Redraw", action: redraw)
+                .disabled(isStepping)
+                .help("Give the picked part a shape of its own from this drawing on: draw it again, or adjust it. The one before holds until here.")
+        }
+        if shownSource.flatMap({ part?.shapeBlendsToNext(at: $0) }) != nil { blendToggle }
         Button("Only Here", action: countOnlyHere)
-            .disabled(part == nil || isStepping)
+            .disabled(isStepping)
             .help("Count the picked part on this drawing alone: its Amount holds at 0% before and after it")
     }
 
@@ -142,7 +206,6 @@ struct MaskDesigner<List: View>: View {
             hud.history?.nameNextStep(on ? "Blend to Next" : "Hold Shape")
             hud.onEdit { $0.setShape(of: part.id, blendsToNext: on, at: time, ofClip: design.clipID, in: timelineID) }
         }))
-        .disabled(blends == nil)
         .help("Ease this shape into the picked part's next one, as for a mask that follows a pan, rather than hold it until then")
     }
 
@@ -241,6 +304,7 @@ struct MaskDesigner<List: View>: View {
             hud.history?.nameNextStep("Redraw")
             hud.onEdit { $0.redrawShape(of: part.id, at: found.from, ofClip: clip.id, in: timelineID) }
             if found.shows != playhead.time { hud.onSeek(found.shows) }
+            if part.kind == .pathMask { canvas.redrawing = .init(effectID: part.id, time: found.shows) }
             AccessibilityNotification.Announcement("\(part.displayName) has a shape of its own from this drawing on").post()
         }
     }

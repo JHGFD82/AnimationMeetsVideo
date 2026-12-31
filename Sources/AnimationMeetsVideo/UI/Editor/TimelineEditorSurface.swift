@@ -315,6 +315,7 @@ struct TimelineEditorSurface<Library: View>: View {
     private var designing: ViewerDesigning {
         ViewerDesigning(
             mask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) },
+            brushesMask: graphs.maskDesign.map { $0.part(effectsState.selectedEffectID, in: project, timelineID: timelineID)?.kind == .subjectMask } ?? false,
             needsHandles: graphs.effectDesign.map { $0.kind != .color } ?? false, picksShapes: graphs.effectDesign?.kind == .shape,
             pattern: patternSession == nil ? nil : patternDesign
         )

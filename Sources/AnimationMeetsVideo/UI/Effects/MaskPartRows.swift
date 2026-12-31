@@ -186,10 +186,13 @@ struct MaskPartsHeader<Items: View>: View {
                     .controlSize(.small)
                     .help("Draw, combine and step through this mask frame by frame, with the viewer beside it")
             }
-            Menu("Add Part", content: items)
-                .fixedSize()
-                .controlSize(.small)
-                .help("Add a mask, key or matte that joins the others")
+            // The designer has its own ways to, over the list.
+            if onDesign != nil {
+                Menu("Add Part", content: items)
+                    .fixedSize()
+                    .controlSize(.small)
+                    .help("Add a mask, key or matte that joins the others")
+            }
         }
         .padding(.leading, EffectsPanelMetrics.controlIndent)
         .padding(.trailing, 8)

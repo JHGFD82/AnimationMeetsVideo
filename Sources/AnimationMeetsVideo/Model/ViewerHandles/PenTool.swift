@@ -482,7 +482,14 @@ enum PenTool {
         guard mode == .mask, let selected, project.hasEffectStack(selected.clip), !setting.locked.contains(selected.clip.id) else {
             return .failure(.nothingToMask)
         }
-        if let effectID = setting.selectedEffectID, let effect = selected.clip.effect(id: effectID),
+        // In the Mask Designer, what isn't a part of its mask counts as its
+        // mask picked, as for the other shapes drawn (`TraceTool.aim`).
+        var picked = setting.selectedEffectID.flatMap { selected.clip.effect(id: $0) }
+        if let designed = setting.designedMask, designed.clipID == selected.clip.id, let mask = selected.clip.effect(id: designed.maskID),
+           picked?.id != mask.id, picked?.part?.mask != mask.id {
+            picked = mask
+        }
+        if let effect = picked,
            let mask = effect.kind == .combinedMask ? effect.id : effect.part?.mask,
            let added = project.addMaskPart(.pathMask, join, to: mask, within: effect.part?.within, ofClip: selected.clip.id, in: setting.timelineID) {
             return .success(Started(

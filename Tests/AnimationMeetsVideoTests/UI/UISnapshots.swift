@@ -2914,7 +2914,7 @@ struct UISnapshots {
         hud.update(project: project)
         let playhead = PlayheadState(time: .zero)
         hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, _ in
-            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead) {
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, canvas: ViewerCanvasState(), playhead: playhead) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
                     onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
@@ -2931,6 +2931,44 @@ struct UISnapshots {
         try SnapshotSupport.render(editor, "mask-designer-card", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
         try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 490))
+    }
+
+    /// The Mask Designer on a mask with nothing in it: the ways to start
+    /// one, Lasso picked; and at the card's least height, as narrow as the
+    /// window gets.
+    @Test func maskDesignerStart() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id)
+        let placed = try #require(added)
+        let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
+        let mask = try #require(made)
+        let state = EffectsPanelState(), canvas = ViewerCanvasState()
+        state.select(effect: mask)
+        canvas.tool = .lasso
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, _ in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, canvas: canvas, playhead: PlayheadState(time: .zero)) { EmptyView() }
+        }
+        defer { hud.closeAll() }
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-start", size: CGSize(width: 1400, height: 490))
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-start-least", size: CGSize(width: 1100, height: 370))
+    }
+
+    /// The row that adds a part, with a tool that draws picked: how the next
+    /// shape joins, and after Redraw; as wide as the least window, and less.
+    @Test func maskAddBar() throws {
+        let canvas = ViewerCanvasState()
+        canvas.designing = ViewerDesigning(mask: PenTool.DesignedMask(clipID: UUID(), maskID: UUID()))
+        canvas.pick(.lasso)
+        let rows = VStack(spacing: 0) {
+            MaskAddBar(canvas: canvas, redrawing: nil) { _ in }
+            MaskAddBar(canvas: canvas, redrawing: "Path Mask") { _ in }
+        }
+        .rail(.raised)
+        try SnapshotSupport.render(rows, "mask-add-bar", size: CGSize(width: 1084, height: 64))
+        try SnapshotSupport.render(rows, "mask-add-bar-narrow", size: CGSize(width: 760, height: 64))
     }
 
     /// The Mask Designer on footage, its strip of the shot's drawings found:
@@ -2958,7 +2996,7 @@ struct UISnapshots {
         hud.update(project: project)
         let playhead = PlayheadState(time: .zero)
         hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: fixture.clipID), mask: mask) { design, _ in
-            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead) {
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, canvas: ViewerCanvasState(), playhead: playhead) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: fixture.selection, playhead: playhead, state: state,
                     onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID

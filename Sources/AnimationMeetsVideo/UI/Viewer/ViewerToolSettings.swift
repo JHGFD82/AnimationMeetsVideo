@@ -28,7 +28,7 @@ struct ViewerToolSettings: View {
             switch state.tool {
             case .arrow: EmptyView()
             case .pen:
-                ToolSettingRow("New Path") { NewPathPicker(state: state) }
+                if state.designing.mask == nil { ToolSettingRow("New Path") { NewPathPicker(state: state) } }
                 Toggle("Show Matches", isOn: Binding(get: { state.showsMatches }, set: { state.showsMatches = $0 }))
                     .toggleStyle(.checkbox)
                     .font(Design.Typeface.label)

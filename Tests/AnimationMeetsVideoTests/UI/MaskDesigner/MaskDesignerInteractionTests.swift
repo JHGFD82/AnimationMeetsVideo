@@ -108,6 +108,68 @@ struct MaskDesignerInteractionTests {
         #expect(!rig.undoManager.canUndo)
     }
 
+    /// Drags over the uncovered middle of the viewer: round it for a lasso.
+    private func draw(_ harness: EventHarness, _ card: DraftCard, by dx: CGFloat, loops: Bool = false) async throws {
+        let viewer = uncovered(card), c = CGPoint(x: viewer.midX + dx, y: viewer.midY)
+        let corners = [(-30, -30), (30, -30), (30, 30), (-30, 30), (-30, -26)].map { CGPoint(x: c.x + CGFloat($0.0), y: c.y + CGFloat($0.1)) }
+        if loops {
+            try await harness.press(at: corners[0], dragTo: corners[1])
+            for corner in corners.dropFirst(2) { harness.mouse(.leftMouseDragged, at: corner) }
+            harness.mouse(.leftMouseUp, at: corners[4])
+        } else {
+            try await harness.press(at: corners[0], dragTo: corners[2])
+            harness.mouse(.leftMouseUp, at: corners[2])
+        }
+        try await harness.settle(300)
+    }
+
+    /// A mask with nothing in it is started from the card: Rectangle picks
+    /// the tool, and each shape drawn is a part of its own.
+    @Test func aMaskIsStartedFromTheCardAndEachShapeIsAPart() async throws {
+        let rig = try await Rig()
+        defer { rig.close() }
+        let (harness, card) = try await opened(rig)
+        let mask = try #require(rig.graphs.maskDesign?.maskID)
+        // The third way to draw, as `maskDesignerStart` shows it.
+        try await harness.click(at: CGPoint(x: card.frame.minX + 503, y: card.frame.minY + 215))
+        try await waitUntil("the tool to be picked") { rig.canvas.tool == .marquee }
+        #expect(rig.canvas.marquee == .rectangle && rig.canvas.maskJoin == .add)
+        try await harness.settle(200)
+        try await draw(harness, card, by: -40)
+        try await draw(harness, card, by: 40)
+        let parts = rig.clip?.effects.maskParts(of: mask) ?? []
+        #expect(parts.map(\.kind.rawValue) == ["rectangleMask", "rectangleMask"])
+        #expect(parts.allSatisfy { $0.part?.mode == .add })
+        // A shape would be a clip of its own, so its key picks nothing.
+        rig.canvas.pick(.shape)
+        #expect(rig.canvas.tool == .marquee)
+        rig.graphs.closeDesigner()
+        try await waitUntil("the tools to be as before") { rig.canvas.tool == .arrow && rig.canvas.maskJoin == nil }
+    }
+
+    /// After Redraw, a lasso is the part's shape on that drawing; the next
+    /// one is a part again.
+    @Test func aLassoAfterRedrawIsTheSamePart() async throws {
+        let rig = try await Rig()
+        defer { rig.close() }
+        let (harness, card) = try await opened(rig)
+        let mask = try #require(rig.graphs.maskDesign?.maskID)
+        rig.canvas.pick(.lasso)
+        try await harness.settle(200)
+        try await draw(harness, card, by: -40, loops: true)
+        let part = try #require(rig.clip?.effects.maskParts(of: mask).first)
+        #expect(part.kind == .pathMask)
+        let playhead = try #require(rig.canvas.playhead)
+        rig.canvas.redrawing = .init(effectID: part.id, time: playhead.time)
+        try await draw(harness, card, by: 40, loops: true)
+        let redrawn = rig.clip?.effects.maskParts(of: mask) ?? []
+        #expect(redrawn.map(\.id) == [part.id])
+        #expect(redrawn.first?.control(.path)?.number != part.control(.path)?.number)
+        #expect(rig.canvas.redrawing == nil)
+        try await draw(harness, card, by: -40, loops: true)
+        #expect(rig.clip?.effects.maskParts(of: mask).count == 2)
+    }
+
     /// The second picture of the strip, under the card's grip, its bar and
     /// the clip's time.
     @Test func aClickOnTheStripGoesToThatDrawing() async throws {

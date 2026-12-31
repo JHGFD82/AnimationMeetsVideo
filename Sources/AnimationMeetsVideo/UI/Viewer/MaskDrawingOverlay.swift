@@ -118,7 +118,7 @@ struct MaskDrawingOverlay: View {
             isFocused = true
             let pressed = ClickKeys.current
             startedWithShift = pressed.contains(.shift)
-            join = MaskDrawing.joining(shift: startedWithShift, option: pressed.contains(.option), picked: source.state.maskJoin)
+            join = MaskDrawing.joining(shift: startedWithShift, option: pressed.contains(.option), picked: source.maskJoin)
             if case .failure(let refusal) = TraceTool.aim(in: project, setting, adding: join) {
                 refuse(refusal)
                 isDead = true
@@ -175,13 +175,14 @@ struct MaskDrawingOverlay: View {
             source.state.select?(TimelineSelection(timelineID: source.timelineID, layerID: made.layerID, timelineClipID: made.clipID))
         }
         source.effectsState.select(effect: aim.target.effectID)
+        source.state.redrawing = nil
         AccessibilityNotification.Announcement("Mask drawn").post()
     }
 
     /// Half the frame, in its middle: a marquee without a drag.
     private func addInMiddle() {
         guard let frame = project.timeline(id: source.timelineID)?.frameSize else { return }
-        switch TraceTool.aim(in: project, setting, adding: source.state.maskJoin) {
+        switch TraceTool.aim(in: project, setting, adding: source.maskJoin) {
         case .failure(let refusal): refuse(refusal)
         case .success(let aim):
             add(from: CGPoint(x: frame.width / 4, y: frame.height / 4), to: CGPoint(x: frame.width * 3 / 4, y: frame.height * 3 / 4), aim)

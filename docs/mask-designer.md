@@ -36,6 +36,9 @@ parts look at the picture that reaches it there.
 Its parts are listed under it in the effects panel, each with a switch, its mode, its settings behind an arrow, and a
 menu to move it, put it in a region or add to it; **Add Part** adds one.
 
+In the designer, the ways to add one are buttons over the list
+([Starting a mask](#starting-a-mask)).
+
 **Mask Designer…** in a clip's menu, or the Design menu, opens the clip's
 Combined Mask, or adds one at the end of its stack and opens that. One
 added this way and left as it was goes again when the designer closes.
@@ -94,9 +97,11 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   designer of an effect has, to see whether the mask keeps to what it
   follows; and buttons to step a frame or a **drawing**, back or
   on: the next frame that differs from this one, since footage animated
-  on twos or threes holds each for several. Then Redraw, Blend to Next
+  on twos or threes holds each for several. Then, with a part picked,
+  Solo and what can be done to one of its kind on this drawing: Redraw for
+  a drawn shape, Blend to Next for one with another shape after this one,
   and Only Here ([below](#frame-by-frame)), in a menu, This Drawing, where
-  the window is too narrow for them.
+  the window is too narrow for them. What doesn't apply isn't shown.
 - **The clip's stretch of the timeline**, under it, with the playhead,
   the loop bar, the markers and the beats
   ([timeline.md](timeline.md#in-the-designers)).
@@ -112,6 +117,30 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
 
 Left out for now: small pictures of each part's matte, and dragging a part to another place in the list or into a
 region, which its menu does.
+
+### Starting a mask
+
+A mask with nothing in it has no settings to show, so the designer shows
+the ways to make its first part instead (`MaskStart`), each with what it is
+for: **draw on the picture** with Trace, Pen, Rectangle, Ellipse or Lasso,
+or **find in the picture** by Subject, Color, Brightness or another
+Picture, with the other keys and masks under More. One that draws picks the
+viewer's tool and says what to do with it; one that finds is added at once,
+its settings open. Once there is a part, the same ways are a row of buttons
+over the list (`MaskAddBar`), and the mask's settings and parts are under it.
+
+- **The viewer offers only what works on the mask** while the designer is
+  open (`ViewerCanvasState.offers`): Arrow, Pen, Trace, Marquee and Lasso,
+  and the Brush with a Subject part picked. Shape makes a clip of its own,
+  and the Tape Scrubber cuts nothing. The pen draws masks, without its Shape
+  | Mask choice.
+- **Each shape drawn is a new part.** The way it joins starts at Add there,
+  not Replace, and is set beside the buttons while a tool that draws is
+  picked. After **Redraw** on a path, the next outline traced or lassoed on
+  that frame is that part's shape there instead; the row says so, and **Add
+  Instead** makes it a part of its own.
+- Closing the designer puts the arrow back, and the pen and the way shapes
+  join as they were.
 
 ### Drawing on the picture
 
@@ -149,9 +178,10 @@ held as it begins, as in Photoshop:
   Shift, so for the pen the way comes from the control alone: a new mask
   begun with a Combined Mask picked is a part of it.
 - With the Mask Designer open, a Trace, marquee or lasso on its clip is
-  always a part of its mask: with nothing picked yet, as for a moment
-  after it opens, or something else picked, it counts as the mask
-  picked.
+  always a part of its mask, as is a path of the pen's: with nothing
+  picked yet, as for a moment after it opens, or something else picked, it
+  counts as the mask picked. It starts at Add there
+  ([above](#starting-a-mask)).
 
 `MaskDrawing` holds the rules, shared by the three (`TraceTool.aim`).
 

@@ -332,7 +332,7 @@ struct TraceOverlay: View {
             // Clicks begun on an outline waiting are about that one.
             if model.proposal == nil {
                 let flags = ClickKeys.current
-                join = MaskDrawing.joining(shift: flags.contains(.shift), option: flags.contains(.option), picked: source.state.maskJoin)
+                join = MaskDrawing.joining(shift: flags.contains(.shift), option: flags.contains(.option), picked: source.maskJoin)
             }
             guard case .success = TraceTool.aim(in: project, setting, adding: join) else { return refuse() }
             carriedFrom = proposal?.from
@@ -366,6 +366,7 @@ struct TraceOverlay: View {
             source.state.select?(TimelineSelection(timelineID: source.timelineID, layerID: made.layerID, timelineClipID: made.clipID))
             source.effectsState.select(effect: made.effectID)
         }
+        source.state.redrawing = nil
         AccessibilityNotification.Announcement("Outline traced").post()
         if goingOn { model.request = .next }
     }

@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
 /// Pen (P), Shape (⇧S), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject
-/// Mask's Brush and, with a player to scrub, the Tape Scrubber. In a rail
+/// Mask's Brush and, with a player to scrub, the Tape Scrubber; in the Mask
+/// Designer, those that work on its mask (`ViewerCanvasState.offers`). In a rail
 /// too narrow for a button each they are one menu, which shows the tool
 /// picked (`ViewerControls`). What the tool picked can be told is beside
 /// them (`ViewerToolOptions`).
@@ -13,7 +14,7 @@ struct ViewerToolPicker: View {
     var isMenu = false
 
     private var tools: [ViewerTool] {
-        ViewerTool.allCases.filter { $0 != .tape || offersTape }
+        ViewerTool.allCases.filter { state.offers($0) && ($0 != .tape || offersTape) }
     }
 
     private var tool: Binding<ViewerTool> { Binding(get: { state.tool }, set: { state.pick($0) }) }
@@ -72,7 +73,7 @@ struct ViewerToolOptions: View {
 
     var body: some View {
         HStack(spacing: Design.Space.close) {
-            if state.tool == .pen { NewPathPicker(state: state) }
+            if state.tool == .pen, state.designing.mask == nil { NewPathPicker(state: state) }
             if state.tool == .shape { ShapeKindPicker(state: state) }
             if state.tool == .marquee { MarqueeShapePicker(state: state) }
             if [.trace, .marquee, .lasso].contains(state.tool) || state.tool == .pen && state.pen.mode == .mask { MaskJoinControl(state: state) }

@@ -64,6 +64,7 @@ struct ViewerMenuItems: View {
                 ))
                 .menuKey(tool.key.map { KeyEquivalent($0.letter) }, modifiers: tool.key?.shift == true ? .shift : [])
                 .help(tool.help)
+                .disabled(actions?.canvas?.offers(tool) == false)
             }
         }
         .disabled(actions?.canvas == nil)
