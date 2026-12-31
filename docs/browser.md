@@ -570,13 +570,17 @@ brings the app forward (`InactiveMouse`).
   Designer that the timeline doesn't use yet is shown likewise, among the
   patterns.
 - **Pointing a clip out**: what Show in Assets went to, a scene picked in
-  the scene splitter and a pattern just finished wiggle once where they
-  are (`PointedOut`). The list doesn't scroll there, which would draw
+  the scene splitter, a freeze frame just made and a pattern just finished
+  wiggle once (`PointedOut`). The list doesn't scroll there, which would draw
   every clip on the way: it goes there in one step, the clip in the middle
   of the view, and stays put when the clip is in view already
-  (`ClipsTabPlace.shows`). The wiggle is Core Animation's: a picture of
-  the thumbnail turns over it, taken again for the first third of a second
-  while its frames may still be read. With Reduce Motion on, the
+  (`ClipsTabPlace.shows`). The wiggle takes about a second: a picture of
+  the thumbnail grows to four times its size over the whole window, turning
+  quickly from side to side, and goes back into place. It is kept within
+  the window, and grows less only where that has no room. It is Core
+  Animation's, on a layer over the window (`WiggleView.lifted`), which
+  takes no clicks, and the picture is taken again for the first half
+  second while its frames may still be read. With Reduce Motion on, the
   thumbnail's rim lights up instead.
 
 ## Dragging

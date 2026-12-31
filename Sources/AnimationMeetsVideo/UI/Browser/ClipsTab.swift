@@ -136,6 +136,10 @@ struct ClipsTab: View {
     @State private var creditsSearching: Task<Void, Never>?
     @State private var coverageCache = SceneCoverageCache()
     @State private var memos = Memos()
+    private struct PendingScroll: Equatable {
+        var item: BrowserItemID?
+        var revision: Int
+    }
     @State private var rowActions = ClipRowActions()
     /// A press on a clip, which the list's own clicks leave alone.
     @State private var clipPress = PressClaim()
@@ -362,8 +366,10 @@ struct ClipsTab: View {
                 .edgeAutoScroll(place.scroller)
                 // Show in Assets goes there once the list has drawn
                 // what it picked, which on switching to the tab is only now:
-                // in one step, and not at all when it is in view.
-                .task(id: pendingScroll) {
+                // in one step, and not at all when it is in view. A still just
+                // made may be asked for before it is listed: again once the
+                // list has changed.
+                .task(id: PendingScroll(item: pendingScroll, revision: pendingScroll == nil ? 0 : memos.lines.revision)) {
                     let lines = memos.lines.latest ?? []
                     guard let item = pendingScroll, let target = ClipsTabModel.lineID(of: item, in: lines) else { return }
                     if !place.shows(item, in: lines, viewHeight: height) { scroller.scrollTo(target, anchor: .center) }

@@ -62,8 +62,8 @@ struct PointedOutEventTests {
         return harness.window.contentView.map(all)?.compactMap { $0 as? Wiggle.WiggleView } ?? []
     }
 
-    private func harness(_ project: EditingProject, _ reveal: Reveal, _ place: ClipsTabPlace, size: ThumbnailSize) async throws -> EventHarness {
-        let access = ProjectAccess()
+    private func harness(_ project: EditingProject, _ reveal: Reveal, _ place: ClipsTabPlace, size: ThumbnailSize, access: ProjectAccess = ProjectAccess()
+    ) async throws -> EventHarness {
         access.value = project
         let defaults = try #require(UserDefaults(suiteName: "amv-pointed-out-events"))
         defaults.set(ThumbnailInterval.all.rawValue, forKey: Preferences.thumbnailInterval)
@@ -93,6 +93,8 @@ struct PointedOutEventTests {
         #expect(wiggles(in: harness).count == 1)
         let shown = wiggle.convert(wiggle.bounds, to: nil)
         #expect(CGRect(origin: .zero, size: Self.size).contains(shown), "\(shown)")
+        // Over the whole window, not clipped to the list.
+        #expect(wiggle.lifted?.superlayer === harness.window.contentView?.layer)
         try await waitUntil("it to end") { wiggles(in: harness).isEmpty }
 
         // In view already, it wiggles where it is.
@@ -101,6 +103,45 @@ struct PointedOutEventTests {
         try await waitUntil("the clip to wiggle again") { wiggles(in: harness).contains { $0.isWiggling } }
         #expect(place.scroller.offset == there)
         try await waitUntil("it to end again") { wiggles(in: harness).isEmpty }
+        #expect(harness.window.contentView?.layer?.sublayers?.contains { $0.zPosition == 1000 } != true)
+    }
+
+    /// A freeze frame is shown as soon as it is in the project: the list goes
+    /// to it in one step, and it wiggles with its picture.
+    @Test(arguments: [ThumbnailSize.small, .large])
+    func aNewStillIsGoneToAtOnceAndWiggles(size: ThumbnailSize) async throws {
+        var project = try project(count: 61)
+        let still = try #require(project.clips.last), reveal = Reveal(), place = ClipsTabPlace(), access = ProjectAccess()
+        _ = project.removeMedia([still.id])
+        #expect(project.clips.count == 60)
+        let harness = try await harness(project, reveal, place, size: size, access: access)
+        let start = place.scroller.offset ?? 0
+        var offsets: Set<CGFloat> = []
+        access.value.addMedia(still)
+        DispatchQueue.main.async { reveal.piece = MediaPiece(assetID: still.id, start: .zero, end: still.duration) }
+        try await waitUntil("the still to wiggle") {
+            offsets.insert((place.scroller.offset ?? 0).rounded())
+            return wiggles(in: harness).contains { $0.isWiggling }
+        }
+        #expect(offsets.count <= 2, "\(offsets)")
+        #expect(offsets.contains { $0 > start + Self.size.height })
+        let wiggle = try #require(wiggles(in: harness).first)
+        try await waitUntil("its picture to be drawn") { colors(of: wiggle.lifted) > 1 }
+        #expect(wiggle.isWiggling)
+    }
+
+    /// How many colors a few places of a layer's picture have.
+    private func colors(of layer: CALayer?) -> Int {
+        guard let contents = layer?.contents else { return 0 }
+        let rep = NSBitmapImageRep(cgImage: contents as! CGImage)
+        var seen: Set<String> = []
+        for x in 1..<8 {
+            for y in 1..<8 {
+                guard let color = rep.colorAt(x: rep.pixelsWide * x / 8, y: rep.pixelsHigh * y / 8) else { continue }
+                seen.insert("\(Int(color.redComponent * 8)) \(Int(color.greenComponent * 8)) \(Int(color.blueComponent * 8))")
+            }
+        }
+        return seen.count
     }
 }
 }
@@ -108,11 +149,28 @@ struct PointedOutEventTests {
 /// How far a thumbnail turns, and what is pointed out for how long.
 @MainActor
 struct PointedOutTests {
-    /// The ends of a wide filmstrip move no further than a thumbnail's.
     @Test func aWideStripTurnsLess() {
-        #expect(Wiggle.angle(width: 60) == 0.08)
-        for width in [120.0, 400, 1200] {
-            #expect(sin(Wiggle.angle(width: width)) * width / 2 < 3.6)
+        #expect(Wiggle.angle(width: 60) == 0.14)
+        for width in [200.0, 400, 1200] {
+            #expect(sin(Wiggle.angle(width: width)) * width / 2 < 11.1)
+        }
+    }
+
+    @Test func itTurnsFromSideToSideAndComesToRest() throws {
+        let turns = Wiggle.turns(angle: 0.1)
+        #expect(turns.count > 15 && turns.first == 0 && abs(turns.last ?? 1) < 1e-9)
+        for (turn, next) in zip(turns.dropFirst().dropLast(), turns.dropFirst(2).dropLast()) { #expect(turn * next < 0) }
+    }
+
+    /// Four times its size, kept within the window, and smaller only where
+    /// that has no room for it.
+    @Test func itIsHeldInTheWindow() {
+        let window = CGSize(width: 1440, height: 900)
+        let inside = CGRect(origin: .zero, size: window)
+        for rect in [CGRect(x: 10, y: 860, width: 90, height: 50), CGRect(x: 1300, y: 4, width: 120, height: 60), CGRect(x: 10, y: 400, width: 600, height: 60)] {
+            let held = Wiggle.lifted(rect, in: window), size = CGSize(width: rect.width * held.scale, height: rect.height * held.scale)
+            #expect(held.scale == (rect.width == 600 ? 1416.0 / 600 : 4))
+            #expect(inside.contains(CGRect(x: held.middle.x - size.width / 2, y: held.middle.y - size.height / 2, width: size.width, height: size.height)))
         }
     }
 
