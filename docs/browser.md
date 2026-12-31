@@ -325,7 +325,7 @@ Pro, so a long clip takes more rows rather than a wider panel.
   heading; the clips listed whole between headings fill rows of their
   own. Titles are cut short to that width. Left and Right go through
   clips in reading order, and Up and Down to the nearest clip in the row
-  above or below. Show in Assets scrolls to the
+  above or below. Show in Assets goes to the
   row holding the clip (`ClipsTabModel.lineID`). At other steps each
   clip's filmstrip is a row of its own, wrapping as above.
 - **Scenes** have no title line: a scene's number sits in a faded tab in
@@ -562,13 +562,22 @@ brings the app forward (`InactiveMouse`).
 - **Show in Assets** in a timeline clip's right-click menu (or
   **Shift-F** with the clip selected, as Final Cut's Reveal in Browser)
   switches the browser to its Assets tab, picks the footage the clip plays
-  and scrolls to it: the whole clip or scene when the timeline clip plays
+  and points it out: the whole clip or scene when the timeline clip plays
   all of it (to within half a frame), a range of it when only part, and
   every scene from first to last when it plays across several
   (`ClipsTab.reveal` and `ClipsTabInteraction.revealSelection`, through
   the `revealInBrowser` notification). A pattern finished in the Pattern
   Designer that the timeline doesn't use yet is shown likewise, among the
   patterns.
+- **Pointing a clip out**: what Show in Assets went to, a scene picked in
+  the scene splitter and a pattern just finished wiggle once where they
+  are (`PointedOut`). The list doesn't scroll there, which would draw
+  every clip on the way: it goes there in one step, the clip in the middle
+  of the view, and stays put when the clip is in view already
+  (`ClipsTabPlace.shows`). The wiggle is Core Animation's: a picture of
+  the thumbnail turns over it, taken again for the first third of a second
+  while its frames may still be read. With Reduce Motion on, the
+  thumbnail's rim lights up instead.
 
 ## Dragging
 

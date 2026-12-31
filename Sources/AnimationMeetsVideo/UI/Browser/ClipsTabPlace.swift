@@ -57,6 +57,17 @@ final class ClipsTabPlace {
         held = Self.place(in: lines, frames: drawnFrames, offset: offset, viewHeight: viewHeight, prefers: prefers)
     }
 
+    /// Whether `item` is in view already: its title and the first row of
+    /// its filmstrip, or its place in a row of clips.
+    func shows(_ item: BrowserItemID, in lines: [Line], viewHeight: CGFloat) -> Bool {
+        guard let offset = scroller.offset else { return false }
+        let own = lines.filter { line in line.stripRow == 0 && line.entries.contains { $0.id == item } }
+        return !own.isEmpty && own.allSatisfy { line in
+            guard shown.contains(line.id), let frame = frames[line.id] else { return false }
+            return frame.minY >= offset - 1 && frame.maxY <= offset + viewHeight + 1
+        }
+    }
+
     /// Lets the place go, for something else to be scrolled to.
     func release() {
         settling?.cancel()
