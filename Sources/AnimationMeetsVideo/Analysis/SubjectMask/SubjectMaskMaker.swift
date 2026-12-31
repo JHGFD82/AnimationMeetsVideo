@@ -8,7 +8,8 @@ import Foundation
 /// with (docs/subject-mask.md): for each clip with one, and each clip of
 /// footage an adjustment clip with one reaches, the scenes of its file
 /// that it plays, a scene at a time, since the subject's colors are
-/// learned across a scene. Kept in `SubjectMaskStore`.
+/// learned across a scene; for a freeze frame, only the frames round the
+/// one it holds. Kept in `SubjectMaskStore`.
 ///
 /// Mattes are made from the ProRes footage the viewer, renders and export
 /// draw (D14): a file's ProRes copies (`ViewerCopies`), or the file
@@ -21,7 +22,8 @@ import Foundation
 @MainActor
 @Observable
 final class SubjectMaskMaker {
-    /// A stretch of a file whose frames are made together: a scene.
+    /// A stretch of a file whose frames are made together: a scene, or
+    /// the frames round a freeze frame's.
     struct Stretch: Hashable, Sendable {
         var url: URL
         /// In the file's own time.
@@ -320,15 +322,23 @@ final class SubjectMaskMaker {
     /// or take `margin`.
     nonisolated static let longScene: Double = 60
     nonisolated static let margin: Double = 5
+    /// How many frames either side of a freeze frame's are made with it:
+    /// as many as the engine repairs a frame from, for one Vision misses
+    /// the subject in.
+    nonisolated static let roundFreeze = Int32(SubjectMasker.references)
 
     /// The stretches of footage the project's Subject Masks cut to: the
     /// scenes each clip with one plays, and those of each clip of footage
     /// an adjustment clip with one reaches, in timeline order. Worked out
     /// exactly as `ViewerCopies` works out its copies, so a copy holds
-    /// each.
+    /// each. A freeze frame wants only the frames round its own
+    /// (`roundFreeze`), and nothing where a clip's scene holds that frame,
+    /// so the still and the clip it is of are cut with the same matte.
     nonisolated static func stretches(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack] = [:]) -> [Stretch] {
         var found: [Stretch] = []
         var seen: Set<Stretch> = []
+        // Those of freeze frames alone, with the frame each holds.
+        var frozen: [Stretch: Int] = [:]
         let fixes = project.subjectFixes
         let margin = CMTime(seconds: margin, preferredTimescale: 600)
         func masks(_ clip: TimelineClip) -> [Effect] {
@@ -371,24 +381,28 @@ final class SubjectMaskMaker {
             func add(_ clip: TimelineClip) {
                 guard clip.streams != .audio, case .media(let mediaID) = clip.source, let media = project.mediaClip(id: mediaID) else { return }
                 if let from = project.frozenFrame(of: media, rate: timeline.frameRate), let time = media.frozenFrom?.time {
-                    // The one frame, found with the rest of its scene as
-                    // for a clip playing it, so the same matte serves both.
-                    return add(from.video, from.url, CMTimeRange(start: time, duration: CMTime(seconds: from.frameSeconds, preferredTimescale: 90_000)))
+                    let rate = from.video.frameRate > 0 ? from.video.frameRate : timeline.frameRate
+                    let frame = CMTimeRange(start: time, duration: Timeline.frameDuration(for: rate))
+                    return add(from.video, from.url, frame, holding: from.frame)
                 }
                 guard media.kind == .video, let url = media.url, let used = clip.usedRange(of: media) else { return }
                 add(media, url, used)
             }
-            func add(_ asset: MediaClip, _ url: URL, _ used: CMTimeRange) {
+            func add(_ asset: MediaClip, _ url: URL, _ used: CMTimeRange, holding frame: Int? = nil) {
                 let assetID = asset.id
                 let rate = asset.frameRate > 0 ? asset.frameRate : timeline.frameRate
-                let frameSeconds = Timeline.frameDuration(for: rate).seconds
+                let frameDuration = Timeline.frameDuration(for: rate), frameSeconds = frameDuration.seconds
                 let usedStart = used.start, usedEnd = used.end
                 let scenes = project.scenes(ofAsset: assetID, track: sceneTracks[assetID])
                 var spans = scenes.filter { $0.start < usedEnd && $0.end > usedStart }.map { ($0.start, $0.end) }
                 if spans.isEmpty { spans = [(usedStart, usedEnd)] }
                 for (start, end) in spans {
                     var from = start, to = end
-                    if CMTimeSubtract(to, from).seconds > longScene {
+                    if frame != nil {
+                        let round = CMTimeMultiply(frameDuration, multiplier: roundFreeze)
+                        from = CMTimeMaximum(from, CMTimeSubtract(usedStart, round))
+                        to = CMTimeMinimum(to, CMTimeAdd(usedEnd, round))
+                    } else if CMTimeSubtract(to, from).seconds > longScene {
                         from = CMTimeMaximum(from, CMTimeSubtract(usedStart, margin))
                         to = CMTimeMinimum(to, CMTimeAdd(usedEnd, margin))
                     }
@@ -405,19 +419,31 @@ final class SubjectMaskMaker {
                     let frames = stretch.frames
                     stretch.fixes = (fixes[assetID] ?? []).filter { frames.contains($0.frame) }
                     stretch.usesInk = !inkless.contains(assetID)
-                    if seen.insert(stretch).inserted { found.append(stretch) }
+                    if seen.insert(stretch).inserted {
+                        found.append(stretch)
+                        frozen[stretch] = frame
+                    } else if frame == nil {
+                        // A clip's scene as short as that is the clip's.
+                        frozen[stretch] = nil
+                    }
                 }
             }
             add(clip)
         }
-        return found
+        guard !frozen.isEmpty else { return found }
+        let scenes = Dictionary(grouping: found.filter { frozen[$0] == nil }, by: \.url)
+        return found.filter { stretch in
+            guard let frame = frozen[stretch] else { return true }
+            return !(scenes[stretch.url] ?? []).contains { $0.frames.contains(frame) }
+        }
     }
 
     /// The ProRes copies the stretches need, for `ViewerCopies` to make
     /// beside the clips' scenes: a scene's copy holds its stretch anyway,
     /// but a long video with no scenes found is copied whole only once
     /// the person agrees, and its stretch, the part played and a margin,
-    /// is needed meanwhile.
+    /// is needed meanwhile; and a freeze frame's video may not be on a
+    /// timeline at all.
     nonisolated static func copiesWanted(in project: EditingProject, sceneTracks: [UUID: ChangeScoreTrack]) -> [ViewerCopies.Wanted] {
         stretches(in: project, sceneTracks: sceneTracks).filter { !$0.isProRes }.map { stretch in
             ViewerCopies.Wanted(original: stretch.url, name: stretch.displayName, range: stretch.range, assetID: stretch.assetID)
