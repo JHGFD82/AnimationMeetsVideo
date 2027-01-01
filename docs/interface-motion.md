@@ -71,24 +71,34 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Clips lean
 
-**Built**, and tested: a drag of a leaning clip moves it as far as a flat
-one's (`ClipBlockInteractionTests`).
+**Built**, and tested: a clip dragged with real events leans the way it
+goes and ends upright where it should (`ClipBlockInteractionTests`).
 
-A clip moved along the timeline leans into the move, the edge going first
-raised, by the pointer's speed: at most 16 degrees, and less for a long
-clip, whose edge is never raised more than 30 points. It lies flat again
-when the pointer rests, when its edge snaps, and when it is let go.
+A clip moved along the timeline leans into the move, its top ahead of its
+foot, by the pointer's speed: some 7 points over a 40-point clip dragged
+at 400 points a second, and 14 at the most. It stands upright again when
+the pointer rests, when its edge snaps, and when it is let go.
+
+Media dragged out of the browser or the clip bin leans too: the picture
+under the pointer, and over a layer the clip drawn where it would land.
 
 - This one isn't on the stage: the block is drawn leaning as it is
   dragged, by a transform (`ClipLean`). It follows the same setting.
+- It is a slant. It was a turn in depth to begin with, which couldn't be
+  seen: a clip is so low that its near edge grew by a point or two.
 - Every clip has that transform all the time, as leaving it off until a
   drag would make the block anew and end the drag. So it is the one that
   raises a clip picked up, and not one more: as one more it made a zoom
   with 1,200 clips in view take about a quarter longer on CI's Macs.
-- Leaning, its raised edge reaches a few points past where the clip will
-  be. Where it lands is shown as before, by the snap line and the
-  timecode over the pointer, and snapped it is flat.
+- It leans about its middle, so its edges are as far out at the top as
+  they are in at the foot, 7 points at most. Where it lands is shown as
+  before, by the snap line and the timecode over the pointer, and snapped
+  it is upright.
 - Of clips moved together only the one under the pointer leans.
+- A drag the system draws says nothing of its speed, and its picture
+  can't be animated: `DragLean` works out both, and the picture is drawn
+  again at each whole degree.
+- Shapes, generators and timelines dragged by their names don't lean.
 
 ## What it costs
 
