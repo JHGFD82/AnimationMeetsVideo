@@ -42,12 +42,15 @@ struct BrowserFlightTests {
     @Test func itAddsAtOnceThenFliesAndEnds() async throws {
         let harness = try await harness()
         var added = 0
-        BrowserFlight.fly(from: "first", on: harness.stage) {
+        BrowserFlight.fly(FlightPicture(tone: .red), from: "first", on: harness.stage) {
             added += 1
+            // It is on its way before the edit, which may take a while.
+            #expect(harness.stage.moves.count == 1)
+            #expect(harness.stage.moves.first?.layer.sublayers?.first?.animation(forKey: "position") != nil)
             return clip
         }
         #expect(added == 1)
-        try await waitUntil("it flies") { !harness.stage.moves.isEmpty }
+        #expect(!harness.stage.moves.isEmpty)
         try await waitUntil("it lands") { harness.stage.moves.isEmpty }
         #expect(added == 1)
     }
@@ -57,7 +60,7 @@ struct BrowserFlightTests {
         let harness = try await harness()
         var added = 0
         func add(from item: AnyHashable?, on stage: MotionStage?, making made: UUID?) {
-            BrowserFlight.fly(from: item, on: stage) {
+            BrowserFlight.fly(FlightPicture(tone: .red), from: item, on: stage) {
                 added += 1
                 return made
             }
@@ -75,15 +78,28 @@ struct BrowserFlightTests {
         #expect(harness.stage.moves.isEmpty)
     }
 
+    /// A thumbnail sets off from the start of its strip, in its own shape.
+    @Test func itStartsAsTheStripsFirstPicture() throws {
+        let strip = CGRect(x: 20, y: 30, width: 200, height: 40)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let image = CGContext(
+            data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.makeImage()
+        #expect(image != nil)
+        #expect(FlightPicture(image: image, tone: .red).start(in: strip) == CGRect(x: 20, y: 30, width: 80, height: 40))
+        #expect(FlightPicture(image: image, tone: .red).start(in: CGRect(x: 0, y: 0, width: 50, height: 40)).width == 50)
+    }
+
     /// Partway, written out with the snapshots.
     @Test func partwayItIsBetweenTheStripAndTheClip() async throws {
         let harness = try await harness()
         let strip = try #require(StripPointer.shared.frame(of: "first", on: harness.stage))
-        let picture = try #require(harness.stage.picture(of: strip))
+        let picture = FlightPicture(tone: Color(.sRGB, red: 1, green: 0, blue: 0))
         let move = try #require(harness.stage.begin(in: harness.stage.window))
         defer { move.end() }
-        let card = FlightCard(picture, to: move.local(Self.place.landing), on: move)
-        card.stand(at: 0.5)
+        let card = FlightCard(picture, from: move.local(strip), on: move)
+        card.stand(at: 0.5, to: move.local(Self.place.landing))
         guard let seen = try LayerPictures.picture(of: move.layer, size: move.frame.size) else { return }
         try LayerPictures.keep(seen, "clip-flight-half")
         // From 150 to 295 across, and 110 to 150 down.

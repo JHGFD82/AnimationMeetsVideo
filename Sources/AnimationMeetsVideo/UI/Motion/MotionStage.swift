@@ -33,6 +33,8 @@ final class MotionStage {
     /// Where a clip of the timeline shown is drawn, by its ID; set by the
     /// timeline (`TimelineView`), and nil for a clip it doesn't have.
     var clipPlace: ((UUID) -> ClipPlace?)?
+    /// Where an area's clips are seen, set with it.
+    var tracks: ((LayerKind) -> CGRect?)?
 
     fileprivate weak var view: StageView?
     private(set) var moves: [StageMove] = []

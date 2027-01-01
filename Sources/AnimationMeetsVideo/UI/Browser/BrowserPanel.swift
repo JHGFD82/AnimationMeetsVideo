@@ -464,7 +464,9 @@ struct BrowserPanel: View {
             let played = range.map { $0.intersection(whole) } ?? whole
             return played.duration > .zero ? .timeline(id, from: played.start, to: played.end) : nil
         }
-        BrowserFlight.fly(from: timelineIDs.first.map { AnyHashable(TimelineStripID(timelineID: $0)) }, on: motionStage) {
+        let tone = timelineIDs.first.flatMap { project.resolvedInfo(for: .timeline($0)) }
+            .map { Design.ClipTone.of($0, streams: .videoAndAudio).color }
+        BrowserFlight.fly(FlightPicture(tone: tone ?? Design.accent), from: timelineIDs.first.map { AnyHashable(TimelineStripID(timelineID: $0)) }, on: motionStage) {
             place(pieces, into: activeTimelineID)
         }
     }

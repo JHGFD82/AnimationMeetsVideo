@@ -302,6 +302,7 @@ struct TimelineView: View {
 
     var body: some View {
         let _ = motionStage?.clipPlace = clipPlace
+        let _ = motionStage?.tracks = { [geometryStore] in geometryStore.tracks(of: $0) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Design.Space.step) {
                 Text("Timeline")
