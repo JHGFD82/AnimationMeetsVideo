@@ -38,8 +38,15 @@ struct BrowserFlightEventTests {
         #expect(after[0] == before[0])
         #expect(after[1].clips.map(\.startOffset) == [.zero, playhead])
         let added = try #require(after[1].clips.last).id
-        try await waitUntil("the new clip in view") { (editor.stage.clipPlace?(added)?.shown?.height ?? 0) > 40 }
+        /// As much of it as its area has room for.
+        func isInView() -> Bool {
+            guard let place = editor.stage.clipPlace?(added), let shown = place.shown else { return false }
+            return shown.height >= min(place.frame.height, place.tracks.height) - 1
+        }
+        for _ in 0..<300 where !isInView() { try await editor.events.settle(10) }
         editor.events.keepPicture("browser-flight-at-playhead")
+        let areas = editor.views(NSScrollView.self).map { "\(editor.place(of: $0)) at \($0.contentView.bounds.minY) of \($0.documentView?.frame.height ?? 0)" }
+        #expect(isInView(), "the new clip is at \(String(describing: editor.stage.clipPlace?(added))); scrolled: \(areas)")
     }
 
     /// An editor with a clip of two scenes, the first of them picked, and
