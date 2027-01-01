@@ -82,6 +82,8 @@ struct MotionStageTests {
     /// One whose change never showed.
     @Test func aMoveLeftOverGoesByItself() async throws {
         let harness = harness()
+        #expect(MotionStage().longest == 1.5)
+        harness.stage.longest = 0.1
         _ = try #require(harness.stage.begin(in: CGRect(x: 0, y: 0, width: 50, height: 50)))
         try await waitUntil("the move goes") { harness.stage.moves.isEmpty }
     }
