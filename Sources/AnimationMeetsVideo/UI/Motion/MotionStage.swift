@@ -223,15 +223,21 @@ struct MotionStageView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> StageView {
         let view = StageView()
+        view.stage = stage
         stage.view = view
         return view
     }
 
-    func updateNSView(_ view: StageView, context: Context) { stage.view = view }
+    func updateNSView(_ view: StageView, context: Context) {
+        view.stage = stage
+        stage.view = view
+    }
 }
 
 /// The view moves are drawn in: layers only.
 final class StageView: NSView {
+    fileprivate(set) weak var stage: MotionStage?
+
     override var isFlipped: Bool { true }
 
     override init(frame: NSRect) {
