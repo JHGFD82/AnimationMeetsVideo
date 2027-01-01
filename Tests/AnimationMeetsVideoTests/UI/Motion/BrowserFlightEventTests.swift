@@ -29,6 +29,8 @@ struct BrowserFlightEventTests {
         try await editor.seesMove("the flight") { $0.borderWidth == 1 }
         #expect(editor.state.value.timelines[0].layers.flatMap(\.clips).count == 1)
         editor.events.keepPicture("browser-flight-editor-after")
+        try await editor.events.settle(800)
+        editor.events.keepPicture("browser-flight-editor-settled")
     }
 }
 }
