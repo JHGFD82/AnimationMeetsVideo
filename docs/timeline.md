@@ -1291,7 +1291,9 @@ point, and after the cut the outgoing clip plays the frames after its out
 point. A new one is centered on the cut, a second long, as far as that
 spare footage allows (`fittedJoint`). Its `lead` is how much plays before
 the cut. One spare frame, on either side, is enough for a one-frame
-transition; with none at all it can't go there.
+transition; with none at all it can't go there. A looped clip has footage
+for any length, since its iterations go on, so a transition on one is two
+seconds at most (`ClipTransition.longestOnLoop`).
 
 **Spare footage ends at a scene cut.** A video clip's is what is left of
 the scene its first picture is in before it, and of the scene its last is

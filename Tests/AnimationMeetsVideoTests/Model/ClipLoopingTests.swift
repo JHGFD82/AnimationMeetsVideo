@@ -65,6 +65,45 @@ import Testing
         }
     }
 
+    // MARK: Transitions
+
+    /// A loop has footage for a transition of any length, so one on it is
+    /// two seconds at most, however it is made longer.
+    @Test func transitionsAreTwoSecondsAtMost() throws {
+        var l = Looping()
+        l.loop(.trailing, to: 340)
+        let next = TimelineClip(source: l.source, startOffset: time(340), trimStart: time(100), trimEnd: time(300))
+        l.project.timelines[0].layers[0].clips.append(next)
+        let timeline = l.timelineID, layer = l.layerID
+        func joint() -> TransitionJoint? { l.project.joint(at: next.id, in: timeline, layer: layer) }
+        l.project.setTransition(.crossDissolve, at: .leading, of: next.id, in: timeline, layer: layer)
+        #expect(joint()?.transition.duration == time(24))
+        l.project.setTransitionDuration(time(120), at: .leading, of: next.id, in: timeline, layer: layer)
+        #expect(joint()?.transition.duration == time(48))
+        #expect(joint()?.transition.lead == time(24))
+        l.project.applyJointEdit(.widen(time(10)), at: next.id, in: timeline, layer: layer)
+        #expect(joint()?.transition.duration == time(48))
+        for edge in [TransitionEdge.leading, .trailing] {
+            l.project.applyJointEdit(.resize(edge, edge == .leading ? time(-30) : time(30)), at: next.id, in: timeline, layer: layer)
+            #expect(joint()?.transition.duration == time(48))
+            #expect(joint()?.transition.lead == time(24))
+        }
+        l.project.applyJointEdit(.resize(.leading, time(10)), at: next.id, in: timeline, layer: layer)
+        l.project.applyJointEdit(.resize(.trailing, time(30)), at: next.id, in: timeline, layer: layer)
+        #expect(joint()?.transition.lead == time(14))
+        #expect(joint()?.transition.duration == time(48))
+
+        // At an end that joins nothing.
+        l.project.setTransition(.dipToColor, at: .leading, of: l.clipID, in: timeline, layer: layer)
+        l.project.setTransitionDuration(time(120), at: .leading, of: l.clipID, in: timeline, layer: layer)
+        #expect(l.clip.transitionIn?.duration == time(48))
+        // The footage without a loop goes on as it did.
+        let looped = l.clipID
+        l.project.timelines[0].layers[0].clips.removeAll { $0.id == looped }
+        l.project.setTransitionDuration(time(120), at: .leading, of: next.id, in: timeline, layer: layer)
+        #expect(l.project.timelines[0].layers[0].clips[0].transitionIn?.duration == time(120))
+    }
+
     // MARK: One frame
 
     /// A clip that loops one frame becomes a freeze frame of it, as long,

@@ -362,6 +362,9 @@ struct ClipTransition: Equatable {
 
     /// What a transition is given when it is first dropped on a clip.
     static let defaultDuration = CMTime(value: 1, timescale: 1)
+    /// The longest one is where a looped clip plays in it: a loop never
+    /// runs out of footage, which is what limits the others.
+    static let longestOnLoop = CMTime(value: 2, timescale: 1)
 }
 
 extension TimelineClip {
@@ -450,6 +453,7 @@ extension EditingProject {
         }
         // A joining transition keeps its share before the cut.
         if edge == .leading, let previous = predecessor(joining: clip, among: layer.clips) {
+            let duration = CMTimeMinimum(duration, longestJoint(previous, clip, in: timeline) ?? .positiveInfinity)
             let share = transition.duration.seconds > 0 ? transition.lead.seconds / transition.duration.seconds : 0.5
             let lead = CMTimeMultiplyByFloat64(duration, multiplier: share)
             if let fit = fittedJoint(duration: duration, lead: lead, outgoing: previous, incoming: clip, in: timeline, sceneTracks: sceneTracks) {
@@ -463,7 +467,8 @@ extension EditingProject {
             if joinedLead(of: clip, among: layer.clips) != nil { return }
         }
         let other = clip.transition(at: edge == .leading ? .trailing : .leading)?.duration ?? .zero
-        let room = CMTimeMaximum(timeline.frameDuration, CMTimeSubtract(clip.placedDuration, other))
+        var room = CMTimeMaximum(timeline.frameDuration, CMTimeSubtract(clip.placedDuration, other))
+        if clip.loop != nil { room = CMTimeMinimum(room, ClipTransition.longestOnLoop) }
         let snapped = timeline.frameAligned(CMTimeMinimum(duration, room), .nearest)
         transition.duration = CMTimeMaximum(timeline.frameDuration, snapped)
         updateClip(clipID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: edge) }
@@ -654,7 +659,8 @@ extension EditingProject {
     /// at once, and the middle clip's sound faded twice (F101).
     ///
     /// Given the assets' scores, the spare footage ends at the clips' own
-    /// scenes (`jointFootage`).
+    /// scenes (`jointFootage`). With a looped clip on either side it is
+    /// `ClipTransition.longestOnLoop` at most.
     func fittedJoint(
         duration: CMTime,
         lead: CMTime,
@@ -664,7 +670,7 @@ extension EditingProject {
         sceneTracks: [UUID: ChangeScoreTrack]? = nil
     ) -> (duration: CMTime, lead: CMTime)? {
         let (before, after) = jointRoom(outgoing: outgoing, incoming: incoming, in: timeline, sceneTracks: sceneTracks)
-        let longest = CMTimeAdd(before, after)
+        let longest = CMTimeMinimum(CMTimeAdd(before, after), longestJoint(outgoing, incoming, in: timeline) ?? .positiveInfinity)
         let frame = timeline.frameDuration
         guard longest >= frame else { return nil }
         let fitted = CMTimeMinimum(CMTimeMaximum(timeline.frameAligned(duration, .nearest), frame), longest)
@@ -672,6 +678,13 @@ extension EditingProject {
         let highest = CMTimeMinimum(before, fitted)
         let wanted = timeline.frameAligned(lead, .nearest)
         return (fitted, CMTimeMinimum(CMTimeMaximum(wanted, lowest), highest))
+    }
+
+    /// The longest a transition joining the clips may be whatever footage
+    /// they have, in whole frames; nil for no such limit.
+    private func longestJoint(_ outgoing: TimelineClip, _ incoming: TimelineClip, in timeline: Timeline) -> CMTime? {
+        guard outgoing.loop != nil || incoming.loop != nil else { return nil }
+        return CMTimeMaximum(timeline.frameDuration, timeline.frameAligned(ClipTransition.longestOnLoop, .down))
     }
 
     /// The most a transition joining the clips can play before the cut and
@@ -755,10 +768,18 @@ extension EditingProject {
             transition.lead = fit.lead
             updateClip(incomingID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: .leading) }
         case .resize(let edge, let delta):
-            let room = jointRoom(outgoing: joint.outgoing, incoming: joint.incoming, in: timeline, sceneTracks: sceneTracks)
+            var room = jointRoom(outgoing: joint.outgoing, incoming: joint.incoming, in: timeline, sceneTracks: sceneTracks)
             let frame = timeline.frameDuration
             var before = CMTimeMinimum(joint.lead, room.before)
             var after = CMTimeMinimum(CMTimeMaximum(.zero, CMTimeSubtract(joint.transition.duration, joint.lead)), room.after)
+            if let longest = longestJoint(joint.outgoing, joint.incoming, in: timeline) {
+                // What the other side leaves of it.
+                if edge == .leading {
+                    room.before = CMTimeMinimum(room.before, CMTimeMaximum(.zero, CMTimeSubtract(longest, after)))
+                } else {
+                    room.after = CMTimeMinimum(room.after, CMTimeMaximum(.zero, CMTimeSubtract(longest, before)))
+                }
+            }
             // To the footage there is on that side, and no less than a
             // frame in all; an end can come up to the cut but not cross it.
             switch edge {
@@ -774,7 +795,10 @@ extension EditingProject {
             transition.lead = before
             guard transition.duration >= frame else { return }
             updateClip(incomingID, in: timelineID, layer: layerID) { $0.setTransition(transition, at: .leading) }
-        case .widen(let delta):
+        case .widen(var delta):
+            if let longest = longestJoint(joint.outgoing, joint.incoming, in: timeline) {
+                delta = CMTimeMinimum(delta, CMTimeMultiplyByRatio(CMTimeSubtract(longest, joint.transition.duration), multiplier: 1, divisor: 2))
+            }
             let duration = CMTimeAdd(joint.transition.duration, CMTimeMultiply(delta, multiplier: 2))
             let lead = CMTimeAdd(joint.lead, delta)
             guard duration > .zero,

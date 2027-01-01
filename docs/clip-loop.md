@@ -208,6 +208,9 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   not. `removeLoop` (built) keeps the first iteration played whole, where
   it plays.
 
+Transitions joining a looped clip to another play on into its next
+iteration, or back into the one before, for two seconds at most.
+
 ### Playing and drawing
 
 - **Media** (`mediaPlacement`, `retimedPlacement`): already cut into
