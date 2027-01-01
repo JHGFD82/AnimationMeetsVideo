@@ -439,7 +439,7 @@ struct ShapeHandles: ViewerHandleSet {
         for kind in part.controls {
             guard let control = shape.effect.control(kind) else { continue }
             let target = KeyframingTarget.control(effectID: shape.effect.id, controlID: control.id)
-            if let driver = context.clip.effects.first(where: { $0.keyframing?.target == target }) {
+            if let driver = context.clip.driverRefusingDrags(of: target) {
                 return .driven(keyframingEffectID: driver.id, effectID: shape.effect.id, controlID: control.id)
             }
         }

@@ -13,6 +13,9 @@ struct KeyframeDesignerKey: Hashable {
 @MainActor @Observable
 final class KeyframeDesignerFocus {
     var target: KeyframingTarget?
+    /// Whether the graph is of the control's own keyframes, which the
+    /// method driving it starts from, rather than of what it makes.
+    var showsBase = false
 
     init(target: KeyframingTarget?) {
         self.target = target
@@ -33,7 +36,9 @@ final class KeyframeDesignerFocus {
 /// the control back as it was, and Bake keeps the keyframes and takes the
 /// effect away, with what the control was before. While a method drives
 /// the control its keyframes can't be changed by hand, here or anywhere
-/// else (`ProjectState.Refusal.drivenKeyframes`). Settings are set at the
+/// else (`ProjectState.Refusal.drivenKeyframes`); **Base** has the graph
+/// show the ones it starts from instead, which can, with its result faint
+/// behind them. Settings are set at the
 /// playhead, as in the effects panel, so a keyframed one gets a keyframe
 /// there. Under the methods, as in the motion designer, Undo and Redo, and
 /// Cancel, which puts the clip back as it was when the designer opened,
@@ -57,13 +62,16 @@ struct KeyframeDesigner: View {
             let targets = hud.project.keyframingTargets(in: clip)
             if let target = focus.target.flatMap({ targets.contains($0) ? $0 : nil }) ?? targets.first {
                 let driver = hud.project.keyframingEffect(driving: target, in: clip)
+                let offersBase = driver?.showsBase(width: clip.number(of: target)?.value.values.count ?? 1) ?? false
+                let showsBase = offersBase && focus.showsBase
                 VStack(spacing: 0) {
                     KeyframeDesignerTransport(hud: hud, frameRate: timeline.frameRate)
-                    toolbar(target, targets: targets, driver: driver, clip: clip)
+                    toolbar(target, targets: targets, driver: driver, clip: clip, offersBase: offersBase)
                     HStack(spacing: 0) {
                         ScrollView {
                             KeyframeDesignerSidebar(
-                                hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline
+                                hud: hud, key: key, target: target, driver: driver, clip: clip, timeline: timeline,
+                                offersBase: offersBase, showsBase: showsBase
                             )
                             .padding(Design.Space.group)
                         }
@@ -86,7 +94,10 @@ struct KeyframeDesigner: View {
                                     Groove()
                                 }
                                 if let graph = Self.parameterKey(of: target, in: clip, timelineID: key.timelineID) {
-                                    KeyframeGraphView(hud: hud, key: graph, input: input, isInDesigner: true)
+                                    KeyframeGraphView(
+                                        hud: hud, key: ParameterKey(timelineID: graph.timelineID, parameter: graph.parameter, isBase: showsBase),
+                                        input: input, isInDesigner: true
+                                    )
                                         .id(KeyframingTargetID(target))
                                         .frame(minHeight: 200)
                                 }
@@ -122,8 +133,10 @@ struct KeyframeDesigner: View {
     // MARK: Toolbar
 
     /// The control driven, any of the clip's (each named with the method
-    /// driving it, if one is), skimming, and Bake.
-    private func toolbar(_ target: KeyframingTarget, targets: [KeyframingTarget], driver: Effect?, clip: TimelineClip) -> some View {
+    /// driving it, if one is), Base or Result, and Bake.
+    private func toolbar(
+        _ target: KeyframingTarget, targets: [KeyframingTarget], driver: Effect?, clip: TimelineClip, offersBase: Bool
+    ) -> some View {
         HStack(spacing: Design.Space.step) {
             Text("Control").foregroundStyle(Design.textSecondary)
             Picker("Control", selection: Binding(
@@ -139,6 +152,18 @@ struct KeyframeDesigner: View {
             .labelsHidden()
             .frame(maxWidth: 280)
             .help("The control whose keyframes are made: any of the clip's effects', or its volume")
+            Picker("Keyframes shown", selection: Binding(
+                get: { offersBase && focus.showsBase },
+                set: { focus.showsBase = $0 }
+            )) {
+                Text("Base").tag(true)
+                Text("Result").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(!offersBase)
+            .help(baseHelp(driver, offersBase: offersBase))
             Spacer(minLength: Design.Space.step)
             Button("Bake Keyframes") {
                 guard let driver else { return }
@@ -153,6 +178,13 @@ struct KeyframeDesigner: View {
         .padding(.horizontal, Design.Space.rail)
         .padding(.vertical, Design.Space.close)
         .rail(.raised)
+    }
+
+    private func baseHelp(_ driver: Effect?, offersBase: Bool) -> String {
+        guard let driver else { return "With a method picked: edit the keyframes it starts from (Base), or see what it makes of them (Result)" }
+        return offersBase
+            ? "Base: the keyframes \(driver.kind.name) starts from, to edit. Result: what it makes of them, which plays."
+            : "\(driver.kind.name) replaces the control's own keyframes, so they have no effect. Choose Add or Multiply to use them."
     }
 
     private func editControl(_ effectID: UUID, _ kind: ControlKind, _ change: @escaping (inout EffectControl) -> Void) {
@@ -225,6 +257,9 @@ private struct KeyframeDesignerSidebar: View {
     let driver: Effect?
     let clip: TimelineClip
     let timeline: Timeline
+    /// Whether the control's own keyframes count, and are in the graph.
+    let offersBase: Bool
+    let showsBase: Bool
 
     /// The methods, None first.
     static let methods: [EffectKind?] = [nil] + EffectKind.all.filter(\.isKeyframing)
@@ -245,10 +280,10 @@ private struct KeyframeDesignerSidebar: View {
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                if driver != nil {
+                if let driver {
                     // Said here before the alert that refuses the edit
                     // does (`DrivenKeyframesWarning`).
-                    Text("While it makes them, the keyframes can't be changed by hand. Bake Keyframes to edit them.")
+                    Text(Self.editingNote(driver.kind, offersBase: offersBase, showsBase: showsBase))
                         .font(Design.Typeface.micro)
                         .foregroundStyle(Design.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -413,6 +448,14 @@ private struct KeyframeDesignerSidebar: View {
     /// The clip's source time at the parked playhead, held inside the clip.
     private var sourceTime: CMTime {
         hud.settingsTime(in: clip, of: timeline)
+    }
+
+    /// What can be edited in the graph while a method drives the control.
+    static func editingNote(_ kind: EffectKind, offersBase: Bool, showsBase: Bool) -> String {
+        if showsBase { return "These are the keyframes \(kind.name) starts from. It makes its result, faint behind them, again after each change." }
+        return offersBase
+            ? "While it makes them, these keyframes can't be changed by hand. Choose Base to edit the ones it starts from, or Bake Keyframes to edit these."
+            : "While it makes them, the keyframes can't be changed by hand. Bake Keyframes to edit them."
     }
 
     /// What each method does, under the methods.

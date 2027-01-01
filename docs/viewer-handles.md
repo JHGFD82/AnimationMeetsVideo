@@ -192,11 +192,13 @@ scroll during a drag is ignored.
   the control's link off (`EffectControl.linked`), so the effects panel
   shows the two numbers as separate; a proportional drag leaves the link
   as it is.
-- A control a Keyframing effect drives refuses hand edits
-  ([keyframing-effects.md](keyframing-effects.md)). A handle is drawn
-  dimmed when the control its drag writes is driven, and a press on it
-  gives the same notice the panel's field does
-  (`ProjectState.Refusal.drivenKeyframes`).
+- A control a Keyframing effect drives with Add or Multiply is dragged
+  like any other: what the effect starts from moves, and its keyframes
+  are made again, so a wiggling clip goes on wiggling from where it is
+  put ([keyframing-effects.md](keyframing-effects.md#base-and-result)).
+  With Replace, or a method that reshapes the keyframes or runs code, the
+  handle is drawn dimmed, and a press on it gives the same notice the
+  panel's field does (`ProjectState.Refusal.drivenKeyframes`).
 - Starting playback mid-drag (Space, which plays during a drag rather
   than being the hand) ends the drag as letting go would, and the
   handles go.

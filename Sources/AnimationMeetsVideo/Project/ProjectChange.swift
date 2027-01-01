@@ -570,6 +570,11 @@ private struct Describer {
                     template: "Change \(b.displayName) \(control.kind.name) on %@", what: "control", ids: [b.id, control.id]
                 )
             }
+            // What a method starts from, edited as its control's base.
+            if a.keyframing?.base != b.keyframing?.base, case .control(let effectID, let controlID)? = b.keyframing?.target,
+               let holder = new.first(id: effectID), let control = holder.controls.first(id: controlID) {
+                return ClipEdit(template: "Change \(holder.displayName) \(control.kind.name) Base on %@", what: "keyframing-base", ids: [b.id])
+            }
             return ClipEdit(template: "Change \(b.displayName) on %@", what: "effect", ids: [b.id])
         }
         return ClipEdit(template: "Change Effects on %@", what: stack)

@@ -261,7 +261,7 @@ struct TextRangeHandles: ViewerHandleSet {
     private static func driver(of part: Part, _ range: Located, _ context: HandleContext) -> HandleRefusal? {
         guard let control = range.effect.control(part.control) else { return nil }
         let target = KeyframingTarget.control(effectID: range.effect.id, controlID: control.id)
-        return context.clip.effects.first { $0.keyframing?.target == target }
+        return context.clip.driverRefusingDrags(of: target)
             .map { .driven(keyframingEffectID: $0.id, effectID: range.effect.id, controlID: control.id) }
     }
 

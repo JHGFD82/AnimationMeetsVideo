@@ -5212,6 +5212,26 @@ struct UISnapshots {
             ),
             "keyframe-designer", size: CGSize(width: 900, height: 520)
         )
+        // What the wiggle starts from, a move, with the wiggle behind it.
+        var moved = project
+        let baseKey = ParameterKey(
+            timelineID: timelineID, parameter: .control(.position, clipID: shape.clipID, effectID: transformID, controlID: position.id), isBase: true
+        )
+        moved.editComponents(of: baseKey) { base in
+            base.toggleKeyframe(at: .zero)
+            base.toggleKeyframe(at: CMTime(value: 3, timescale: 1))
+            base.set(ComponentValue(values: [60, -20]), at: CMTime(value: 3, timescale: 1))
+        }
+        hud.update(project: moved)
+        let onBase = KeyframeDesignerFocus(target: target)
+        onBase.showsBase = true
+        try SnapshotSupport.render(
+            KeyframeDesigner(
+                hud: hud, key: KeyframeDesignerKey(timelineID: timelineID, clipID: shape.clipID), focus: onBase, input: GraphInput()
+            ),
+            "keyframe-designer-base", size: CGSize(width: 900, height: 520)
+        )
+        hud.update(project: project)
         // In its card along the bottom of the editor, which is dimmed.
         hud.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: shape.clipID), target: target)
         defer { hud.closeAll() }

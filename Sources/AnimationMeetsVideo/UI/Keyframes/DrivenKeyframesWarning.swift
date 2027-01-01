@@ -25,8 +25,8 @@ enum DrivenKeyframesWarning {
 
     static func explanation(for edit: DrivenKeyframesEdit) -> String {
         "A change made by hand would be lost the next time \(edit.methodName) makes them again. "
-            + "Bake the keyframes to keep them as plain keyframes you can edit, "
-            + "or choose None in the Keyframe Designer to put the control back as it was."
+            + (edit.offersBase ? "To change what it starts from, choose Base in the Keyframe Designer. " : "")
+            + "To edit these keyframes themselves, bake them, which takes \(edit.methodName) away."
     }
 
     /// After the event that was refused, and once the mouse is up: the

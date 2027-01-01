@@ -254,6 +254,9 @@ private func placement(_ clip: TimelineClip, _ context: HandleContext) -> Folded
         let target = transform()
         var driver = Effect(kind: .audioKeys)
         driver.keyframing?.target = .control(effectID: target.id, controlID: target.control(.scale)!.id)
+        // Adding to the scale there is, it goes along with a drag.
+        #expect(handles.handles(context(clip([driver, target]))).first { $0.id == .scale(.topLeft) }?.isEnabled == true)
+        driver.keyframing?.combine = .replace
         let all = handles.handles(context(clip([driver, target])))
         let corner = all.first { $0.id == .scale(.topLeft) }
         #expect(corner?.isEnabled == false)

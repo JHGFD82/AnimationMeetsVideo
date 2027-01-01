@@ -93,7 +93,7 @@ struct PointControlHandles: ViewerHandleSet {
     /// The refusal a point the Keyframing effect drives gives.
     private static func driver(of controlID: UUID, effect effectID: UUID, in clip: TimelineClip) -> HandleRefusal? {
         let target = KeyframingTarget.control(effectID: effectID, controlID: controlID)
-        guard let driver = clip.effects.first(where: { $0.keyframing?.target == target }) else { return nil }
+        guard let driver = clip.driverRefusingDrags(of: target) else { return nil }
         return .driven(keyframingEffectID: driver.id, effectID: effectID, controlID: controlID)
     }
 

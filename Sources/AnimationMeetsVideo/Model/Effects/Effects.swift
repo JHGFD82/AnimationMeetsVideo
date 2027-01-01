@@ -940,6 +940,7 @@ extension EditingProject {
     /// What a parameter's graph editor is titled: "Video 1 · Volume" or
     /// "Interview · Transform 2 · Position".
     func parameterTitle(of key: ParameterKey) -> String {
+        if key.isBase { return "\(parameterTitle(of: ParameterKey(timelineID: key.timelineID, parameter: key.parameter))) Base" }
         guard let timeline = timeline(id: key.timelineID) else { return key.parameter.name }
         switch key.parameter {
         case .layerVolume(let layerID), .layerPan(let layerID):

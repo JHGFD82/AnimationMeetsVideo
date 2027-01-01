@@ -146,6 +146,8 @@ import Testing
         var driver = Effect(kind: .audioKeys)
         let controlID = light.control(ControlKind(package: "spotlight", control: "spotCenter"))!.id
         driver.keyframing?.target = .control(effectID: light.id, controlID: controlID)
+        // Adding to where it is, it would go along with a drag.
+        driver.keyframing?.combine = .replace
         let ctx = context(clip([driver, light]), selected: light.id)
         let handle = PointControlHandles(effectID: light.id).handles(ctx).first
         #expect(handle?.isEnabled == false)

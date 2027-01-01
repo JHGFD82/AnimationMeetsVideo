@@ -232,7 +232,7 @@ struct DeclaredHandles: ViewerHandleSet {
         for set in handle.sets {
             guard let control = located.effect.control(set.control) else { continue }
             let target = KeyframingTarget.control(effectID: located.effect.id, controlID: control.id)
-            if let driver = context.clip.effects.first(where: { $0.keyframing?.target == target }) {
+            if let driver = context.clip.driverRefusingDrags(of: target) {
                 return .driven(keyframingEffectID: driver.id, effectID: located.effect.id, controlID: control.id)
             }
         }

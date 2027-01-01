@@ -704,7 +704,10 @@ struct ViewerHandlesOverlay: View {
             projectState.onRefused(.drivenKeyframes(DrivenKeyframesEdit(
                 timelineID: source.timelineID, clipID: clip.id, effectID: keyframingID,
                 controlName: project.name(of: .control(effectID: effectID, controlID: controlID), in: clip),
-                methodName: clip.effect(id: keyframingID)?.kind.name ?? "Keyframing"
+                methodName: clip.effect(id: keyframingID)?.kind.name ?? "Keyframing",
+                offersBase: clip.effect(id: keyframingID)?.showsBase(
+                    width: clip.number(of: .control(effectID: effectID, controlID: controlID))?.value.values.count ?? 1
+                ) ?? false
             )))
         }
         return true

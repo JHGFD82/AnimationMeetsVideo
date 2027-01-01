@@ -389,9 +389,24 @@ private extension FreePath.Vertex {
 
 extension EditingProject {
     /// Makes the clip of `context` into `edited`, with what its Joins take
-    /// along in other paths.
+    /// along in other paths. Where a method drives a control changed, what
+    /// it starts from is moved instead, and it makes its keyframes again
+    /// (`TimelineClip.draggedBases`).
     mutating func editHandledClip(_ context: HandleContext, to edited: TimelineClip, in timelineID: UUID, _ change: (inout TimelineClip) -> Void) {
-        editHandledClip(context.clip.id, in: timelineID, change)
+        let bases = context.clip.draggedBases(to: edited, at: context.sourceTime)
+        editHandledClip(context.clip.id, in: timelineID) { clip in
+            change(&clip)
+            for effect in context.clip.effects where bases[effect.id] != nil {
+                // Its keyframes and its print of them, as they went
+                // together, so that they don't pass for changed by hand.
+                guard let target = effect.keyframing?.target, let number = context.clip.number(of: target),
+                      let index = clip.effects.index(of: effect.id)
+                else { continue }
+                clip.setNumber(number, of: target)
+                clip.effects[index].keyframing = effect.keyframing
+            }
+        }
+        for (effectID, base) in bases { setKeyframingBase(base, ofEffect: effectID, onClip: context.clip.id, in: timelineID) }
         carry(context.carries(to: edited), in: timelineID)
     }
 

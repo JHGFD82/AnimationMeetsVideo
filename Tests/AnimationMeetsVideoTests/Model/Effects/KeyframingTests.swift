@@ -7,7 +7,7 @@ private func seconds(_ value: Double) -> CMTime { CMTime(seconds: value, preferr
 
 /// A 24 fps project with one four-second video clip at the start of the
 /// timeline, holding a Transform.
-private struct KeyframingFixture {
+struct KeyframingFixture {
     var project = EditingProject.empty
     let timelineID: UUID
     let clipID: UUID

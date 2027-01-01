@@ -102,6 +102,43 @@ struct ViewerCanvasInteractionTests {
         }
     }
 
+    /// A wiggling clip dragged goes on wiggling from where it is put, and
+    /// Escape puts back where it wiggled from.
+    @Test func aDragOfAWigglingClipMovesWhatItWigglesFrom() async throws {
+        try await withHandles(true) {
+            let rig = try Rig()
+            let added = rig.state.value.addEffect(.transform, toClip: rig.clipID, in: rig.timelineID)
+            let transformID = try #require(added)
+            let control = try #require(rig.clip?.effect(id: transformID)?.control(.position))
+            let made = rig.state.value.setKeyframing(
+                .wiggler, driving: .control(effectID: transformID, controlID: control.id), onClip: rig.clipID, in: rig.timelineID
+            )
+            let wigglerID = try #require(made)
+            var refused = 0
+            rig.state.onRefused = { _ in refused += 1 }
+            let before = try #require(rig.clip), was = try #require(position(before))
+            let harness = EventHarness(rig.view, size: Self.well)
+            try await harness.settle(200)
+            let inside = try rig.boxInside()
+            let end = CGPoint(x: inside.x + 60, y: inside.y)
+            try await harness.press(at: inside, dragTo: end)
+            harness.key(code: 53, characters: "\u{1b}")
+            harness.mouse(.leftMouseUp, at: end)
+            try await harness.settle(200)
+            #expect(rig.clip == before)
+            // ⌘ would pick points; without it, guides may catch the drag.
+            try await harness.press(at: inside, dragTo: end)
+            harness.mouse(.leftMouseUp, at: end)
+            try await harness.settle(200)
+            let now = try #require(position(rig.clip)), wiggler = try #require(rig.clip?.effect(id: wigglerID))
+            #expect(abs(now[0] - was[0] - 60 * rig.pixelsPerPoint) < 12 * rig.pixelsPerPoint)
+            let base = try #require(wiggler.keyframing?.base)
+            #expect(!base.isAnimated && abs(base.value.values[0] - (now[0] - was[0])) < 1)
+            #expect(wiggler.controls == before.effect(id: wigglerID)?.controls)
+            #expect(refused == 0)
+        }
+    }
+
     @Test func aDragInsideTheBoxMovesTheClipAndAddsATransform() async throws {
         try await withHandles(true) {
             let rig = try Rig()

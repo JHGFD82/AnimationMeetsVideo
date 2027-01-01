@@ -86,6 +86,8 @@ struct KeyframeGraphView: View {
     /// The keyframes and what is worked out from them, kept while
     /// scrolling and zooming redraw the graph.
     @State private var cache = KeyframeGraphCache()
+    /// The same for the result drawn behind a base.
+    @State private var resultCache = KeyframeGraphCache()
     /// Whether the loop bar shows, here as in the timeline.
     @AppStorage(Preferences.timelineAreaLayout) private var areaLayout = TimelineAreaLayout()
     /// How a retimed clip's time is laid out across (`GraphTimeBasis`).
@@ -157,6 +159,8 @@ struct KeyframeGraphView: View {
         /// A retimed clip's time laid out as the timeline plays it, in
         /// timeline time.
         var warp: GraphTimeWarp?
+        /// What the method makes of a base, drawn faint behind it.
+        var result: AnimatedValue<ComponentValue>?
     }
 
     /// The link when the graph shares its time with others in it.
@@ -281,14 +285,32 @@ struct KeyframeGraphView: View {
     private func context(_ value: AnimatedValue<ComponentValue>, timeline: Timeline, axis: ParameterTimeAxis) -> Context {
         let padded = axis.shownSpan(holding: value.keyframes, reach: reach, in: timeline)
         let offset = key.parameter.displayOffset(frameSize: timeline.frameSize)
-        let cache = cache
+        let cache = cache, resultCache = resultCache
+        let result = key.isBase
+            ? resultCache.source(of: ParameterKey(timelineID: key.timelineID, parameter: key.parameter), in: hud.project).stored : nil
+        // A base's time fits what its result's does, so that going from one
+        // to the other moves nothing.
+        func fitTimes(_ cache: KeyframeGraphCache, _ value: AnimatedValue<ComponentValue>) -> ClosedRange<Double> {
+            cache.fitTimes(value, span: axis.shownSpan, frame: timeline.frameDuration.seconds)
+        }
+        var fit = fitTimes(cache, value)
+        if let result {
+            let other = fitTimes(resultCache, result)
+            fit = min(fit.lowerBound, other.lowerBound)...max(fit.upperBound, other.upperBound)
+        }
         return Context(
             value: value, offset: offset, timeline: timeline, axis: axis,
             segments: cache.segments(of: value), padded: padded,
-            fit: cache.fitTimes(value, span: axis.shownSpan, frame: timeline.frameDuration.seconds),
+            fit: fit,
             sharedTimes: shared?.keyTimes(for: axis, in: hud.project),
-            fitValues: { cache.fitValues(value, offset: offset, components: $0) },
-            warp: axis.warp(timeBasis)
+            fitValues: { components in
+                let fit = cache.fitValues(value, offset: offset, components: components)
+                guard let result else { return fit }
+                // Both in view, and on nearly the scale the result has alone.
+                let other = resultCache.fitValues(result, offset: offset, components: components)
+                return min(fit.lowerBound, other.lowerBound)...max(fit.upperBound, other.upperBound)
+            },
+            warp: axis.warp(timeBasis), result: result
         )
     }
 
@@ -335,6 +357,17 @@ struct KeyframeGraphView: View {
             timecodes: timecodes
         )
         .equatable()
+        .background {
+            if let result = c.result {
+                Curves(
+                    value: result, offset: c.offset, layout: layout, shown: shown, separateScales: viewport.separateScales,
+                    parameter: key.parameter, span: c.axis.span, isOfClip: false, nextFrame: nil, timecodes: [], isBehind: true
+                )
+                .equatable()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .overlay {
             Marks(
                 value: c.value, offset: c.offset, layout: layout, shown: shown, selected: markedSet,
@@ -1432,6 +1465,8 @@ extension KeyframeGraphView {
         let nextFrame: [CGFloat]?
         /// The timecodes at the plot's left and right.
         let timecodes: [String]
+        /// The curves alone, faint, behind the ones being edited.
+        var isBehind = false
 
         var body: some View {
             Canvas { context, _ in draw(in: &context) }
@@ -1441,6 +1476,13 @@ extension KeyframeGraphView {
             let plot = layout.plot
             let count = value.value.values.count
             let colors = (0..<count).map { KeyframeGraphView.color($0, of: count) }
+            if isBehind {
+                context.clip(to: Path(plot))
+                for (component, line) in zip(shown, curves()) {
+                    context.stroke(line, with: .color(colors[component].opacity(0.4)), lineWidth: 1)
+                }
+                return
+            }
             // The values the axis is labelled in: the one scale, or with
             // separate scales the first shown component's, in its color.
             let labelled = shown.first ?? 0

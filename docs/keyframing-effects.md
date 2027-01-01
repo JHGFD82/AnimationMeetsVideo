@@ -86,6 +86,32 @@ elsewhere.
 - **Multiply**: for scales, opacities and gains, where a pulse should
   scale what's there.
 
+### Base and Result
+
+What an effect starts from, the **base**, can be changed while it drives
+the control, keeping its settings: to have a clip wiggle from another
+spot, say.
+
+- **In the Keyframe Designer**, Base / Result beside the Control picker
+  says which keyframes the graph shows. Result is what the method made,
+  which plays and isn't edited by hand. Base is the control's own, edited
+  as any graph's are, with the result drawn faint behind them, on the same
+  scales; the method makes its keyframes again as each edit ends
+  (`ParameterKey.isBase`, `EditingProject.editKeyframingBase`). None then
+  leaves the control as the base has it.
+- **In the viewer**, dragging, nudging or resetting a handle whose control
+  is driven moves the base so that the result goes where it was dragged
+  (`TimelineClip.draggedBases`): by as much with Add, and by that over the
+  factor there with Multiply. A base that holds still moves whole; one with
+  keyframes gets one at the playhead, as any keyframed control does.
+- **Not where the base doesn't show.** Replacing every component over the
+  whole clip hides it, so the switch is dimmed (`Effect.showsBase`). A drag
+  is refused there, and for Smoother, Looper, Time Step, Overshoot and
+  Expression, which make something else of it than a move: their base is
+  edited in the designer (`Effect.carriesDrags`).
+- The effects panel, the timeline's lanes and the volume line show the
+  result, and refuse edits as below.
+
 ### Editing by hand
 
 The effect starts from the control as it was before it first wrote (the
@@ -94,16 +120,17 @@ or deleted by hand on the control would therefore be gone the next time
 a setting changed, and deleting them all would leave the method, and the
 base, in place: opening the Keyframe Designer again brought the old
 curve back. So while a method drives a control, its keyframes can't be
-changed by hand, in the Keyframe Designer's graph or anywhere else (the
+changed by hand, in the Keyframe Designer's Result or anywhere else (the
 effects panel's fields, lanes and stopwatch, a graph editor, the
-viewer's handles, the easing keys, the volume line on the timeline).
+viewer's handles that can't move its base, the easing keys, the volume
+line on the timeline).
 
 - The edit is **refused** where every edit lands, in the project's state
   (`ProjectState.Refusal.drivenKeyframes`), so no control needs to know
   about it. Nothing changes, and an alert says which method makes the
   control's keyframes and how to get out: **Bake Keyframes**, which the
-  alert offers, or None in the Keyframe Designer, which puts the control
-  back as it was (`DrivenKeyframesWarning`). A drag is refused at each
+  alert offers, or Base in the Keyframe Designer, to change what it
+  starts from (`DrivenKeyframesWarning`). A drag is refused at each
   step and shows the alert once, after the mouse is up. The designer
   says the same under the method's blurb.
 - **By hand** means the control's numbers changed while the effect
@@ -414,7 +441,8 @@ quitting with changes asks the shared quitting question
   control uses it. Below, Control is a picker of every control of the clip a
   method can drive (each effect's numeric controls, its sound effects'
   and its volume, those driven named with their method: "Transform ·
-  Position (Wiggler)"), beside **Bake Keyframes**.
+  Position (Wiggler)"), beside [**Base / Result**](#base-and-result) and
+  **Bake Keyframes**.
 - **Down the left**: the **Method**, a chip for None and each kind, the
   one driving the control lit, with a line on what it does; under it, for
   a method, a line saying its keyframes are baked before they are edited
@@ -736,8 +764,11 @@ In order, each step usable on its own:
    was opened again, because the hidden effect and its base were still
    there. Regenerate and Keep Edits (step 3) stay for keyframes changed
    along with the clip, and for projects saved with hand edits.
+   Since step 9, what the method starts from can be edited.
 8. **Strobe Keys** (done), as described in
    [Strobe Keys in detail](#strobe-keys-in-detail): the timings, the
    envelope and its corners (`StrobeKeys`), Min and Max with Swap, the
    variation and pattern, the flashing warning, and the designer's
    sections for it.
+9. **Base and Result** (done), as described in
+   [Base and Result](#base-and-result).
