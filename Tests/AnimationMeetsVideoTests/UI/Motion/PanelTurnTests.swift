@@ -7,11 +7,11 @@ import Testing
 /// Panels turning to the tab picked.
 @MainActor
 struct PanelTurnTests {
-    private enum Tab: CaseIterable, Hashable { case red, green, blue }
+    enum Tab: CaseIterable, Hashable { case red, green, blue }
 
     /// A panel of three colors under a white bar, 20 points tall.
     @MainActor @Observable
-    private final class Panel {
+    final class Panel {
         var tab = Tab.red
         @ObservationIgnored let turn = PanelTurn()
 
