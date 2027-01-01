@@ -393,7 +393,8 @@ strip run edge to edge along its bottom.
   reuses the ones already made rather than decoding new ones at each step.
 - **The marker** is a yellow line: the frame clicked or stepped to. It is
   temporary, never saved. Moving the pointer over the strip **skims**: the
-  picture follows the pointer (a thin white line) but the marker stays,
+  picture follows the pointer from frame to frame (a thin white line,
+  always on a frame, as the marker is) but the marker stays,
   and the picture goes back to it when the pointer leaves. Skimming goes
   on after a click: the strip hears the pointer through `TilePointer`, as
   the browser's strips do, not SwiftUI's hover, which can go quiet after a

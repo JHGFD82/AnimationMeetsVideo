@@ -334,11 +334,15 @@ final class SceneSplitter {
     // MARK: - The marker and skimming
 
     /// The pointer over the strip at `seconds` into the stretch, or gone
-    /// from it (nil): the picture follows it, and goes back to the marker
-    /// when it leaves. Play isn't interrupted.
+    /// from it (nil): the picture and its line follow it from frame to
+    /// frame, and go back to the marker when it leaves. Play isn't
+    /// interrupted.
     func hover(atSeconds seconds: Double?) {
         guard !isPlaying, let target = skimTarget else { return }
-        skimming = seconds.map { $0.clamped(between: 0, and: length) }
+        let onFrame = seconds.map(secondsOnFrame)
+        // Still over the same frame: nothing to show again.
+        guard onFrame == nil || onFrame != skimming || skim.target != target else { return }
+        skimming = onFrame
         if let skimming {
             skim.skim(target, at: skimming)
         } else if let markerSeconds {
@@ -370,11 +374,11 @@ final class SceneSplitter {
     }
 
     private func pick(_ scene: SceneRange, modifiers: NSEvent.ModifierFlags) {
+        let before = selection.items
         if modifiers.contains(.command) {
             selection.commandClick(scene.id)
         } else if modifiers.contains(.shift) {
             selection.shiftClick(scene.id, in: scenes.map(\.id))
-        let before = selection.items
         } else {
             selection.click(scene.id)
         }
@@ -412,14 +416,14 @@ final class SceneSplitter {
     /// the stretch's end or is stopped.
     func playDidStop() {
         guard !skim.isPlaying, skim.target?.item == Self.skimItem, span != nil else { return }
-        marker = time(atSeconds: skim.seconds)
+        marker = snapped(time(atSeconds: skim.seconds))
     }
 
     private func stopPlaying() {
         guard isPlaying else { return }
         let reached = skim.seconds
         skim.togglePlay()
-        marker = time(atSeconds: reached)
+        marker = snapped(time(atSeconds: reached))
     }
 
     /// Moves the marker to the previous or next cut in the stretch, or its
@@ -440,6 +444,12 @@ final class SceneSplitter {
     private func showMarker(audible: Bool) {
         guard let target = skimTarget, let markerSeconds else { return }
         skim.skim(target, at: markerSeconds, audible: audible)
+    }
+
+    /// `seconds` into the stretch, on the nearest frame within it.
+    private func secondsOnFrame(_ seconds: Double) -> Double {
+        let time = snapped(time(atSeconds: seconds.clamped(between: 0, and: length)))
+        return CMTimeSubtract(time, span?.start ?? .zero).seconds.clamped(between: 0, and: length)
     }
 
     /// A time snapped to a real frame of the file, or to the footage's

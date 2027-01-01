@@ -97,6 +97,40 @@ private final class Harness {
         #expect(splitter.markerSeconds == 5)
     }
 
+    /// The picture and its line go from frame to frame, not between two.
+    @Test func skimmingStaysOnFrames() throws {
+        let harness = Harness(cuts: [2, 5])
+        defer { harness.splitter.skim.end() }
+        harness.open(from: 0, to: 10)
+        for seconds in [1.01, 3.337, 4.999, 9.999] {
+            harness.splitter.hover(atSeconds: seconds)
+            let shown = try #require(harness.splitter.skimming), frames = shown * 24
+            #expect(abs(frames - frames.rounded()) < 0.01, "\(shown)")
+            #expect(abs(shown - seconds) <= 0.5 / 24 + 1e-3)
+        }
+        harness.splitter.placeMarker(atSeconds: 3.337)
+        let marker = try #require(harness.splitter.markerSeconds) * 24
+        #expect(abs(marker - marker.rounded()) < 0.01)
+    }
+
+    /// The browser points out a scene newly picked, not one lit already.
+    @Test func onlyAScenePickedAnewIsPointedOut() {
+        let harness = Harness(cuts: [2, 5]), splitter = harness.splitter
+        defer { splitter.skim.end() }
+        harness.open(from: 0, to: 10)
+        splitter.click(atSeconds: 3)
+        #expect(splitter.lead?.isNew == true)
+        splitter.click(atSeconds: 4)
+        #expect(splitter.lead?.isPick == true && splitter.lead?.isNew == false)
+        splitter.click(atSeconds: 7, modifiers: .shift)
+        #expect(splitter.lead?.isNew == true)
+        // One of the two lit already.
+        splitter.click(atSeconds: 7)
+        #expect(splitter.selection.items.count == 1 && splitter.lead?.isNew == false)
+        splitter.click(atSeconds: 1)
+        #expect(splitter.lead?.isNew == true)
+    }
+
     /// Space plays from the pointer over the strip, and from the marker with
     /// the pointer elsewhere; the marker ends where play did.
     @Test func playStartsWhereThePointerIs() throws {
