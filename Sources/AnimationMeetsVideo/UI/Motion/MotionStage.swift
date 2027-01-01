@@ -78,8 +78,11 @@ final class MotionStage {
         guard let view, let content = view.window?.contentView, let inContent = contentRect(rect, in: content),
               let root = content.layer
         else { return nil }
+        // Scroll bars are the system's to draw, as blurs are.
+        func scrollers(_ view: NSView) -> [NSView] { view is NSScroller ? [view] : view.subviews.flatMap(scrollers) }
+        let left = ([view] + scrollers(content)).compactMap(\.layer)
         var copy: CALayer?
-        Self.still { copy = LayerCopy.copy(of: root, in: content.convertToLayer(inContent), leavingOut: view.layer, into: true) }
+        Self.still { copy = LayerCopy.copy(of: root, in: content.convertToLayer(inContent), leavingOut: left, into: true) }
         return copy.map { StageCopy(layer: $0, frame: Self.flipped(inContent, in: content)) }
     }
 

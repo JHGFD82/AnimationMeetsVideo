@@ -54,6 +54,16 @@ struct PanelTurnProbe {
             }
             report("\(tab.rawValue) picture", pictures)
             report("\(tab.rawValue) copy", copies)
+            // As a Retina screen's are, whatever this one is.
+            let content = try #require(editor.events.window.contentView)
+            let rect = CGRect(x: 0, y: content.isFlipped ? panel.minY : content.bounds.height - panel.maxY, width: panel.width, height: panel.height)
+            let sharp = try #require(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(panel.width) * 2, pixelsHigh: Int(panel.height) * 2, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            ))
+            sharp.size = panel.size
+            report("\(tab.rawValue) picture at 2x", (0..<7).map { _ in Self.time { content.cacheDisplay(in: rect, to: sharp) } })
+            Self.sayTints(try #require(content.layer), in: tab.rawValue)
             let picture = try #require(stage.picture(of: panel)), copy = try #require(stage.copy(of: panel))
             print("PanelTurnProbe: \(tab.rawValue) copy is \(Self.count(copy.layer)) layers; \(Self.kinds(copy.layer))")
             print("PanelTurnProbe: \(tab.rawValue) drawn from \(Self.sources(try #require(editor.events.window.contentView?.layer)))")
@@ -69,12 +79,22 @@ struct PanelTurnProbe {
             // Timelines and back to Assets: where each is in the bar.
             for index in 0..<8 {
                 let start = ContinuousClock.now
-                try await editor.events.click(at: CGPoint(x: index.isMultiple(of: 2) ? 125 : 40, y: 58))
+                let place = CGPoint(x: index.isMultiple(of: 2) ? 125 : 40, y: 58)
+                editor.events.mouse(.leftMouseDown, at: place)
+                editor.events.mouse(.leftMouseUp, at: place)
                 clicks.append((ContinuousClock.now - start) / .milliseconds(1))
-                var isShown = false
-                MotionStage.afterUpdate { isShown = true }
-                try await waitUntil("the update") { isShown }
-                shown.append((ContinuousClock.now - start) / .milliseconds(1))
+                // Timed as it happens, not when a wait looks: the same
+                // turn of the run loop the turn takes its second picture in.
+                var at: Double?, seen: StageCopy?
+                MotionStage.afterUpdate {
+                    at = (ContinuousClock.now - start) / .milliseconds(1)
+                    if !moves { seen = stage.copy(of: panel) }
+                }
+                try await waitUntil("the update") { at != nil }
+                shown.append(try #require(at))
+                if let seen, index < 2 {
+                    try LayerPictures.keep(try LayerPictures.picture(of: seen.layer, size: seen.frame.size), "turn-first-\(index)")
+                }
                 try await editor.events.settle(900)
             }
             report("click, moves \(moves)", clicks)
@@ -91,6 +111,16 @@ struct PanelTurnProbe {
     private func report(_ name: String, _ times: [Double]) {
         let sorted = times.sorted()
         print(String(format: "PanelTurnProbe: %@ %.2f %.2f %.2f", name, sorted[0], sorted[sorted.count / 2], sorted[sorted.count - 1]))
+    }
+
+    /// What could be coloring small layers, each way once.
+    private static func sayTints(_ root: CALayer, in tab: String) {
+        var said: Set<String> = []
+        for layer in all(root) where layer.contents != nil && layer.bounds.height < 40 {
+            let filters = (layer.filters ?? []).map { String(describing: $0) }
+            let words = "\(type(of: layer)) \(String(describing: type(of: layer.contents!))) filters \(filters) over \(layer.compositingFilter.map { String(describing: $0) } ?? "-") background \(layer.backgroundColor != nil) mask \(layer.mask != nil) in \(layer.superlayer.map { "\(type(of: $0)) filters \(($0.filters ?? []).count) mask \($0.mask != nil)" } ?? "-")"
+            if said.insert(words).inserted { print("PanelTurnProbe: \(tab) tint: \(words)") }
+        }
     }
 
     private static func all(_ layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(all) }

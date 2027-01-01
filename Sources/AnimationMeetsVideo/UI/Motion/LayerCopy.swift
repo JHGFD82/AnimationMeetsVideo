@@ -13,9 +13,9 @@ import QuartzCore
 @MainActor
 enum LayerCopy {
     /// `rect` of what is in `root`, both in `root`'s own coordinates, as a
-    /// layer `rect` large, without `left` and what is in it. `isFlipped`
+    /// layer `rect` large, without those in `left` and what is in them. `isFlipped`
     /// says whether what it is put in counts y from the top.
-    static func copy(of root: CALayer, in rect: CGRect, leavingOut left: CALayer?, into isFlipped: Bool) -> CALayer {
+    static func copy(of root: CALayer, in rect: CGRect, leavingOut left: [CALayer], into isFlipped: Bool) -> CALayer {
         // Its inside is `root`'s own space, turned the way `root`'s is: the
         // pixels are kept the way up they were drawn for.
         let window = CALayer()
@@ -34,8 +34,8 @@ enum LayerCopy {
 
     /// A copy of `layer` and what is in it; nil for one that shows nothing
     /// of `rect`, in its own coordinates. Without a `rect`, all of it.
-    private static func copy(_ layer: CALayer, showing rect: CGRect?, leavingOut left: CALayer?) -> CALayer? {
-        guard layer !== left, !layer.isHidden, layer.opacity > 0 else { return nil }
+    private static func copy(_ layer: CALayer, showing rect: CGRect?, leavingOut left: [CALayer]) -> CALayer? {
+        guard !left.contains(where: { $0 === layer }), !layer.isHidden, layer.opacity > 0 else { return nil }
         let isInSight = rect.map { layer.bounds.intersects($0) } ?? true
         if layer.masksToBounds, !isInSight { return nil }
         let inside = (layer.sublayers ?? []).compactMap { sublayer in
@@ -65,7 +65,7 @@ enum LayerCopy {
         copy.contentsFormat = layer.contentsFormat
         copy.minificationFilter = layer.minificationFilter
         copy.magnificationFilter = layer.magnificationFilter
-        copy.contents = layer.contents
+        copy.contents = tinted(layer) ?? layer.contents
         copy.backgroundColor = layer.backgroundColor
         copy.cornerRadius = layer.cornerRadius
         copy.cornerCurve = layer.cornerCurve
@@ -79,9 +79,39 @@ enum LayerCopy {
         copy.shadowRadius = layer.shadowRadius
         copy.filters = layer.filters
         copy.compositingFilter = layer.compositingFilter
-        copy.mask = layer.mask.flatMap { self.copy($0, showing: nil, leavingOut: nil) }
+        copy.mask = layer.mask.flatMap { self.copy($0, showing: nil, leavingOut: []) }
         for sublayer in inside { copy.addSublayer(sublayer) }
         return copy
+    }
+
+    /// The widest and tallest a layer of text or a symbol is.
+    private static let largestTinted = CGSize(width: 600, height: 40)
+
+    /// A small layer's contents drawn again, for one that may be colored as
+    /// it is shown: SwiftUI's text and symbols are, by something a layer
+    /// doesn't give away, and would come out black. Nil for the rest: what
+    /// is large, has layers in it, or is a picture with nothing to see
+    /// through.
+    private static func tinted(_ layer: CALayer) -> CGImage? {
+        let size = layer.bounds.size
+        guard let contents = layer.contents, layer.sublayers?.isEmpty != false, size.width > 0, size.height > 0,
+              size.width <= largestTinted.width, size.height <= largestTinted.height
+        else { return nil }
+        if CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
+            switch (contents as! CGImage).alphaInfo {
+            case .none, .noneSkipFirst, .noneSkipLast: return nil
+            default: break
+            }
+        }
+        let scale = layer.contentsScale
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3), let context = CGContext(
+            data: nil, width: Int((size.width * scale).rounded(.up)), height: Int((size.height * scale).rounded(.up)),
+            bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -layer.bounds.minX, y: -layer.bounds.minY)
+        layer.render(in: context)
+        return context.makeImage()
     }
 
     /// A new layer of `layer`'s kind, with what only that kind has. Any
