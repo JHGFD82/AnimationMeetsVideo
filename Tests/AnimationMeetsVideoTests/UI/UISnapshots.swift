@@ -2565,7 +2565,7 @@ struct UISnapshots {
         var pictures: [PatternArrangement: NSImage] = [:]
         for layout in PatternArrangement.offered {
             let picture = await PatternLayoutGallery.picture(of: id, as: layout, in: project, at: .zero)
-            pictures[layout] = try #require(picture, "\(layout.name)")
+            pictures[layout] = picture
         }
         let timeline = try #require(project.timeline(id: id))
         try SnapshotSupport.render(
@@ -2607,7 +2607,7 @@ struct UISnapshots {
         var pictures: [PatternPalette: NSImage] = [:]
         for palette in PatternPalette.allCases {
             let picture = await PatternPaletteGallery.picture(of: id, in: palette, project, at: .zero)
-            pictures[palette] = try #require(picture)
+            pictures[palette] = picture
         }
         let timeline = try #require(project.timeline(id: id))
         try SnapshotSupport.render(

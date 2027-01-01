@@ -188,7 +188,7 @@ struct TraceInteractionTests {
 
     /// Undo from the Edit menu, which goes along the chain to what takes it.
     private func undoFromMenu(_ harness: EventHarness) async throws {
-        #expect(harness.window.contentView?.tryToPerform(Selector(("undo:")), with: nil) == true)
+        #expect(harness.window.contentView?.tryToPerform(#selector(TraceUndoResponder.undo(_:)), with: nil) == true)
         try await harness.settle(150)
     }
 
@@ -420,7 +420,7 @@ struct TraceInteractionTests {
             try await undoFromMenu(harness)
             #expect(rig.control == nil)
             #expect(rig.canvas.trace.clicking == back)
-            let item = NSMenuItem(title: "", action: Selector(("undo:")), keyEquivalent: "")
+            let item = NSMenuItem(title: "", action: #selector(TraceUndoResponder.undo(_:)), keyEquivalent: "")
             let responder = try #require(TraceUndoResponder.inChain(of: harness.window))
             #expect(responder.validateMenuItem(item))
             #expect(item.title == "Undo Trace Click")

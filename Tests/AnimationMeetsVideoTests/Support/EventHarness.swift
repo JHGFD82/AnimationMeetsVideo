@@ -196,20 +196,22 @@ private final class ScrollEvent: NSEvent {
     private var time: TimeInterval = 0
     private var moved = CGVector.zero
     private var step = NSEvent.Phase.changed
+    private var number = 0
 
-    convenience init(by moved: CGVector, phase: NSEvent.Phase, at place: CGPoint, in window: NSWindow) {
+    @MainActor convenience init(by moved: CGVector, phase: NSEvent.Phase, at place: CGPoint, in window: NSWindow) {
         self.init()
         self.moved = moved
         self.place = place
         step = phase
         aimedAt = window
+        number = window.windowNumber
         time = ProcessInfo.processInfo.systemUptime
     }
 
     override var type: NSEvent.EventType { .scrollWheel }
     override var locationInWindow: NSPoint { place }
     override var window: NSWindow? { aimedAt }
-    override var windowNumber: Int { aimedAt?.windowNumber ?? 0 }
+    override var windowNumber: Int { number }
     override var timestamp: TimeInterval { time }
     override var modifierFlags: NSEvent.ModifierFlags { [] }
     override var phase: NSEvent.Phase { step }

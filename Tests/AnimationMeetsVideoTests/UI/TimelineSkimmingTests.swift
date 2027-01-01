@@ -135,7 +135,7 @@ extension EventSuites {
     /// through every view of the window.
     @Test func nothingInTheEditorAsksForTheFingersOnTheTrackpad() async throws {
         try await hostEditor(skimming: false) { _, window, _ in
-            func asking(in view: NSView) -> [String] {
+            @MainActor func asking(in view: NSView) -> [String] {
                 (view.allowedTouchTypes.contains(.indirect) ? ["\(type(of: view))"] : []) + view.subviews.flatMap(asking)
             }
             let found = asking(in: try #require(window.contentView))

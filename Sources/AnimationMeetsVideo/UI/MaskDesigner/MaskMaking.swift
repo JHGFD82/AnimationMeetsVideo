@@ -169,7 +169,7 @@ struct MaskAddBar: View {
             }
             MaskMoreMenu(make: make)
             Spacer(minLength: 0)
-            if let picked {
+            if picked != nil {
                 if let redrawing, canvas.toolRedraws {
                     Text("Your next shape redraws \u{201C}\(redrawing)\u{201D} here")
                         .font(Design.Typeface.label)
