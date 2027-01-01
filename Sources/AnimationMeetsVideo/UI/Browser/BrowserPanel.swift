@@ -93,6 +93,7 @@ struct BrowserPanel: View {
 
     /// Turns the browser to the tab picked.
     @State private var turn = PanelTurn()
+    /// Where moves of the browser, and from it, are shown.
     @Environment(\.motionStage) private var motionStage
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
     /// The designers of the timeline beside the browser.

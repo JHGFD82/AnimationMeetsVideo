@@ -10,12 +10,12 @@ that the person didn't cause, and nothing waits for a move to end.
 
 ## The moves
 
-| Move | Shows | State |
-| --- | --- | --- |
-| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Built, not yet seen on screen |
-| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Planned |
-| Clips fly | Where a clip added from the browser without a drag went | Planned |
-| Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
+| Move | Shows |
+| --- | --- |
+| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library |
+| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to |
+| Clips fly | Where a clip added from the browser without a drag went |
+| Clips lean | That a dragged clip is picked up, and which way it goes |
 
 ## Rules
 
@@ -58,6 +58,8 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Panels turn
 
+**Built**, not yet seen on screen.
+
 Picking a tab in the browser or the Effects Library turns the panel a
 quarter, as a cube whose sides are its tabs: a tab further along comes in
 from the right, one before from the left. Only what is under the tab bar
@@ -75,6 +77,18 @@ turns. The bar is what was clicked, and may be clicked again.
   only Assets) don't turn.
 - The inspector and effects list don't turn: their widths differ (280 and
   640 points by default), so the viewer would have to resize as they did.
+
+## Timelines open
+
+**Planned.**
+
+## Clips fly
+
+**Planned.**
+
+## Clips lean
+
+**Planned.**
 
 ## What it costs
 
