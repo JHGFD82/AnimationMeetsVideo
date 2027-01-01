@@ -19,6 +19,9 @@ struct ClipLean: GeometryEffect {
         return ProjectionTransform(Self.transform(degrees: degrees, size: size))
     }
 
+    /// Whether clips lean, asked at each move; a test sets its own answer.
+    static var isOn: () -> Bool = { Design.Motion.allowsMoves }
+
     /// The most a clip leans, and the most its edge is raised, in points: a
     /// long clip leans less, or its ends would reach over its neighbors.
     private static let most = 16.0, rise = 30.0

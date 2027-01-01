@@ -913,7 +913,7 @@ struct ClipBlockView: View {
     /// Leans the clip the way it is dragged, until the pointer rests. An edge
     /// snapped to something lies on it, flat.
     private func leanInto(_ velocity: CGFloat) {
-        let isHeld = drag.snap.value != nil || !Design.Motion.allowsMoves
+        let isHeld = drag.snap.value != nil || !ClipLean.isOn()
         let width = (preview ?? model.clip).placedDuration.seconds * model.pixelsPerSecond
         let degrees = isHeld ? 0 : ClipLean.degrees(velocity: velocity, width: width)
         if lean != degrees { lean = degrees }
