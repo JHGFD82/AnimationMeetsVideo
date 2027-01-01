@@ -67,7 +67,8 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Clips fly
 
-**Built**, not yet seen on screen.
+**Built**, and tested: a clip picked in the whole editor and added with
+E flies (`BrowserFlightEventTests`).
 
 Something added from the browser without a drag (its menu, E, VoiceOver's
 action) goes on a new layer. The picture of its strip flies to the clip
