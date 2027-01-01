@@ -1,3 +1,4 @@
+import AppKit
 import QuartzCore
 import SwiftUI
 
@@ -28,10 +29,13 @@ final class PanelTurn {
         /// How far the cube is turned for each of the two.
         let start: Double
         let end: Double
-        /// Nil until the tab picked is drawn.
-        var cube: PanelCube?
+        let cube: PanelCube
+        /// It ends once the cube has come round and the panel under it
+        /// shows the tab picked, whichever is later.
+        var hasComeRound = false
+        var isDrawn = false
 
-        init(from: AnyHashable, to: AnyHashable, move: StageMove, start: Double, end: Double, cube: PanelCube? = nil) {
+        init(from: AnyHashable, to: AnyHashable, move: StageMove, start: Double, end: Double, cube: PanelCube) {
             self.from = from
             self.to = to
             self.move = move
@@ -49,12 +53,15 @@ final class PanelTurn {
     /// Goes from `old` to `new`, of `tabs` in the order they are in the bar,
     /// by `change`, which is always done, and at once. Called where the tab
     /// is picked, not as the panel redraws.
+    ///
+    /// The cube sets off before the change: drawing the tab picked takes
+    /// most of the time a click does, and holds the main thread, while the
+    /// render server goes on turning the cube.
     func go<Tab: Hashable>(from old: Tab, to new: Tab, among tabs: [Tab], on stage: MotionStage?, change: () -> Void) {
         guard old != new else { return change() }
         if let turn, !turn.move.isEnded {
-            if turn.from == AnyHashable(new), turn.to == AnyHashable(old), let cube = turn.cube {
-                change()
-                return turnBack(turn, cube)
+            if turn.from == AnyHashable(new), turn.to == AnyHashable(old) {
+                return turnBack(turn, on: stage, change)
             }
             turn.move.end()
         }
@@ -63,54 +70,63 @@ final class PanelTurn {
               let before = stage.picture(of: content), let move = stage.begin(in: before.frame)
         else { return change() }
         let shape = CubeTurn(width: before.frame.width, isForward: last > first)
-        let turn = Turn(from: old, to: new, move: move, start: 0, end: shape.end)
+        run(Turn(from: old, to: new, move: move, start: 0, end: shape.end, cube: PanelCube(shape, before: before, on: move)),
+            from: 0, in: Design.Motion.stageDuration, on: stage, change)
+    }
+
+    private func run(_ turn: Turn, from angle: Double, in duration: TimeInterval, on stage: MotionStage?, _ change: () -> Void) {
         self.turn = turn
-        let cover = move.face(before)
-        MotionStage.still {
-            cover.position = CGPoint(x: before.frame.width / 2, y: before.frame.height / 2)
-            move.layer.addSublayer(cover)
+        turn.move.run(duration) {
+            turn.cube.glide(from: angle, to: turn.end)
+        } then: { [weak self] in
+            turn.hasComeRound = true
+            self?.endIfDone(turn)
         }
+        // Now, and not once this turn of the run loop ends, after the change.
+        CATransaction.flush()
         change()
         MotionStage.afterUpdate { [weak self, weak stage] in
-            guard !move.isEnded else { return }
-            guard let self, let after = stage?.picture(of: before.frame) else { return move.end() }
-            let cube = PanelCube(shape, before: before, after: after, on: move)
-            MotionStage.still { cover.removeFromSuperlayer() }
-            turn.cube = cube
-            self.run(turn, cube, from: turn.start, in: Design.Motion.stageDuration)
+            // Unless it is turning back by now, or to another tab.
+            guard let self, self.turn === turn, !turn.move.isEnded else { return }
+            turn.isDrawn = true
+            if !turn.hasComeRound, !turn.cube.isWhole, turn.end != 0, let after = stage?.picture(of: turn.move.frame) {
+                turn.cube.show(after)
+            }
+            self.endIfDone(turn)
         }
     }
 
-    private func run(_ turn: Turn, _ cube: PanelCube, from angle: Double, in duration: TimeInterval) {
-        turn.move.run(duration) {
-            cube.glide(from: angle, to: turn.end)
-        } then: { [weak self] in
-            // Unless it is turning back by now.
-            if self?.turn === turn { turn.move.end() }
-        }
+    private func endIfDone(_ turn: Turn) {
+        if self.turn === turn, turn.hasComeRound, turn.isDrawn { turn.move.end() }
     }
 
     /// Back to the tab the turn came from, in as much time as it is far.
-    private func turnBack(_ turn: Turn, _ cube: PanelCube) {
-        let angle = cube.shownAngle ?? turn.end
-        let back = Turn(from: turn.to, to: turn.from, move: turn.move, start: turn.end, end: turn.start, cube: cube)
-        self.turn = back
+    private func turnBack(_ turn: Turn, on stage: MotionStage?, _ change: () -> Void) {
+        let angle = turn.cube.shownAngle ?? turn.start
+        let back = Turn(from: turn.to, to: turn.from, move: turn.move, start: turn.end, end: turn.start, cube: turn.cube)
         let left = abs(angle - back.end) / abs(back.end - back.start)
-        run(back, cube, from: angle, in: Design.Motion.stageDuration * max(0.2, left))
+        run(back, from: angle, in: Design.Motion.stageDuration * max(0.2, left), on: stage, change)
     }
 }
 
 /// The cube itself: a panel's picture on one side and the picture of what
-/// it turns to on the next, in a move's layer.
+/// it turns to on the next, in a move's layer. That side is as plain as an
+/// empty panel until there is a picture of it.
 @MainActor
 final class PanelCube {
     private let shape: CubeTurn
     private let box = CATransformLayer()
     /// The dark over each side, and how dark it is before the turn and after.
     private var shades: [(layer: CALayer, start: Double, end: Double)] = []
+    /// The side it turns to.
+    private let next = CALayer()
+    private let move: StageMove
+    /// Whether both sides have their pictures.
+    private(set) var isWhole = false
 
-    init(_ shape: CubeTurn, before: StagePicture, after: StagePicture, on move: StageMove) {
+    init(_ shape: CubeTurn, before: StagePicture, on move: StageMove) {
         self.shape = shape
+        self.move = move
         let size = before.frame.size
         MotionStage.still {
             move.layer.backgroundColor = CGColor(gray: 0, alpha: 1)
@@ -118,8 +134,8 @@ final class PanelCube {
             box.bounds = CGRect(origin: .zero, size: size)
             box.position = CGPoint(x: size.width / 2, y: size.height / 2)
             move.layer.addSublayer(box)
-            for (picture, place, start, end) in [(before, shape.outgoing, 0, CubeTurn.shade), (after, shape.incoming, CubeTurn.shade, 0)] {
-                let side = move.face(picture)
+            next.backgroundColor = NSColor(Design.Surface.base.color).cgColor
+            for (side, place, start, end) in [(move.face(before), shape.outgoing, 0, CubeTurn.shade), (next, shape.incoming, CubeTurn.shade, 0)] {
                 side.bounds = box.bounds
                 side.position = box.position
                 side.transform = place
@@ -134,6 +150,27 @@ final class PanelCube {
             }
         }
     }
+
+    /// Puts `after` on the side it turns to, coming up quickly on one that
+    /// may be in sight already.
+    func show(_ after: StagePicture) {
+        isWhole = true
+        MotionStage.still {
+            let face = move.face(after)
+            face.bounds = next.bounds
+            face.position = CGPoint(x: next.bounds.midX, y: next.bounds.midY)
+            // Under the side's shade.
+            next.insertSublayer(face, at: 0)
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.0
+            fade.toValue = 1.0
+            fade.duration = Self.fade
+            face.add(fade, forKey: "opacity")
+        }
+    }
+
+    /// How long a picture takes to come up, in seconds.
+    private static let fade: TimeInterval = 0.08
 
     /// Turns from one angle to another in the time of the move it is called
     /// in (`StageMove.run`), each side darker the further it is turned away.

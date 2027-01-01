@@ -119,8 +119,50 @@ struct PanelTurnTests {
         panel.pick(.red, on: harness.stage)
         #expect(panel.tab == .red)
         #expect(harness.stage.moves.first === move)
+        #expect(panel.turn.isTurning)
         try await waitUntil("it is back") { harness.stage.moves.isEmpty }
         #expect(panel.tab == .red)
+    }
+
+    /// The cube is on its way before the tab changes, whose drawing holds
+    /// everything else up.
+    @Test func itSetsOffBeforeTheTabChanges() async throws {
+        let (harness, panel) = try await harness()
+        var wasTurning = false
+        panel.turn.go(from: .red, to: .blue, among: Tab.allCases, on: harness.stage) {
+            let box = harness.stage.moves.first?.layer.sublayers?.first
+            wasTurning = box is CATransformLayer && box?.animationKeys()?.isEmpty == false
+            panel.tab = .blue
+        }
+        #expect(wasTurning)
+        try await waitUntil("the turn ends") { harness.stage.moves.isEmpty }
+    }
+
+    /// Back and on again before the tab picked was ever drawn: the cube
+    /// gets its picture once it is, and it all ends on that tab.
+    @Test func goingBackAndOnBeforeItIsDrawnEndsOnTheTabPicked() async throws {
+        let (harness, panel) = try await harness()
+        for tab in [Tab.blue, .red, .blue] { panel.pick(tab, on: harness.stage) }
+        #expect(harness.stage.moves.count == 1)
+        try await waitUntil("the turn ends") { harness.stage.moves.isEmpty }
+        let seen = try #require(harness.stage.picture(of: panel.turn.panel)).image.shown(x: 0.5, y: 0.5)
+        #expect(seen.blue > 0.8, "\(seen)")
+    }
+
+    /// The side it turns to is as plain as an empty panel until its
+    /// picture is there.
+    @Test func theNextSideIsPlainUntilItIsDrawn() async throws {
+        let (harness, _) = try await harness()
+        let rect = CGRect(x: 0, y: 20, width: 200, height: 300)
+        let before = try #require(harness.stage.picture(of: rect))
+        let move = try #require(harness.stage.begin(in: rect))
+        defer { move.end() }
+        let shape = CubeTurn(width: 200, isForward: true)
+        let cube = PanelCube(shape, before: before, on: move)
+        cube.stand(at: shape.end)
+        guard let plain = try LayerPictures.picture(of: move.layer, size: rect.size) else { return }
+        let seen = try plain.shown(x: 0.5, y: 0.5)
+        #expect(seen.red < 0.3 && seen.red > 0.02, "\(seen)")
     }
 
     // MARK: Looking
@@ -138,7 +180,10 @@ struct PanelTurnTests {
         let move = try #require(harness.stage.begin(in: rect))
         defer { move.end() }
         let shape = CubeTurn(width: 200, isForward: true)
-        let cube = PanelCube(shape, before: before, after: try #require(after), on: move)
+        let cube = PanelCube(shape, before: before, on: move)
+        #expect(!cube.isWhole)
+        cube.show(try #require(after))
+        #expect(cube.isWhole)
         for (name, part) in [("start", 0.0), ("third", 1.0 / 3), ("end", 1.0)] {
             cube.stand(at: shape.end * part)
             guard let picture = try LayerPictures.picture(of: move.layer, size: rect.size) else { return }

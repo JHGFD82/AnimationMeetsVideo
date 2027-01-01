@@ -21,9 +21,9 @@ that the person didn't cause, and nothing waits for a move to end.
 ## Rules
 
 - **Under a third of a second** (`Design.Motion.stageDuration`).
-- **The change comes first.** What moves is a picture over an interface
-  that has already changed, so clicks, keys and VoiceOver are never held
-  up.
+- **The change waits for nothing.** What moves is a picture over an
+  interface that changes at once, so clicks, keys and VoiceOver are never
+  held up.
 - **Off with Reduce Motion**, and with **Show where things go** off in
   Settings, under Layout (`Design.Motion.allowsMoves`). The change is
   then there at once.
@@ -41,7 +41,8 @@ cards, and takes no clicks. A move goes like this:
    (`begin(in:)`), so the window looks as it did.
 2. It makes the change, which SwiftUI draws under the picture.
 3. After that update (`afterUpdate`) it takes a picture of what is there
-   now, and Core Animation moves the two (`StageMove.run`, `glide`).
+   now, and Core Animation moves the two (`StageMove.run`, `glide`). A
+   turn and a flight are on their way by then, set off before step 2.
 4. The move ends, and the interface is there as it is.
 
 A move that never gets to its end goes by itself after 1.5 seconds, so a
@@ -70,6 +71,12 @@ turns. The bar is what was clicked, and may be clicked again.
 - `PanelTurn` changes the tab and runs the move, `CubeTurn` has the
   geometry, and `PanelCube` the layers: a `CATransformLayer` with the two
   pictures on its sides, each darker the further it is turned away.
+- It sets off at the click, before the tab changes. Drawing the tab
+  picked is most of what a click costs and holds the main thread, while
+  the render server goes on turning the cube; a turn that waited for it
+  read as a click unheard. The side coming round is as plain as an empty
+  panel until that tab is drawn, and its picture then comes up on it. A
+  tab that takes longer than the turn is there when it is drawn.
 - The side in front stands exactly where the panel is, so the picture and
   the panel line up at both ends.
 - Going back to the tab it came from partway turns it back from where it
@@ -176,7 +183,9 @@ under the pointer, and over a layer the clip drawn where it would land.
   GPU. A 400 × 900 point panel at 2x is 5.5 MB a picture, held only while
   it moves.
 - **Building what the change shows** is as it was without the move, and
-  is the larger part: a move starts after it.
+  is the larger part: some 170 ms from the click for the browser's tabs
+  on the same Macs, with a turn or without. So a turn and a flight set
+  off before it, and only a timeline opening waits for it.
 
 ## Trying it
 
