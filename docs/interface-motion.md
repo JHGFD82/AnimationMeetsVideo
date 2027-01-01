@@ -59,7 +59,26 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Panels turn
 
-**Planned.**
+**Built**, and tested: a tab clicked in the whole editor turns the
+browser (`PanelTurnEventTests`).
+
+Picking a tab in the browser or the Effects Library turns the panel a
+quarter, as a cube whose sides are its tabs: a tab further along comes in
+from the right, one before from the left. Only what is under the tab bar
+turns. The bar is what was clicked, and may be clicked again.
+
+- `PanelTurn` changes the tab and runs the move, `CubeTurn` has the
+  geometry, and `PanelCube` the layers: a `CATransformLayer` with the two
+  pictures on its sides, each darker the further it is turned away.
+- The side in front stands exactly where the panel is, so the picture and
+  the panel line up at both ends.
+- Going back to the tab it came from partway turns it back from where it
+  is. Another tab picked partway starts a new turn from the tab now
+  shown.
+- Tabs changed by the app (Show in Assets, the Pattern Designer leaving
+  only Assets) don't turn.
+- The inspector and effects list don't turn: their widths differ (280 and
+  640 points by default), so the viewer would have to resize as they did.
 
 ## Timelines open
 
