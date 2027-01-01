@@ -12,7 +12,7 @@ that the person didn't cause, and nothing waits for a move to end.
 
 | Move | Shows | State |
 | --- | --- | --- |
-| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Planned |
+| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Built, not yet seen on screen |
 | Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Planned |
 | Clips fly | Where a clip added from the browser without a drag went | Planned |
 | Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
@@ -55,6 +55,26 @@ that are AppKit's underneath.
 `TimelineView` tells the stage where its clips are (`clipPlace`), from
 the frames it keeps for drags (`TimelineGeometryStore`). A clip scrolled
 out of view has a landing at the side it is on (`ClipPlace.landing`).
+
+## Panels turn
+
+Picking a tab in the browser or the Effects Library turns the panel a
+quarter, as a cube whose sides are its tabs: a tab further along comes in
+from the right, one before from the left. Only what is under the tab bar
+turns. The bar is what was clicked, and may be clicked again.
+
+- `PanelTurn` changes the tab and runs the move, `CubeTurn` has the
+  geometry, and `PanelCube` the layers: a `CATransformLayer` with the two
+  pictures on its sides, each darker the further it is turned away.
+- The side in front stands exactly where the panel is, so the picture and
+  the panel line up at both ends.
+- Going back to the tab it came from partway turns it back from where it
+  is. Another tab picked partway starts a new turn from the tab now
+  shown.
+- Tabs changed by the app (Show in Assets, the Pattern Designer leaving
+  only Assets) don't turn.
+- The inspector and effects list don't turn: their widths differ (280 and
+  640 points by default), so the viewer would have to resize as they did.
 
 ## What it costs
 

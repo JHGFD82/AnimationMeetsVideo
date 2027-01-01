@@ -91,6 +91,9 @@ struct BrowserPanel: View {
     @AppStorage(Preferences.browserSkimAudio) private var skimAudio = true
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
 
+    /// Turns the browser to the tab picked.
+    @State private var turn = PanelTurn()
+    @Environment(\.motionStage) private var motionStage
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
     /// The designers of the timeline beside the browser.
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
@@ -107,8 +110,10 @@ struct BrowserPanel: View {
     private var shownTab: BrowserTab { offeredTabs.contains(tab) ? tab : offeredTabs[0] }
 
     private var tabSelection: Binding<BrowserTab> {
-        let shown = shownTab
-        return Binding(get: { shown }, set: { tab = $0 })
+        let shown = shownTab, tabs = offeredTabs
+        return Binding(get: { shown }, set: { picked in
+            turn.go(from: shownTab, to: picked, among: tabs, on: motionStage) { tab = picked }
+        })
     }
 
     /// What a double-click on a shape does; nothing while a pattern is
@@ -191,6 +196,7 @@ struct BrowserPanel: View {
             // Made again as the Shape Designer gives the browser back: laid
             // out while it was out of sight, the tabs came back tiny.
             .id(designsShapes)
+            .tabBar(of: turn)
             switch shownTab {
             case .clips:
                 if project.clips.isEmpty && imports?.items.isEmpty != false && !hasObjects {
@@ -214,6 +220,7 @@ struct BrowserPanel: View {
             case .generators: generatorsList
             }
         }
+        .turned(by: turn)
     }
 
     /// What the menus' Import and New Pattern work on: the timeline shown,
