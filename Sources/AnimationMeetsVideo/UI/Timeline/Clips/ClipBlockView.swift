@@ -374,14 +374,13 @@ struct ClipBlockView: View {
                 }
             }
             .opacity(model.clip.enabled ? 1 : 0.45)
-            .clipLean(lean)
-            .offset(y: isLifted ? -3 : 0)
+            .modifier(ClipLean(isLifted: isLifted, degrees: lean))
             // A refusal flashes even with Reduce Motion on, when the clip
             // goes back without moving: a rim fading is a colour, not a
             // movement, and with the alert sound it is all that says so.
             .confirmFlash(token: flashCount, color: flashRefused ? Design.statusWarning : Design.textOnColor, evenWithReducedMotion: flashRefused)
             .editorAnimation(Design.Motion.select, value: model.isSelected)
-            .editorAnimation(Design.Motion.select, value: isLifted)
+            .editorAnimation(Design.Motion.select, value: ClipLean(isLifted: isLifted, degrees: lean))
             .onDrop(of: [.url], delegate: ClipDropDelegate(
                 onHover: { hover($0, liveX: liveX, liveWidth: liveWidth, drawnX: drawnX) },
                 onDropTransition: { kind, location in

@@ -1,22 +1,35 @@
 import QuartzCore
 import SwiftUI
 
-/// Draws a dragged clip leaning into its move, the edge going first raised
-/// toward the eye (docs/interface-motion.md, "Clips lean"). Flat, it draws
-/// the clip as it is.
-struct ClipLean: GeometryEffect {
+/// Draws a clip as it is held: where it is, or picked up by a move, raised
+/// off its track and leaning the way it goes, the edge going first raised
+/// toward the eye (docs/interface-motion.md, "Clips lean").
+///
+/// One effect for both, in place of the offset that raised it: every clip
+/// has it all the time, and another on each of an episode's clips showed in
+/// what a zoom takes.
+struct ClipLean: GeometryEffect, Equatable {
+    var isLifted: Bool
     /// About the clip's upright middle, in degrees: positive when it goes
     /// right.
     var degrees: Double
+    /// How far up it is drawn, as it goes between its track and off it.
+    private var raise: Double
 
-    nonisolated var animatableData: Double {
-        get { degrees }
-        set { degrees = newValue }
+    init(isLifted: Bool, degrees: Double) {
+        self.isLifted = isLifted
+        self.degrees = degrees
+        raise = isLifted ? 3 : 0
+    }
+
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(degrees, raise) }
+        set { (degrees, raise) = (newValue.first, newValue.second) }
     }
 
     nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
-        guard degrees != 0, size.width > 0 else { return ProjectionTransform() }
-        return ProjectionTransform(Self.transform(degrees: degrees, size: size))
+        guard degrees != 0, size.width > 0 else { return ProjectionTransform(CGAffineTransform(translationX: 0, y: -raise)) }
+        return ProjectionTransform(CATransform3DConcat(Self.transform(degrees: degrees, size: size), CATransform3DMakeTranslation(0, -raise, 0)))
     }
 
     /// Whether clips lean, asked at each move; a test sets its own answer.
@@ -44,14 +57,5 @@ struct ClipLean: GeometryEffect {
         let turn = CATransform3DRotate(depth, -degrees * .pi / 180, 0, 1, 0)
         let centered = CATransform3DConcat(CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0), turn)
         return CATransform3DConcat(centered, CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
-    }
-}
-
-extension View {
-    /// Leans a clip by `degrees`, going from one lean to the next by itself
-    /// and animating nothing else of it. Where the clip is for clicks and
-    /// drops doesn't change.
-    func clipLean(_ degrees: Double) -> some View {
-        animation(Design.Motion.respecting(Design.Motion.glide)) { $0.modifier(ClipLean(degrees: degrees).ignoredByLayout()) }
     }
 }

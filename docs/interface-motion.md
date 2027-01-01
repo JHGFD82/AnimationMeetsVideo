@@ -71,7 +71,8 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Clips lean
 
-**Built**, not yet seen on screen.
+**Built**, and tested: a drag of a leaning clip moves it as far as a flat
+one's (`ClipBlockInteractionTests`).
 
 A clip moved along the timeline leans into the move, the edge going first
 raised, by the pointer's speed: at most 16 degrees, and less for a long
@@ -79,8 +80,11 @@ clip, whose edge is never raised more than 30 points. It lies flat again
 when the pointer rests, when its edge snaps, and when it is let go.
 
 - This one isn't on the stage: the block is drawn leaning as it is
-  dragged, by a transform (`ClipLean`), which changes neither its layout
-  nor where it takes clicks. It follows the same setting.
+  dragged, by a transform (`ClipLean`). It follows the same setting.
+- Every clip has that transform all the time, as leaving it off until a
+  drag would make the block anew and end the drag. So it is the one that
+  raises a clip picked up, and not one more: as one more it made a zoom
+  with 1,200 clips in view take about a quarter longer on CI's Macs.
 - Leaning, its raised edge reaches a few points past where the clip will
   be. Where it lands is shown as before, by the snap line and the
   timecode over the pointer, and snapped it is flat.

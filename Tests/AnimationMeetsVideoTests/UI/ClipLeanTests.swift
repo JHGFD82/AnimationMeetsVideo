@@ -62,7 +62,10 @@ struct ClipLeanTests {
     }
 
     @Test func flatItIsDrawnAsItIs() {
-        #expect(ClipLean(degrees: 0).effectValue(size: CGSize(width: 200, height: 40)) == ProjectionTransform())
+        let size = CGSize(width: 200, height: 40)
+        #expect(ClipLean(isLifted: false, degrees: 0).effectValue(size: size) == ProjectionTransform())
+        let raised = ProjectionTransform(CGAffineTransform(translationX: 0, y: -3))
+        #expect(ClipLean(isLifted: true, degrees: 0).effectValue(size: size) == raised)
     }
 
     @Test func stillnessIsHeardOnceAndNotOnceTakenBack() async throws {
@@ -96,7 +99,7 @@ struct ClipLeanTests {
                 .foregroundStyle(.white)
                 .frame(width: 200, height: 40)
                 .background(Design.ClipTone.video.color, in: RoundedRectangle(cornerRadius: Design.Radius.chip))
-                .modifier(ClipLean(degrees: degrees))
+                .modifier(ClipLean(isLifted: false, degrees: degrees))
             }
         }
         .padding(30)
