@@ -18,7 +18,7 @@ struct BrowserFlightEventTests {
             name: "Flight.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
             frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         ))
-        let editor = try await MovingEditor(project)
+        let editor = try await MovingEditor(project, hearsScrolledTaps: false)
         try await waitUntil("the clip's strip") { editor.views(FilmstripMouseView.MouseView.self).contains { editor.place(of: $0).width > 20 } }
         let strip = try #require(editor.views(FilmstripMouseView.MouseView.self).first { editor.place(of: $0).width > 20 })
         let place = editor.place(of: strip)
