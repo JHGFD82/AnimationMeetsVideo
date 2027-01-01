@@ -5,7 +5,7 @@ import SwiftUI
 /// closes it back into that clip (docs/interface-motion.md, "Timelines
 /// open"). One for each editor surface, told where its timeline is.
 @MainActor
-final class TimelineZoom {
+final class TimelineOpening {
     /// The timeline's panel, in the window.
     var frame = CGRect.null
     private var move: StageMove?

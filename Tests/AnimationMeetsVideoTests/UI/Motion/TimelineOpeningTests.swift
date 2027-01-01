@@ -7,12 +7,12 @@ import Testing
 
 /// Nested timelines opening out of their clips, and closing into them.
 @MainActor
-struct TimelineZoomTests {
+struct TimelineOpeningTests {
     /// A timeline of one color, or, gone into, another.
     @MainActor @Observable
     private final class Window {
         var isInside = false
-        @ObservationIgnored let zoom = TimelineZoom()
+        @ObservationIgnored let zoom = TimelineOpening()
     }
 
     private struct WindowView: View {

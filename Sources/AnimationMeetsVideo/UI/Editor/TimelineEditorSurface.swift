@@ -131,7 +131,7 @@ struct TimelineEditorSurface<Library: View>: View {
     @State private var viewerFrame = CGRect.null
     @State private var browserFrame = CGRect.null
     /// Opens nested timelines out of their clips, and closes them again.
-    @State private var zoom = TimelineZoom()
+    @State private var zoom = TimelineOpening()
     @Environment(\.motionStage) private var motionStage
     /// Carries out what the timeline asks for (`TimelineHost`).
     @State private var timelineHost = SurfaceTimelineHost<Library>()

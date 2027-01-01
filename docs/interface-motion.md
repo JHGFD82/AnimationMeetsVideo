@@ -10,12 +10,12 @@ that the person didn't cause, and nothing waits for a move to end.
 
 ## The moves
 
-| Move | Shows | State |
-| --- | --- | --- |
-| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Planned |
-| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Built, not yet seen on screen |
-| Clips fly | Where a clip added from the browser without a drag went | Planned |
-| Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
+| Move | Shows |
+| --- | --- |
+| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library |
+| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to |
+| Clips fly | Where a clip added from the browser without a drag went |
+| Clips lean | That a dragged clip is picked up, and which way it goes |
 
 ## Rules
 
@@ -56,7 +56,13 @@ that are AppKit's underneath.
 the frames it keeps for drags (`TimelineGeometryStore`). A clip scrolled
 out of view has a landing at the side it is on (`ClipPlace.landing`).
 
+## Panels turn
+
+**Planned.**
+
 ## Timelines open
+
+**Built**, not yet seen on screen.
 
 Going into a nested timeline (a double-click, or Open Timeline) opens it
 out of its clip: its picture grows from the clip to the whole panel while
@@ -64,7 +70,7 @@ the timeline left draws closer and fades. Going back out by the
 breadcrumb closes it into the clip again. A pattern does the same in and
 out of its designer, on Done or Cancel.
 
-- `TimelineZoom` runs both, `ZoomShape` has the shapes between, and
+- `TimelineOpening` runs both, `ZoomShape` has the shapes between, and
   `ZoomCard` the layers.
 - The picture keeps its proportions and always fills its frame, whatever
   the clip's.
@@ -73,6 +79,14 @@ out of its designer, on Done or Cancel.
   no clip (a new pattern cancelled), the change is only there.
 - Timelines opened another way (the browser, Find All) don't move: there
   is no clip they come from.
+
+## Clips fly
+
+**Planned.**
+
+## Clips lean
+
+**Planned.**
 
 ## What it costs
 
