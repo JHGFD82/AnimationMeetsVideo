@@ -36,13 +36,16 @@ extension TimelineView {
         }
     }
 
-    func showNewLayer(_ id: UUID?, in scroller: ScrollViewProxy) {
+    /// Scrolls no farther than it takes to show the layer. One that doesn't
+    /// fit in its area (`fits`) is put at the top of it: asked only to show
+    /// what it has no room for, the area doesn't scroll at all.
+    func showNewLayer(_ id: UUID?, in scroller: ScrollViewProxy, fits: Bool) {
         // Once each: an undo and redo bring the layer back by themselves.
         guard let id, id != shownNewLayerID else { return }
         shownNewLayerID = id
         // Once the mark is laid out to scroll to.
         Task {
-            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(id) }
+            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(id, anchor: fits ? nil : .top) }
         }
     }
 }

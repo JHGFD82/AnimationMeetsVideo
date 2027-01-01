@@ -108,6 +108,11 @@ struct NewObjectLayerEventTests {
         #expect(made.isOnNewLayer)
         objects.show(made)
         try await waitUntil("the area to scroll up to the top layer, from \(down)") { area.contentView.bounds.minY < 20 }
+
+        // And down to one at the bottom, where clips are added.
+        let bottom = try #require(state.value.timelines[0].layers.last).id
+        objects.show(layer: bottom)
+        try await waitUntil("the area to scroll down to the bottom layer") { area.contentView.bounds.minY > down - 20 }
     }
 }
 }
