@@ -71,11 +71,19 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 E flies (`BrowserFlightEventTests`).
 
 Something added from the browser without a drag (its menu, E, VoiceOver's
-action) goes on a new layer. The picture of its strip flies to the clip
-it became, cut to the clip's shape on the way, and is seen through as it
-lands.
+action) goes on a new layer. Its thumbnail flies to the clip it became,
+cut to the clip's shape on the way, and is seen through as it lands.
 
-- `BrowserFlight` adds and runs the move; `FlightCard` is the picture.
+- `BrowserFlight` adds and runs the move; `FlightCard` is what flies.
+- It sets off before the edit, toward the top of the video area, where
+  new layers go: the edit and its redraw hold the main thread, while the
+  render server goes on moving the card. Once the timeline has laid out
+  the clip and scrolled to it, the card is steered there from wherever
+  it has got to.
+- What flies is a thumbnail made already, or without one (sound, a
+  timeline) a card of the clip's tone. It was a picture of the strip,
+  drawn from the window, which held the move back, as did waiting for
+  the redraws.
 - The strip is found by what it is of (`FilmstripMouseView.item`), its
   first row in view when it has several. With none in view, nothing
   flies.

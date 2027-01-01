@@ -1746,7 +1746,7 @@ struct ClipsTab: View {
     /// Adds `pieces` on a new layer, `item`, the one they were added from,
     /// flying there.
     private func addToTimeline(_ pieces: [MediaPiece], from item: BrowserItemID?) {
-        BrowserFlight.fly(from: item.map(AnyHashable.init), on: motionStage) {
+        BrowserFlight.fly(flightPicture(of: pieces), from: item.map(AnyHashable.init), on: motionStage) {
             guard let result = project.addPieces(pieces, intoTimeline: activeTimelineID, mutingSound: mutesAddedSound),
                   let clipID = result.clipIDs.first
             else {
@@ -1756,6 +1756,18 @@ struct ClipsTab: View {
             selection = TimelineSelection(timelineID: activeTimelineID, layerID: result.layerID, timelineClipID: clipID)
             return clipID
         }
+    }
+
+    /// The thumbnail nearest where the first of `pieces` starts.
+    private func flightPicture(of pieces: [MediaPiece]) -> FlightPicture {
+        guard let first = pieces.first, let clip = project.mediaClip(id: first.assetID) else { return FlightPicture(tone: Design.accent) }
+        let kept = clip.kind.hasPictures ? clip.url.flatMap {
+            FrameThumbnails.nearestKept(url: $0, time: clip.fileTime(forSourceTime: first.start))?.image
+        } : nil
+        return FlightPicture(
+            image: kept?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+            tone: Design.ClipTone.of(.media(clip), streams: .videoAndAudio).color
+        )
     }
 
     /// Adds all of `clip`, listed by its scenes, from the first of them.

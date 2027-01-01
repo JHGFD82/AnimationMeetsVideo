@@ -1,43 +1,72 @@
 import AppKit
 import QuartzCore
+import SwiftUI
 
-/// Flies the picture of what was added from the browser to its clip on the
-/// timeline (docs/interface-motion.md, "Clips fly"): added from its menu or
-/// with E, it lands on a new layer that may be anywhere.
+/// What flies for something added: a thumbnail of it that is made already,
+/// or without one (sound, a timeline) a card of its clips' tone. Never the
+/// window drawn again, which takes too long to come before the move.
+struct FlightPicture {
+    var image: CGImage?
+    var tone: Color
+
+    /// `strip`'s own first picture, as large as the strip is high.
+    func start(in strip: CGRect) -> CGRect {
+        let shape = image.map { CGFloat($0.width) / CGFloat(max(1, $0.height)) } ?? 16.0 / 9
+        return CGRect(x: strip.minX, y: strip.minY, width: min(strip.width, strip.height * shape), height: strip.height)
+    }
+}
+
+/// Flies what was added from the browser to its clip on the timeline
+/// (docs/interface-motion.md, "Clips fly"): added from its menu or with E,
+/// it lands on a new layer that may be anywhere.
 @MainActor
 enum BrowserFlight {
     /// Adds by `change`, always done and at once, which gives the clip it
     /// made, or the first of several. `item` is what was added as the
     /// browser lists it (`FilmstripMouseView.item`): with no strip of it in
     /// view, nothing flies.
-    static func fly(from item: AnyHashable?, on stage: MotionStage?, change: () -> UUID?) {
-        guard let stage, stage.isReady, let item, let start = StripPointer.shared.frame(of: item, on: stage),
-              let picture = stage.picture(of: start)
+    ///
+    /// It sets off before the change, toward where new layers go: the edit
+    /// and the redraw after it hold the main thread, and the system moves
+    /// the card meanwhile. Once the timeline has the clip it is steered to it.
+    static func fly(_ picture: @autoclosure () -> FlightPicture, from item: AnyHashable?, on stage: MotionStage?, change: () -> UUID?) {
+        guard let stage, stage.isReady, let item, let strip = StripPointer.shared.frame(of: item, on: stage),
+              let move = stage.begin(in: stage.window)
         else { _ = change(); return }
-        guard let clipID = change() else { return }
+        let picture = picture()
+        let card = FlightCard(picture, from: move.local(picture.start(in: strip)), on: move)
+        card.setOff(toward: stage.tracks?(.video).map { move.local(newLayer(in: $0)) })
+        // Now, and not once this turn of the run loop ends, after the edit.
+        CATransaction.flush()
+        guard let clipID = change() else { return move.end() }
         // The timeline lays out the new layer, then scrolls to the clip.
         MotionStage.afterUpdates(2) { [weak stage] in
-            guard let stage, let landing = stage.clipPlace?(clipID)?.landing, let move = stage.begin(in: stage.window) else { return }
-            let card = FlightCard(picture, to: move.local(landing), on: move)
-            move.run(Design.Motion.stageDuration) { card.glide() } then: { move.end() }
+            guard let landing = stage?.clipPlace?(clipID)?.landing else { return move.end() }
+            card.land(at: move.local(landing))
         }
+    }
+
+    /// About where a clip on a new layer starts: the top of its area.
+    private static func newLayer(in tracks: CGRect) -> CGRect {
+        CGRect(x: tracks.minX, y: tracks.minY, width: min(96, tracks.width), height: min(54, tracks.height))
     }
 }
 
-/// A strip's picture on its way to a clip.
+/// What was added, on its way to its clip.
 @MainActor
 final class FlightCard {
-    private let card: CALayer
+    private let card = CALayer()
+    private let move: StageMove
     private let start: CGRect
-    private let end: CGRect
 
-    init(_ picture: StagePicture, to end: CGRect, on move: StageMove) {
-        card = move.face(picture)
-        start = move.local(picture.frame)
-        self.end = end
+    /// At `start`, in the move's layer.
+    init(_ picture: FlightPicture, from start: CGRect, on move: StageMove) {
+        self.move = move
+        self.start = start
         MotionStage.still {
-            // A strip is longer and lower than most clips: it is cut to the
-            // clip's shape rather than squeezed into it.
+            card.contents = picture.image
+            card.backgroundColor = NSColor(picture.tone).cgColor
+            // Cut to the shape it takes on the way rather than squeezed.
             card.contentsGravity = .resizeAspectFill
             card.masksToBounds = true
             card.cornerRadius = Design.Radius.chip
@@ -49,18 +78,34 @@ final class FlightCard {
         }
     }
 
-    /// From the strip to the clip in the time of the move it is called in,
-    /// seen through as it lands, since the clip is there already.
-    func glide() {
-        func middle(_ rect: CGRect) -> NSValue { NSValue(point: CGPoint(x: rect.midX, y: rect.midY)) }
-        func size(_ rect: CGRect) -> NSValue { NSValue(rect: CGRect(origin: .zero, size: rect.size)) }
-        card.glide("position", from: middle(start), to: middle(end))
-        card.glide("bounds", from: size(start), to: size(end))
-        card.glide("opacity", from: 1.0, to: 0.0, during: 0.6...1)
+    /// Off toward `place`, as far as that is known; only picked up without.
+    func setOff(toward place: CGRect?) {
+        let place = place ?? start.insetBy(dx: -start.width * 0.06, dy: -start.height * 0.06)
+        move.run(Design.Motion.stageDuration) { glide(from: start, to: place) } then: {}
     }
 
-    /// Stands at `part` of the way, still.
-    func stand(at part: CGFloat) {
+    /// From wherever it has got to, to `end`, where it is taken away: seen
+    /// through as it lands, since the clip is there already.
+    func land(at end: CGRect) {
+        guard !move.isEnded else { return }
+        let now = (card.presentation() ?? card).frame
+        func far(_ rect: CGRect) -> CGFloat { hypot(rect.midX - end.midX, rect.midY - end.midY) }
+        let left = far(now) / max(1, far(start))
+        move.run(Design.Motion.stageDuration * Double(left.clamped(between: 0.5, and: 1))) {
+            glide(from: now, to: end)
+            card.glide("opacity", from: 1.0, to: 0.0, during: 0.5...1)
+        } then: { [move] in move.end() }
+    }
+
+    private func glide(from: CGRect, to: CGRect) {
+        func middle(_ rect: CGRect) -> NSValue { NSValue(point: CGPoint(x: rect.midX, y: rect.midY)) }
+        func size(_ rect: CGRect) -> NSValue { NSValue(rect: CGRect(origin: .zero, size: rect.size)) }
+        card.glide("position", from: middle(from), to: middle(to))
+        card.glide("bounds", from: size(from), to: size(to))
+    }
+
+    /// Stands at `part` of the way to `end`, still.
+    func stand(at part: CGFloat, to end: CGRect) {
         func between(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * part }
         MotionStage.still {
             card.frame = CGRect(
