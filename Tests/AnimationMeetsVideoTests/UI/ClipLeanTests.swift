@@ -85,10 +85,17 @@ struct ClipLeanTests {
         guard let directory = SnapshotSupport.directory else { return }
         let view = VStack(spacing: 20) {
             ForEach([-16.0, 0, 8, 16], id: \.self) { degrees in
-                ClipBlockView(model: .sample(
-                    TimelineClip(source: .media(UUID()), startOffset: .zero, trimStart: .zero, trimEnd: .init(value: 4, timescale: 1))
-                ), handlers: LiveClipHandlers(.inert()))
-                .frame(width: 200, height: 40, alignment: .leading)
+                // Not a real block: this renderer draws no AppKit views,
+                // which its flash is.
+                HStack {
+                    Text("Clip 01")
+                    Spacer()
+                    Text("\(Int(degrees))\u{00B0}")
+                }
+                .padding(.horizontal, 8)
+                .foregroundStyle(.white)
+                .frame(width: 200, height: 40)
+                .background(Design.ClipTone.video.color, in: RoundedRectangle(cornerRadius: Design.Radius.chip))
                 .modifier(ClipLean(degrees: degrees))
             }
         }
