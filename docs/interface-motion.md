@@ -167,8 +167,11 @@ under the pointer, and over a layer the clip drawn where it would land.
 ## What it costs
 
 - **The pictures** are the main thread's: the part of the window is
-  drawn once for each. How long that takes hasn't been measured on a
-  laptop.
+  drawn once for each. One of the browser with thirty clips took 7 to 8
+  ms on CI's Macs, as large as a Retina screen's or not. How long it
+  takes with a season of clips hasn't been measured.
+  `UI_EVENTS=1 PANEL_TURN=1` for `PanelTurnProbe`, run alone, measures
+  it, in the project at `AMV_PROJECT` if that is set.
 - **The move** is a few textured layers, for the render server and the
   GPU. A 400 × 900 point panel at 2x is 5.5 MB a picture, held only while
   it moves.
