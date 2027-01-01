@@ -368,6 +368,15 @@ struct EditorView: View {
             // Subject mattes are made a scene at a time.
             renderer.subjectMasks.sceneTracks = { [analysis] in analysis.tracks }
             sceneSplitter.onEdit = live.edit
+            sceneSplitter.onFreezeFrame = { [renderer] media, time in
+                FreezeFrames.add(packageURL: renderer.packageURL, edit: live.edit) { packageURL in
+                    try await FreezeFrameCapture.capture(media, at: time, packageURL: packageURL)
+                } adding: { project, still in
+                    project.addFreezeFrame(still, from: FrozenFrame(assetID: media.id, time: time))
+                } failed: {
+                    RefusalNotice.shared.tell($0)
+                }
+            }
             sceneSplitter.update(project: project)
             // A use picked in Find All opens its timeline on its clip,
             // zoomed to fit it, centered and lit up.

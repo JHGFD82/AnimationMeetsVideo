@@ -97,6 +97,64 @@ import Testing
         #expect(first.url != second.url)
     }
 
+    /// All the timeline shows, as the viewer draws it: a light clip at half
+    /// its size over a dark one.
+    @Test func aTimelinesFreezeIsAllItShows() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.addClip(luma: 40)
+        let over = try await fixture.addClip(luma: 200)
+        fixture.setTransform([(.scale, [50, 50])], ofClip: over.clipID)
+        let tl = fixture.timelineID, at = CMTime(value: 30, timescale: 24)
+        let source = try #require(fixture.project.freezeFrameSource(in: tl, at: at))
+        #expect(source == .timeline(tl, time: at))
+        let folder = fixture.directory.appending(path: "Freeze Frames", directoryHint: .isDirectory)
+        let still = try await FreezeFrameCapture.capture(source, in: fixture.project, packageURL: nil, unsaved: folder)
+        #expect(still.name.hasSuffix("Freeze 00.00.01.06"), "\(still.name)")
+
+        let composed = try await fixture.build()
+        var alone = try DrawingFixture()
+        defer { alone.cleanUp() }
+        let placed = alone.project.importClip(still, intoTimeline: alone.timelineID)
+        #expect(placed != nil)
+        let frozen = try await alone.build()
+        for (x, y) in [(0.5, 0.5), (0.1, 0.5), (0.9, 0.9)] {
+            let shown = try await grayLevel(of: composed, at: at, x: x, y: y)
+            let kept = try await grayLevel(of: frozen, at: .zero, x: x, y: y)
+            #expect(abs(shown - kept) <= 2, "\(x), \(y): \(kept) for \(shown)")
+        }
+        let middle = try await grayLevel(of: frozen, at: .zero), corner = try await grayLevel(of: frozen, at: .zero, x: 0.1)
+        #expect(middle - corner > 100)
+    }
+
+    /// Shapes alone are kept over nothing, to go over other footage.
+    @Test func aShapesFreezeIsSeeThroughAroundIt() async throws {
+        var fixture = try DrawingFixture()
+        defer { fixture.cleanUp() }
+        let under = try await fixture.addClip(luma: 120)
+        let tl = fixture.timelineID
+        let made = fixture.project.addGenerator(.ellipse, to: tl, onLayer: under.layerID, at: .zero)
+        let clip = try #require(made).clipID
+        let source = try #require(fixture.project.freezeFrameSource(ofClip: clip, in: tl, at: CMTime(value: 6, timescale: 24)))
+        let folder = fixture.directory.appending(path: "Freeze Frames", directoryHint: .isDirectory)
+        let still = try await FreezeFrameCapture.capture(source, in: fixture.project, packageURL: nil, unsaved: folder)
+        let file = try #require(still.url)
+        let read = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(read, 0, nil))
+        func alpha(x: Int, y: Int) throws -> UInt8 {
+            let pixel = try #require(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+            var bytes = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(
+                data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return bytes[3]
+        }
+        #expect(try alpha(x: 1, y: 1) == 0)
+        #expect(try alpha(x: image.width / 2, y: image.height / 2) > 250)
+    }
+
     @Test func aMissingFileSaysSo() async throws {
         let media = MediaClip(
             name: "gone", kind: .video, url: URL(filePath: "/nonexistent/gone.mov"), duration: CMTime(value: 1, timescale: 1),

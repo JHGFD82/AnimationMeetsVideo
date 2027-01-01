@@ -6,20 +6,23 @@ enum FreezeFrameError: LocalizedError, Equatable {
     /// The asset has no file, or none with pictures.
     case noFootage
     case unreadableFrame
+    /// What the timeline shows can't be drawn.
+    case undrawable
     case unwritable
 
     var errorDescription: String? {
         switch self {
         case .noFootage: "The clip's footage can't be found."
         case .unreadableFrame: "The frame at the playhead can't be read from the clip's footage."
+        case .undrawable: "What the timeline shows at the playhead can't be drawn."
         case .unwritable: "The freeze frame's picture can't be written."
         }
     }
 }
 
 /// Makes the still a freeze frame plays (docs/timeline.md, "Freeze
-/// frames"): the frame of a video asset written to a PNG, kept with the
-/// project, and imported. `EditingProject.addFreezeFrame` puts it
+/// frames"): the frame of a video asset, or what a timeline shows, written
+/// to a PNG, kept with the project, and imported. `EditingProject.addFreezeFrame` puts it
 /// among the assets.
 enum FreezeFrameCapture {
     /// Where a freeze frame is kept for a project not saved yet, as
@@ -35,25 +38,106 @@ enum FreezeFrameCapture {
     static func capture(
         _ media: MediaClip, at sourceTime: CMTime, packageURL: URL?, unsaved: URL = unsavedFolder
     ) async throws -> MediaClip {
+        try await keepStill(named: fileName(for: media, at: sourceTime), packageURL: packageURL, unsaved: unsaved) { url in
+            try await write(media, at: sourceTime, to: url)
+        }
+    }
+
+    /// The picture `write` makes, kept with the project under `name` and
+    /// read as an asset to add.
+    private static func keepStill(
+        named name: String, packageURL: URL?, unsaved: URL, write: (URL) async throws -> Void
+    ) async throws -> MediaClip {
         let scratch = FileManager.default.temporaryDirectory
             .appending(path: "FreezeFrame-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let named = scratch.appending(path: fileName(for: media, at: sourceTime))
-        try await write(media, at: sourceTime, to: named)
+        let named = scratch.appending(path: name)
+        try await write(named)
         let kept = try await keep(named, packageURL: packageURL, unsaved: unsaved)
         var still = try MediaImporter.importStill(at: kept)
         still.name = kept.deletingPathExtension().lastPathComponent
         return still
     }
 
+    /// What `source` shows in `project`, as `capture(_:at:)` keeps a
+    /// video's frame. `copies` are the viewer's ProRes copies.
+    static func capture(
+        _ source: FreezeFrameSource, in project: EditingProject, copies: ViewerCopyIndex? = nil, packageURL: URL?, unsaved: URL = unsavedFolder
+    ) async throws -> MediaClip {
+        switch source {
+        case .footage(let target):
+            guard let media = project.mediaClip(id: target.assetID) else { throw FreezeFrameError.noFootage }
+            return try await capture(media, at: target.shownTime, packageURL: packageURL, unsaved: unsaved)
+        case .timeline(let id, let time):
+            guard let timeline = project.timeline(id: id) else { throw FreezeFrameError.undrawable }
+            // A pattern as a clip of it would be, over nothing.
+            let shown = project.showing(id)
+            return try await keepStill(
+                named: fileName(timeline.name, at: time, rate: timeline.frameRate), packageURL: packageURL, unsaved: unsaved
+            ) { url in
+                try await write(shown.timelineID, of: shown.project, at: time, copies: copies, keepsTransparency: timeline.isPattern, to: url)
+            }
+        case .shape(let clipID, let id, let time):
+            guard let timeline = project.timeline(id: id), let alone = project.showingAlone(clipID, in: id),
+                  let clip = project.clipAndLayer(clipID, in: id)?.clip
+            else { throw FreezeFrameError.undrawable }
+            let name = project.resolvedInfo(for: clip)?.name ?? "Shape"
+            return try await keepStill(
+                named: fileName(name, at: time, rate: timeline.frameRate), packageURL: packageURL, unsaved: unsaved
+            ) { url in
+                try await write(id, of: alone, at: time, copies: copies, keepsTransparency: true, to: url)
+            }
+        }
+    }
+
+    /// Writes what a timeline shows at `time` to a PNG at `url`, drawn by the
+    /// compositor as exports have it, at the timeline's frame
+    /// size and in its encoding.
+    static func write(
+        _ timelineID: UUID, of project: EditingProject, at time: CMTime, copies: ViewerCopyIndex?, keepsTransparency: Bool, to url: URL
+    ) async throws {
+        guard let timeline = project.timeline(id: timelineID) else { throw FreezeFrameError.undrawable }
+        func build(forPreview: Bool) async throws -> ComposedTimeline {
+            try await CompositionExporter.buildComposedTimeline(
+                for: project, timelineID: timelineID, forPreview: forPreview, viewerCopies: copies, keepsTransparency: keepsTransparency
+            )
+        }
+        let composed: ComposedTimeline
+        do {
+            // As an export has it: more exact than the viewer's 8 bits.
+            composed = try await build(forPreview: false)
+        } catch is CompositionError {
+            // A file or font missing somewhere on it stops an export, and
+            // the viewer draws the rest.
+            composed = try await build(forPreview: true)
+        }
+        guard composed.hasPictures, let drawing = composed.videoComposition(scaledBy: 1) else { throw FreezeFrameError.undrawable }
+        let generator = AVAssetImageGenerator(asset: composed.composition)
+        generator.videoComposition = drawing
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.dynamicRangePolicy = timeline.colorSpace.isHDR ? .matchSource : .forceSDR
+        let frame: CGImage
+        do {
+            frame = try await generator.image(at: time).image
+        } catch {
+            throw FreezeFrameError.undrawable
+        }
+        try writePNG(frame, in: colorSpace(of: timeline.colorSpace), to: url)
+    }
+
     /// "interview Freeze 00.01.02.03.png": the asset's name and the
     /// moment frozen, at the footage's own rate (dots, since the Finder
     /// shows a colon in a file name as a slash).
     static func fileName(for media: MediaClip, at sourceTime: CMTime) -> String {
-        let rate = media.frameRate > 0 ? media.frameRate : 30
-        let stamp = sourceTime.timecode(frameRate: rate).replacingOccurrences(of: ":", with: ".")
-        return "\(media.name) Freeze \(stamp).png"
+        fileName(media.name, at: sourceTime, rate: media.frameRate > 0 ? media.frameRate : 30)
+    }
+
+    private static func fileName(_ name: String, at time: CMTime, rate: Double) -> String {
+        let stamp = time.timecode(frameRate: rate).replacingOccurrences(of: ":", with: ".")
+        // A timeline's name or a title's can have what a file's can't.
+        return "\(name.replacingOccurrences(of: "/", with: "-").prefix(80)) Freeze \(stamp).png"
     }
 
     /// Writes the frame of `media` shown at `sourceTime` to a PNG at `url`.
@@ -80,7 +164,10 @@ enum FreezeFrameCapture {
         } catch {
             throw FreezeFrameError.unreadableFrame
         }
-        let space = colorSpace(of: media.colorSpace)
+        try writePNG(frame, in: colorSpace(of: media.colorSpace), to: url)
+    }
+
+    private static func writePNG(_ frame: CGImage, in space: CGColorSpace, to url: URL) throws {
         let context = CIContext(options: [.cacheIntermediates: false])
         do {
             try context.writePNGRepresentation(

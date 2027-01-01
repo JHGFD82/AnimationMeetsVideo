@@ -70,7 +70,7 @@ Chosen while writing this, and accepted by the owner.
 - **Moving, copying, color, on and off** treat it as one clip.
 - **Transitions** at its ends play on into further iterations, so a
   looped clip always has spare footage.
-- **Freeze Frame** cuts the loop as the Blade does.
+- **Freeze Frame** keeps the frame showing, in any iteration.
 - **Undoing a loop.** The clip's menu has **Break Apart Loop** (each
   iteration a clip) and **Remove Loop** (the first iteration alone).
 - **Nested timelines, patterns and animated pictures** can be looped.
@@ -186,7 +186,7 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
 - `slippedLoop` (built), from `resolvedSlip`: `loop.start`, the trims and
   the keyframes move together, up to the ends of the footage.
 - `splitClip` (built) makes a half that is within one iteration an
-  ordinary clip, for the Blade and Freeze Frame alike.
+  ordinary clip.
 - `resolvedLoopRetime` (built, `Model/ClipLoopRetiming.swift`), from
   `resolvedRetime`: `ClipRetime` works out the speed of one iteration of
   each whole number of frames, and the length whose dragged edge is

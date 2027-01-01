@@ -65,6 +65,7 @@ extension EditingProject {
             clips[index].previousPaths.append(old)
             // Another picture isn't the frame that was frozen.
             clips[index].frozenFrom = nil
+            clips[index].isFreezeFrame = false
         }
         // Pointing back at an earlier file takes it off the list of earlier files.
         clips[index].previousPaths.removeAll { $0 == newURL.path }

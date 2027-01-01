@@ -182,8 +182,9 @@ import Testing
         #expect(!state(timeline, at: 1, freezable: [clip]).canFreezeFrame)
         #expect(!state(timeline, at: 12, freezable: [clip]).canFreezeFrame)
         #expect(!state(timeline, at: 5).canFreezeFrame)
-        #expect(!state(timeline, clips: [UUID()], at: 5, freezable: [clip]).canFreezeFrame)
-        #expect(!state(timeline, at: 5, locked: [clip], freezable: [clip]).canFreezeFrame)
+        // All that shows is kept, whatever is selected or open in a designer.
+        #expect(state(timeline, clips: [UUID()], at: 5, freezable: [clip]).canFreezeFrame)
+        #expect(state(timeline, at: 5, locked: [clip], freezable: [clip]).canFreezeFrame)
         #expect(state(timeline, at: nil, freezable: [clip]).canFreezeFrame)
     }
 }

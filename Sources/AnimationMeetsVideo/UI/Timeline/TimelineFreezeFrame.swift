@@ -1,59 +1,74 @@
 import CoreMedia
 import SwiftUI
 
-// Add Freeze Frame (⌥F), from the Clip menu: see docs/timeline.md,
-// "Freeze frames".
+// Add Freeze Frame (⌥F), from the Clip menu and a clip's own: see
+// docs/timeline.md, "Freeze frames".
 extension TimelineView {
-    /// The clips on this timeline that play video footage, which a freeze
-    /// frame can be made from.
-    var freezableClipIDs: Set<UUID> {
-        let videos = Set(project.clips.filter { $0.kind == .video }.map(\.id))
-        var ids = Set<UUID>()
-        for layer in timeline.layers {
-            for clip in layer.clips where clip.streams != .audio {
-                if case .media(let assetID) = clip.source, videos.contains(assetID) { ids.insert(clip.id) }
-            }
-        }
-        return ids
-    }
+    /// The clips on this timeline that show something, where a freeze frame
+    /// can be made.
+    var freezableClipIDs: Set<UUID> { Set(project.freezableClips(in: timeline).map(\.id)) }
 
-    /// Keeps the frame at the playhead of the clip of video there
-    /// (`EditingProject.freezeFrameTarget`, picking among the selected
-    /// clips as a split at the playhead does) as a still in Assets, picked
-    /// and scrolled to. The timeline stays as it is. False when there is no clip to freeze. A failure
-    /// to read or keep the frame is shown in an alert.
+    /// Keeps all that the timeline shows at the playhead
+    /// (`EditingProject.freezeFrameSource`) as a still in Assets, picked and
+    /// scrolled to. The timeline stays as it is. With `clipID`, keeps that
+    /// clip alone. False, saying why, where there is nothing to keep. A
+    /// failure to draw or keep the frame is shown in an alert.
     @discardableResult
-    func addFreezeFrame() -> Bool {
-        var chosen = groupSelection
-        if chosen.isEmpty, let selection, selection.timelineID == timelineID { chosen = [selection.timelineClipID] }
-        guard let target = project.freezeFrameTarget(
-            in: timelineID, at: livePlayheadTime, selected: chosen, locked: projectState?.lockedClipIDs ?? []
-        ), let media = project.mediaClip(id: target.assetID) else {
+    func addFreezeFrame(ofClip clipID: UUID? = nil) -> Bool {
+        let time = livePlayheadTime
+        let found = if let clipID {
+            project.freezeFrameSource(ofClip: clipID, in: timelineID, at: time)
+        } else {
+            project.freezeFrameSource(in: timelineID, at: time)
+        }
+        guard let source = found else {
+            RefusalNotice.shared.tell(clipID == nil
+                ? "Nothing shows at the playhead to make a freeze frame of."
+                : "The playhead isn\u{2019}t on this clip. Put it on the frame to keep.")
             return false
         }
+        FreezeFrames.add(packageURL: renderer?.packageURL, edit: { [host] edit in host.dispatch(.editProject(edit)) }) { [project, copies = renderer?.viewerCopies.index] packageURL in
+            try await FreezeFrameCapture.capture(source, in: project, copies: copies, packageURL: packageURL)
+        } adding: { project, still in
+            if case .footage(let target) = source { return project.addFreezeFrame(still, of: target) }
+            project.addFreezeFrame(still)
+            return true
+        } failed: {
+            freezeFrameError = $0
+        }
+        return true
+    }
+}
+
+/// Makes a freeze frame's still, puts it in the project, and has the browser
+/// show it, for the timeline and the scene splitter.
+@MainActor
+enum FreezeFrames {
+    static func add(
+        packageURL: URL?, edit: @escaping (@escaping (inout EditingProject) -> Void) -> Void,
+        making make: @escaping (URL?) async throws -> MediaClip,
+        adding add: @escaping (inout EditingProject, MediaClip) -> Bool, failed: @escaping (String) -> Void
+    ) {
         // Where the package is now, followed if it was moved (F123).
-        let packageURL = ProjectSession.packageNow(renderer?.packageURL)
+        let packageURL = ProjectSession.packageNow(packageURL)
         Task {
             do {
-                let still = try await FreezeFrameCapture.capture(media, at: target.shownTime, packageURL: packageURL)
+                let still = try await make(packageURL)
                 var added = false
-                host.dispatch(.editProject { added = $0.addFreezeFrame(still, of: target) })
+                edit { added = add(&$0, still) }
                 guard added else {
                     // Nothing uses the picture just kept for it.
                     if let url = still.url { try? FileManager.default.removeItem(at: url) }
-                    freezeFrameError = "The video was removed from the project while its frame was being read."
-                    return
+                    return failed("The video was removed from the project while its frame was being read.")
                 }
-                // Once the browser has the project with it.
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(
-                        name: .revealInBrowser, object: MediaPiece(assetID: still.id, start: .zero, end: still.duration)
-                    )
-                }
+                // The browser may have the project with it only later, and
+                // waits for it (`BrowserPanel`).
+                NotificationCenter.default.post(
+                    name: .revealInBrowser, object: MediaPiece(assetID: still.id, start: .zero, end: still.duration)
+                )
             } catch {
-                freezeFrameError = ErrorAdvice.sentence(for: error)
+                failed(ErrorAdvice.sentence(for: error))
             }
         }
-        return true
     }
 }

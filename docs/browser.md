@@ -607,6 +607,16 @@ dragged shows what is there. A lazy stack guessed the height of what it
 hadn't drawn: on a long list the bar's range jumped by a third as it went,
 and the bottom stayed blank until it was scrolled again.
 
+## Freeze frames
+
+**Built.** Stills made by Add Freeze Frame (`MediaClip.isFreezeFrame`, saved
+with the project) are listed after all other media under **Freeze Frames**,
+which closes as a series' heading does, in the order the list is sorted in,
+and whatever series their file info gives. One whose file is replaced is a
+picture like any other, and is listed with them. One just made is picked
+and pointed out there; its heading is opened for it, and the filter cleared
+if it hides it.
+
 ## Dragging
 
 Timelines drag as clips do, from either layout of the Timelines tab: a

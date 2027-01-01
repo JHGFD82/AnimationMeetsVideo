@@ -1564,41 +1564,48 @@ stalled (code-review-notes.md, F138).
 
 ## Freeze frames
 
-**Built** (`EditingProject.freezeFrameTarget` and `addFreezeFrame` in
+**Built** (`EditingProject.freezeFrameSource` and `addFreezeFrame` in
 `Model/FreezeFrames.swift`, `FreezeFrameCapture` in `Project/`). Clip >
-Add Freeze Frame (⌥F, as in Final Cut) keeps the frame at the playhead as
-a still in Assets:
+Add Freeze Frame (⌥F, as in Final Cut) keeps what the timeline shows at the
+playhead as a still in Assets:
 
-- **Which clip.** A clip playing video footage at the playhead's frame,
-  from its first frame up to its end: among the selected clips when any
-  are selected (as Split at the playhead picks), otherwise the one on the
-  topmost layer. Sound, stills, shapes, adjustments and nested timelines
-  can't be frozen, nor a clip open in the motion designer.
-- **Which frame.** The one the timeline shows there
-  (`shownSourceTime`, see [Which source frame a timeline frame
-  shows](#which-source-frame-a-timeline-frame-shows)), so a retimed or
-  backwards clip freezes the picture on screen, read from the asset's
-  file at its alignment offset.
+- **All that shows.** Every layer, with effects, masks, transitions, shapes,
+  nested timelines and adjustments, whatever is selected and whichever tool
+  or panel is in use. It is drawn as the viewer draws it, at the timeline's
+  full frame size. It is off only where nothing shows.
+- **Plain footage.** Where one clip of video is all that shows, with nothing
+  done to it, the frame is read from its file instead, at the file's own
+  size, and the still goes on knowing which frame it is. It is the frame the
+  timeline shows there (`shownSourceTime`, see [Which source frame a
+  timeline frame shows](#which-source-frame-a-timeline-frame-shows)), for a
+  retimed, backwards or looped clip too.
+- **One clip.** Add Freeze Frame of Clip, in the menu of a clip, keeps that
+  clip alone at the playhead, without its effects or the other layers: the
+  frame of its video, all that a nested timeline shows, or its shapes and
+  text over nothing. With the playhead off the clip, a note says so.
+- **In the scene splitter** ⌥F keeps the frame its picture shows
+  ([scene-cuts.md](scene-cuts.md)).
 - **A still.** The frame is written to a PNG, 16 bits a channel, in the
-  footage's own encoding (Rec. 709, PQ or HLG), and imported as a still
-  ([graphic-layers.md](graphic-layers.md#stills)), so it draws, exports,
-  trims and is replaced as any still. It is named for its asset and the
-  moment, "interview Freeze 00.01.02.03.png", and kept in the package's
-  `Media/`, or for a project not saved yet in
-  `~/Pictures/Animation Meets Video/Freeze Frames`, as recordings are
-  kept in `~/Music`. The image generator tags SDR frames with CoreMedia's
-  own Rec. 709 space, whose curve isn't CoreGraphics'; the values are
-  kept as they are and tagged as the timeline's encoding, since the
-  compositor draws encoded values. Converting them drew a frame at 45 as
-  64. HDR frames are read with the generator matching the source; that
-  path has no test with HDR footage yet.
-- **Where it goes.** Into the project's assets, where the browser picks it
-  and scrolls to it, ready to be dragged in. The timeline stays as it is.
-  It used to go in at the playhead for 2 seconds, which moved everything
-  after it on the layer later. It has none of the clip's effects.
-- **Its subject.** The still remembers which frame of which video it is
-  (`MediaClip.frozenFrom`, saved with the project), so a Subject Mask on
-  it cuts as it does on the clip
+  footage's or timeline's own encoding (Rec. 709, PQ or HLG), and imported
+  as a still ([graphic-layers.md](graphic-layers.md#stills)), so it draws,
+  exports, trims and is replaced as any still. It is named for its asset or
+  timeline and the moment, "interview Freeze 00.01.02.03.png", and kept in
+  the package's `Media/`, or for a project not saved yet in
+  `~/Pictures/Animation Meets Video/Freeze Frames`, as recordings are kept
+  in `~/Music`. The image generator tags SDR frames with CoreMedia's own
+  Rec. 709 space, whose curve isn't CoreGraphics'; the values are kept as
+  they are and tagged as the timeline's encoding, since the compositor draws
+  encoded values. Converting them drew a frame at 45 as 64. HDR frames are
+  read with the generator matching the source; that path has no test with
+  HDR footage yet.
+- **Where it goes.** Into the project's assets, under Freeze Frames
+  ([browser.md](browser.md#freeze-frames)), where the browser picks it and
+  scrolls to it, ready to be dragged in. The timeline stays as it is. It
+  used to go in at the playhead for 2 seconds, which moved everything after
+  it on the layer later.
+- **Its subject.** A still of plain footage remembers which frame of which
+  video it is (`MediaClip.frozenFrom`, saved with the project), so a Subject
+  Mask on it cuts as it does on the clip
   ([subject-mask.md](subject-mask.md#freeze-frames)).
 - **Undo** names it "Add Freeze Frame of …". The frame is read before the
   edit is made; if the video has left the project by then, nothing is added,

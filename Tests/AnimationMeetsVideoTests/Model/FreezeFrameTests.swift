@@ -77,6 +77,84 @@ import Testing
         other.url = URL(filePath: "/other.png")
         project.replaceMedia(id: still.id, with: other, offset: .zero)
         #expect(project.mediaClip(id: still.id)?.frozenFrom == nil)
+        #expect(project.mediaClip(id: still.id)?.isFreezeFrame == false)
+    }
+
+    /// One plain clip gives its file's own frame; with anything over it or
+    /// done to it, all the timeline shows is kept.
+    @Test func whatIsKeptIsWhatShows() throws {
+        let (plain, layer, first, second) = try Self.twoClips()
+        let tl = plain.rootTimelineID, at = Self.seconds(1)
+        func keeps(_ project: EditingProject, at time: CMTime = at) -> FreezeFrameSource? { project.freezeFrameSource(in: tl, at: time) }
+        func isFootage(_ source: FreezeFrameSource?) -> Bool { if case .footage = source { true } else { false } }
+        #expect(isFootage(keeps(plain)))
+        // Between the clips, and past them, nothing shows.
+        #expect(keeps(plain, at: CMTime(value: 9, timescale: 2)) == nil)
+        #expect(keeps(plain, at: Self.seconds(7)) == nil)
+
+        var covered = plain
+        let over = covered.importClip(Self.still(), intoTimeline: tl)
+        let still = try #require(over)
+        #expect(keeps(covered) == .timeline(tl, time: at))
+        covered.editClip(still.clipID, in: tl) { $0.enabled = false }
+        #expect(isFootage(keeps(covered)))
+        covered.updateLayer(layer, in: tl) { $0.isHidden = true }
+        #expect(keeps(covered) == nil)
+
+        var effected = plain
+        effected.editClip(first, in: tl) { $0.effects = [Effect(kind: .transform)] }
+        #expect(keeps(effected) == .timeline(tl, time: at))
+        effected.editClip(first, in: tl) { $0.effects[0].enabled = false }
+        #expect(isFootage(keeps(effected)))
+        effected.editClip(second, in: tl) { $0.effects = [Effect(kind: .transform)] }
+        #expect(isFootage(keeps(effected)))
+    }
+
+    /// Every iteration of a looped clip shows its footage again, and a
+    /// freeze frame is of the frame showing, down to loops of one frame.
+    @Test(arguments: [24, 6, 1]) func aLoopedClipFreezesInAnyIteration(length: Int64) throws {
+        var project = EditingProject.empty
+        let tl = project.rootTimelineID
+        let made = project.importClip(Self.video(), intoTimeline: tl)
+        let placed = try #require(made)
+        func frames(_ value: Int64) -> CMTime { CMTime(value: value, timescale: 24) }
+        project.trimClipEnd(placed.clipID, in: tl, layer: placed.layerID, to: frames(length))
+        project.loopClip(placed.clipID, in: tl, layer: placed.layerID, edge: .trailing, to: frames(length * 5))
+        let clip = try #require(project.clipAndLayer(placed.clipID, in: tl)?.clip)
+        #expect(clip.loop != nil)
+        for frame in 0..<length * 5 {
+            guard case .footage(let target) = project.freezeFrameSource(in: tl, at: frames(frame)) else {
+                Issue.record("nothing to freeze at frame \(frame)")
+                return
+            }
+            #expect(target.shownTime == frames(frame % length), "frame \(frame)")
+            let alone = project.freezeFrameSource(ofClip: placed.clipID, in: tl, at: frames(frame))
+            #expect(alone == .footage(target))
+        }
+    }
+
+    /// A clip's own menu keeps that clip, whatever is over it.
+    @Test func aClipsOwnMenuKeepsItAlone() throws {
+        var (project, _, first, _) = try Self.twoClips()
+        let tl = project.rootTimelineID, at = Self.seconds(1)
+        let over = project.importClip(Self.video("over"), intoTimeline: tl)
+        let top = try #require(over)
+        project.editClip(first, in: tl) { $0.effects = [Effect(kind: .transform)] }
+        guard case .footage(let target) = project.freezeFrameSource(ofClip: first, in: tl, at: at) else {
+            Issue.record("no footage")
+            return
+        }
+        #expect(target.clipID == first)
+        #expect(project.freezeFrameSource(ofClip: first, in: tl, at: Self.seconds(6)) == nil)
+
+        let nesting = project.nestClips([top.clipID], in: tl, named: "Inside")
+        let made = try #require(nesting)
+        let nested = made.timelineID
+        let clip = try #require(project.clipAndLayer(made.clipID, in: tl)?.clip)
+        #expect(project.canFreeze(clip))
+        #expect(project.freezeFrameSource(ofClip: clip.id, in: tl, at: at) == .timeline(nested, time: at))
+        // A still is one already.
+        #expect(!project.canFreeze(TimelineClip(source: .media(Self.still().id), startOffset: .zero, trimStart: .zero, trimEnd: at)))
     }
 
     @Test func picksTheSelectedClipElseTheTopmost() throws {

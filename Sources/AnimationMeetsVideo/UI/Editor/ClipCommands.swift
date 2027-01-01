@@ -159,7 +159,8 @@ struct ClipMenuItems: View {
             Button("Split All Clips") { activePanel.fromTimeline { actions?.splitAllAtPlayhead() } }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(!offers(\.canSplitAll))
-            Button("Add Freeze Frame") { activePanel.fromTimeline { actions?.addFreezeFrame() } }
+            // Whichever panel has the keys: it changes nothing there.
+            Button("Add Freeze Frame") { actions?.addFreezeFrame() }
                 .keyboardShortcut("f", modifiers: .option)
                 .disabled(!offers(\.canFreezeFrame))
             Menu("Ease Keyframes") {

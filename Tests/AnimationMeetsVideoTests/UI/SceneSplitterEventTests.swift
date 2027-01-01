@@ -107,6 +107,21 @@ struct SceneSplitterEventTests {
         #expect(splitter.skimming == nil)
     }
 
+    /// ⌥F keeps the frame the picture shows: the marker's, or the one
+    /// skimmed to.
+    @Test func optionFKeepsTheFrameShown() async throws {
+        let opened = try await opened(), splitter = opened.splitter, harness = opened.harness
+        defer { splitter.close() }
+        var kept: [(String, Double)] = []
+        splitter.onFreezeFrame = { kept.append(($0.name, $1.seconds)) }
+        harness.key(code: 3, characters: "f", flags: .option)
+        harness.mouse(.mouseMoved, at: strip(0.5))
+        harness.key(code: 3, characters: "f", flags: .option)
+        #expect(kept.map(\.0) == ["Skate", "Skate"])
+        #expect(kept.first?.1 == 0)
+        #expect(abs((kept.last?.1 ?? -1) - 5) < 0.1)
+    }
+
     /// The timeline behind the splitter hears nothing of a pointer over it:
     /// it skimmed under it, in the viewer and on the external display.
     @Test func theTimelineUnderItIsLeftAlone() async throws {

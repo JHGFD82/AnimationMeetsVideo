@@ -175,6 +175,9 @@ extension ClipBlockView {
                 Button("Open in transition designer") { handlers.onDesignTransition(nil) }
             }
         }
+        if let onAddFreezeFrame = handlers.onAddFreezeFrame {
+            Button("Add freeze frame of clip", action: onAddFreezeFrame)
+        }
         if let onMotionDesign = handlers.onMotionDesign {
             Button(model.isInGroup ? "Open selection in motion designer" : "Open in motion designer", action: onMotionDesign)
         }

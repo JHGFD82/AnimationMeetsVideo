@@ -829,6 +829,7 @@ extension TimelineView {
                             motionDesign?.open(clips: ids, in: timelineID, of: project)
                         },
                         onMaskDesign: { clipID in graphs?.openMaskDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
+                        onAddFreezeFrame: { clipID in addFreezeFrame(ofClip: clipID) },
                         onDesignEffect: { kind, clipID in graphs?.openEffectDesigner(kind, KeyframeDesignerKey(timelineID: timelineID, clipID: clipID)) },
                         onDesignTransition: { clipID, edge in
                             graphs?.openTransitionDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: clipID), edge: edge)

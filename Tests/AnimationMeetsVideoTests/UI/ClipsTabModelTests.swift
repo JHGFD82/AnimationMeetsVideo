@@ -172,6 +172,43 @@ enum ClipsTabFixtures {
         #expect(none.clips.map(\.id) == [other.id, loose.id])
     }
 
+    /// Freeze frames are listed after everything else under a heading of
+    /// their own, whether or not the files are in series, and closing it
+    /// puts them away.
+    @Test func freezeFramesAreListedByThemselves() {
+        var freeze = F.clip("b Freeze", .image, frameRate: 0)
+        freeze.isFreezeFrame = true
+        // Given its video's series in the info editor, it stays there.
+        freeze.info = MediaInfo(series: "Show", season: 1, episode: 1)
+        let loose = F.clip("z", .audio, frameRate: 0)
+        var episode = F.clip("d", .audio, frameRate: 0)
+        episode.info = MediaInfo(series: "Show", season: 1, episode: 1)
+        func titles(_ snapshot: ClipsTabModel.Snapshot) -> [String] {
+            ClipsTabModel.lines(snapshot: snapshot, used: [:]) {
+                FilmstripLayout(duration: $0.seconds, interval: .all, cellSize: CGSize(width: 96, height: 54), width: 300)
+            }.compactMap { line in
+                switch line {
+                case .group(let group): group.title
+                case .strip(let entry, _, _, _), .title(let entry, _): entry.clip.name
+                case .grid(let cells): cells.first?.entry.clip.name
+                default: nil
+                }
+            }
+        }
+        let plain = ClipsTabModel.makeSnapshot(clips: [freeze, loose], sort: .name, tracks: [:]) { _, _ in nil }
+        #expect(!plain.groupsBySeries)
+        #expect(plain.clips.map(\.id) == [loose.id, freeze.id])
+        #expect(titles(plain).filter { $0 == "Freeze Frames" }.count == 1)
+        #expect(titles(plain).last == "b Freeze")
+        let line = ClipsTabModel.LineID.group(ClipsTabModel.freezeFramesKey)
+        #expect(plain.itemsUnder[line]?.map(\.assetID) == [freeze.id])
+
+        let mixed = ClipsTabModel.makeSnapshot(clips: [freeze, loose, episode], sort: .added, tracks: [:]) { _, _ in nil }
+        #expect(mixed.clips.map(\.id) == [episode.id, loose.id, freeze.id])
+        #expect(titles(mixed).filter { ["Show", "S01", "Not in a Series", "Freeze Frames"].contains($0) }
+            == ["Show", "S01", "Not in a Series", "Freeze Frames"])
+    }
+
     /// A file's info button opens the editor on every file selected when
     /// the file is one of them, a video counting by any scene of it, and
     /// on the file alone when it isn't.

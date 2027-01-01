@@ -210,6 +210,8 @@ struct LayerClipRow: View {
     /// Opens the motion designer on a clip, with the clips picked with it.
     let onMotionDesign: (UUID) -> Void
     let onMaskDesign: (UUID) -> Void
+    /// Keeps a clip's frame at the playhead as a still.
+    var onAddFreezeFrame: (UUID) -> Void = { _ in }
     /// Opens the Text Designer, or another that works on one effect.
     var onDesignEffect: (EffectDesignerKind, UUID) -> Void = { _, _ in }
     /// Opens the Transition Designer on a clip's transition: the one at an
@@ -646,7 +648,8 @@ struct LayerClipRow: View {
             attachToMusic: tiesToMusic,
             setMusicPoint: tiesToMusic,
             motionDesign: offersMotionDesign(for: clip),
-            conformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)) != nil
+            conformTimeline: conformAction(for: clip, info: project.resolvedInfo(for: clip)) != nil,
+            addFreezeFrame: project.canFreeze(clip)
         )
     }
 
@@ -736,6 +739,7 @@ struct LayerClipRow: View {
             onSetMusicPoint: !tiesToMusic ? nil : { time in onAttachToMusic(clip.id, time) },
             onMotionDesign: !offersMotionDesign(for: clip) ? nil : { onMotionDesign(clip.id) },
             onMaskDesign: project.hasEffectStack(clip) ? { onMaskDesign(clip.id) } : nil,
+            onAddFreezeFrame: project.canFreeze(clip) ? { onAddFreezeFrame(clip.id) } : nil,
             effectDesigners: project.hasEffectStack(clip) ? EffectDesignerKind.offered(for: clip) : [],
             onDesignEffect: { onDesignEffect($0, clip.id) },
             onDesignTransition: { onDesignTransition(clip.id, $0) },

@@ -844,7 +844,7 @@ struct ClipsTab: View {
             // and close over its first file, and further from the file
             // of the season before.
             groupHeading(group, picked: picked, snapshot: snapshot)
-                .padding(.top, group.level == .series ? Design.Space.rail : rule == nil ? Design.Space.close : Design.Space.group)
+                .padding(.top, group.isOutermost ? Design.Space.rail : rule == nil ? Design.Space.close : Design.Space.group)
         case .heading(let clip, let count):
             heading(
                 clip, sceneCount: count, shown: snapshot.listed[clip.id]?.count ?? count,
@@ -1157,10 +1157,11 @@ struct ClipsTab: View {
     ) -> some View {
         let credits: CreditsKind? = if case .credits(let kind) = group.level { kind } else { nil }
         let count = credits == nil ? group.assetIDs.count : group.credits.count
-        let unit = credits?.name.lowercased() ?? "file"
+        let isFreezes = group.level == .freezeFrames
+        let unit = credits?.name.lowercased() ?? (isFreezes ? "freeze frame" : "file")
         let countText = count == 1 ? "1 \(unit)" : "\(count) \(unit)s"
         let held = credits == nil ? "Files" : "Scenes"
-        let isSeries = group.level == .series
+        let isSeries = group.isOutermost
         let series = group.credits.first?.source.info.series ?? snapshot.clips.first { $0.id == group.assetIDs.first }?.info.series
         let named = isSeries ? group.title : "\(group.title) of \(series ?? "")"
         let line = LineID.group(group.key)
@@ -1173,9 +1174,9 @@ struct ClipsTab: View {
         }
         return HStack(alignment: .firstTextBaseline, spacing: ClipsTabModel.chevronGap) {
             DisclosureChevron(
-                isExpanded: isOpen, label: credits == nil ? "Files of \(named)" : named,
-                help: (isOpen ? "Hide " : "Show ") + (credits == nil ? "the files of \(named)" : named)
-                    + (isSeries ? "; with Option, of every series" : "; with Option, all seasons, openings and endings"),
+                isExpanded: isOpen, label: credits == nil && !isFreezes ? "Files of \(named)" : named,
+                help: (isOpen ? "Hide " : "Show ") + (isFreezes ? "the freeze frames" : credits == nil ? "the files of \(named)" : named)
+                    + (isFreezes ? "" : isSeries ? "; with Option, of every series" : "; with Option, all seasons, openings and endings"),
                 toggleAll: { toggleAll(like: line) }, action: toggle
             )
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
@@ -1213,10 +1214,12 @@ struct ClipsTab: View {
         .contextMenu {
             Button("Select \(countText.capitalized)") { pick([]) }
             Button(isOpen ? "Hide \(held)" : "Show \(held)", action: toggle)
-            Button((isOpen ? "Hide" : "Show") + (isSeries ? " Files of All Series" : " All Seasons, Openings and Endings")) {
-                toggleAll(like: line)
+            if !isFreezes {
+                Button((isOpen ? "Hide" : "Show") + (isSeries ? " Files of All Series" : " All Seasons, Openings and Endings")) {
+                    toggleAll(like: line)
+                }
             }
-            if credits == nil {
+            if credits == nil, !isFreezes {
                 Divider()
                 Button(count > 1 ? "Edit Info of \(countText.capitalized)…" : "Edit Info…", action: editFiles)
                 Button("Read Episodes from Names") { readEpisodes(fromNamesOf: group.assetIDs) }
@@ -1229,7 +1232,7 @@ struct ClipsTab: View {
         .accessibilityHint("Selects its \(held.lowercased())")
         .accessibilityAction { pick([]) }
         .accessibilityAction(named: isOpen ? "Hide \(held)" : "Show \(held)", toggle)
-        .accessibilityActions { if credits == nil { Button("Edit Info", action: editFiles) } }
+        .accessibilityActions { if credits == nil, !isFreezes { Button("Edit Info", action: editFiles) } }
     }
 
     /// A click on a video's name: picks every scene of it listed, as

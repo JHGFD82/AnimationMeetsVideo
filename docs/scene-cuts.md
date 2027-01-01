@@ -423,7 +423,8 @@ strip run edge to edge along its bottom.
   frame (ten with Shift), ↑ and ↓ to the previous or next cut, Return picks
   the marker's scene (Shift and Command as clicks), Space plays from
   the pointer when it is over the strip, or else from the marker, and
-  pauses, S splits, M merges, = and - zoom, Escape closes, and Option with
+  pauses, S splits, M merges, ⌥F (or the button beside the time) keeps the
+  frame shown as a [freeze frame](timeline.md#freeze-frames), = and - zoom, Escape closes, and Option with
   the arrows moves the popover. VoiceOver reads
   the strip as one adjustable element (a frame a step) with the picks,
   Split, Merge, the cut jumps and zoom as actions.

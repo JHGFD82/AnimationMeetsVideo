@@ -31,8 +31,91 @@ struct FreezeFrameTarget: Equatable {
     var shownTime: CMTime
 }
 
+/// What a freeze frame is made of.
+enum FreezeFrameSource: Equatable {
+    /// A frame of a video file, as it is in the file.
+    case footage(FreezeFrameTarget)
+    /// All that a timeline shows at a time, drawn as the viewer draws it.
+    case timeline(UUID, time: CMTime)
+    /// The shapes or text of one clip, drawn by themselves where they are
+    /// on their timeline, around them nothing.
+    case shape(UUID, in: UUID, time: CMTime)
+}
+
 extension EditingProject {
-    /// The clip Add Freeze Frame acts on with the playhead at `time`: of
+    /// The clips of a timeline that show something, which a freeze frame of
+    /// it can be made where any is: all but adjustments, which have no
+    /// picture of their own, sound, and clips turned off or hidden.
+    func freezableClips(in timeline: Timeline) -> [TimelineClip] {
+        timeline.layers.filter { !$0.isHidden && !$0.isAdjustment }.flatMap(\.clips).filter { clip in
+            clip.enabled && clip.source != .adjustment && playsVideo(clip)
+        }
+    }
+
+    /// What Add Freeze Frame keeps with the playhead at `time`: everything
+    /// the timeline shows there, whatever is selected. Where that is one
+    /// clip's footage and nothing done to it, the frame of its file, at the
+    /// file's own size, which a Subject Mask still knows. Nil where nothing
+    /// shows.
+    func freezeFrameSource(in timelineID: UUID, at time: CMTime) -> FreezeFrameSource? {
+        guard let timeline = timeline(id: timelineID) else { return nil }
+        let frame = timeline.snappedToFrame(time)
+        let shown = freezableClips(in: timeline).filter { $0.startOffset <= frame && frame < $0.endOffset }
+        guard let first = shown.first else { return nil }
+        if shown.count == 1, showsFootageAlone(first, at: frame, in: timeline),
+           let target = freezeFrameTarget(in: timelineID, at: frame, selected: [first.id]) {
+            return .footage(target)
+        }
+        return .timeline(timelineID, time: frame)
+    }
+
+    /// Whether `clip`'s picture at `frame` is its file's, with nothing done
+    /// to it: no effects, mask, blended frames or trails, nor a transition
+    /// that could be on there, and nothing adjusting the layer.
+    private func showsFootageAlone(_ clip: TimelineClip, at frame: CMTime, in timeline: Timeline) -> Bool {
+        guard timeline.pattern == nil, let layer = timeline.layers.first(where: { $0.clips.contains { $0.id == clip.id } }), layer.mask == nil,
+              !timeline.layers.contains(where: { $0.isAdjustment && !$0.isHidden && $0.clips.contains { $0.enabled && $0.startOffset <= frame && frame < $0.endOffset } })
+        else { return false }
+        // Transitions on a cut run on into the clip beside them.
+        let near = layer.clips.filter { $0.id == clip.id || $0.endOffset == clip.startOffset || $0.startOffset == clip.endOffset }
+        return !clip.effects.contains(where: \.enabled) && clip.shutter == ClipShutter()
+            && clip.time.frameBlending == .off && clip.time.echo == nil
+            && near.allSatisfy { $0.transitionIn == nil && $0.transitionOut == nil }
+    }
+
+    /// What Add Freeze Frame in the menu of a clip keeps with the playhead
+    /// at `time`: that clip alone, without its effects, so the still can be
+    /// given them or others. Nil with the playhead off it, or for a clip
+    /// with nothing to freeze (`canFreeze`).
+    func freezeFrameSource(ofClip clipID: UUID, in timelineID: UUID, at time: CMTime) -> FreezeFrameSource? {
+        guard let timeline = timeline(id: timelineID), let clip = clipAndLayer(clipID, in: timelineID)?.clip, canFreeze(clip) else { return nil }
+        let frame = timeline.snappedToFrame(time)
+        guard clip.startOffset <= frame, frame < clip.endOffset else { return nil }
+        switch clip.source {
+        case .media:
+            return freezeFrameTarget(in: timelineID, at: frame, selected: [clipID]).map(FreezeFrameSource.footage)
+        case .timeline(let nestedID):
+            guard let nested = self.timeline(id: nestedID) else { return nil }
+            let source = clip.shownSourceTime(atTimelineTime: frame, frame: timeline.frameDuration)
+            guard let shown = sourceFold(of: clip).map({ $0.time(source) }) ?? source else { return nil }
+            let last = CMTimeMaximum(.zero, CMTimeSubtract(nested.duration, nested.frameDuration))
+            return .timeline(nestedID, time: nested.snappedToFrame(CMTimeMinimum(CMTimeMaximum(.zero, shown), last)))
+        case .graphic:
+            return .shape(clipID, in: timelineID, time: frame)
+        case .adjustment:
+            return nil
+        }
+    }
+
+    /// Whether a freeze frame can be made of `clip` by itself: video,
+    /// a nested timeline or shapes. A still is one already.
+    func canFreeze(_ clip: TimelineClip) -> Bool {
+        guard clip.source != .adjustment, playsVideo(clip) else { return false }
+        if case .media(let id) = clip.source { return mediaClip(id: id)?.kind == .video }
+        return true
+    }
+
+    /// The clip whose footage a freeze frame is made from with the playhead at `time`: of
     /// the clips that play footage from a video file at that frame, a
     /// selected one when `selected` names any (as a split at the playhead
     /// picks), otherwise the one on the topmost layer. A clip open in the
@@ -58,6 +141,15 @@ extension EditingProject {
         return nil
     }
 
+    /// Adds `still`, a picture of what a timeline showed, to the project's
+    /// assets.
+    mutating func addFreezeFrame(_ still: MediaClip) {
+        guard still.kind == .image, mediaClip(id: still.id) == nil else { return }
+        var still = still
+        still.isFreezeFrame = true
+        addMedia(still)
+    }
+
     /// Adds `still`, the frame `target` names, to the project's assets,
     /// knowing which frame of which video it is. No timeline changes: a
     /// held frame put in pushed all that came after it later, and where it
@@ -67,9 +159,16 @@ extension EditingProject {
     /// project since the frame was read.
     @discardableResult
     mutating func addFreezeFrame(_ still: MediaClip, of target: FreezeFrameTarget) -> Bool {
-        guard still.kind == .image, mediaClip(id: target.assetID) != nil, mediaClip(id: still.id) == nil else { return false }
+        addFreezeFrame(still, from: FrozenFrame(assetID: target.assetID, time: target.shownTime))
+    }
+
+    /// The same of a frame picked in the scene splitter, on no timeline.
+    @discardableResult
+    mutating func addFreezeFrame(_ still: MediaClip, from frame: FrozenFrame) -> Bool {
+        guard still.kind == .image, mediaClip(id: frame.assetID) != nil, mediaClip(id: still.id) == nil else { return false }
         var still = still
-        still.frozenFrom = FrozenFrame(assetID: target.assetID, time: target.shownTime)
+        still.frozenFrom = frame
+        still.isFreezeFrame = true
         addMedia(still)
         return true
     }

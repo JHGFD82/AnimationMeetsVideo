@@ -63,6 +63,9 @@ struct MediaClip: Identifiable, Equatable {
     /// subject a Subject Mask on it cuts to (`FreezeFrames.swift`). Gone
     /// once the still is replaced by another picture.
     var frozenFrom: FrozenFrame?
+    /// Made by Add Freeze Frame, so the browser lists it with the others
+    /// (Freeze Frames). Gone too once it is another picture.
+    var isFreezeFrame = false
 
     /// What the asset is called everywhere: its given name, or with none
     /// its episode ("Episode 5"), or "Untitled". Setting it gives it.
@@ -94,6 +97,7 @@ struct MediaClip: Identifiable, Equatable {
         previousPaths = other.previousPaths
         originalDuration = other.originalDuration
         frozenFrom = other.frozenFrom
+        isFreezeFrame = other.isFreezeFrame
     }
 
     /// True once the asset points at a file other than the one it was

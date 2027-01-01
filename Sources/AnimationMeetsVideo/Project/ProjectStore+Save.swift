@@ -280,6 +280,7 @@ extension ProjectStore {
                     credits: clip.credits.isEmpty ? nil : clip.credits.map(ProjectFile.CreditsEntry.init),
                     info: clip.info.isEmpty ? nil : ProjectFile.InfoEntry(clip.info),
                     frozenFrom: clip.frozenFrom.map(ProjectFile.FrozenFrameEntry.init),
+                    freezeFrame: clip.isFreezeFrame && clip.frozenFrom == nil ? true : nil,
                     kind: clip.kind.rawValue,
                     duration: ProjectFile.TimeEntry(clip.duration),
                     frameRate: clip.frameRate,

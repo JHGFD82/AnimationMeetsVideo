@@ -14,9 +14,8 @@ struct TimelineMenuState: Equatable {
     var hasNextEdit = false
     var canSplit = false
     var canSplitAll = false
-    /// Add Freeze Frame: a clip of video footage is at the playhead (a
-    /// selected one, when clips are selected), as
-    /// `EditingProject.freezeFrameTarget` looks for.
+    /// Add Freeze Frame: something shows at the playhead, selected or not,
+    /// as `EditingProject.freezeFrameSource` looks for.
     var canFreezeFrame = false
     var canNudgeEarlier = false
     var canNudgeLater = false
@@ -77,8 +76,7 @@ struct TimelineMenuState: Equatable {
     /// are clips the motion designer has open, which nothing here may
     /// change (`ProjectState.lockedClipIDs`): an item that would touch one
     /// isn't offered. `loop` is the timeline's loop region. `freezable`
-    /// are the clips that play video footage, which a freeze frame can be
-    /// made from.
+    /// are the clips that show something, where a freeze frame can be made.
     static func make(
         timeline: Timeline, selection: Selection, parkedAt time: CMTime?,
         zoomFraction: Double, isFitted: Bool, locked: Set<UUID> = [], loop: LoopRegion? = nil,
@@ -106,8 +104,7 @@ struct TimelineMenuState: Equatable {
             state.canSplit = canSplit(timeline.clipsToSplit(at: now, selected: selection.clips, everyClip: false))
             state.canSplitAll = canSplit(timeline.clipsToSplit(at: now, selected: selection.clips, everyClip: true))
             state.canFreezeFrame = clips.contains { clip in
-                freezable.contains(clip.id) && !locked.contains(clip.id) && clip.startOffset <= now && now < clip.endOffset
-                    && (selection.clips.isEmpty || selection.clips.contains(clip.id))
+                freezable.contains(clip.id) && clip.startOffset <= now && now < clip.endOffset
             }
             let owners = selection.markerOwners.filter { timeline.canMark($0, at: now) }
             let placed = timeline.placedMarkers()
@@ -129,7 +126,7 @@ struct TimelineMenuState: Equatable {
             state.hasNextEdit = hasLength
             state.canSplit = clips.contains { !locked.contains($0.id) }
             state.canSplitAll = state.canSplit
-            state.canFreezeFrame = !freezable.subtracting(locked).isEmpty
+            state.canFreezeFrame = !freezable.isEmpty
             state.canMark = true
             state.hasMarkerHere = !timeline.placedMarkers().isEmpty
             state.hasPreviousMarker = state.hasMarkerHere
@@ -193,7 +190,7 @@ struct TimelineMenuStatePublisher: View {
     let viewport: () -> TimelineViewport
     /// Clips open in the motion designer, which no item may touch.
     let locked: Set<UUID>
-    /// Clips of video footage, which Add Freeze Frame can act on.
+    /// Clips that show something, which Add Freeze Frame keeps.
     var freezable: Set<UUID> = []
 
     /// How often the playing time is checked: once a frame, at most 60.

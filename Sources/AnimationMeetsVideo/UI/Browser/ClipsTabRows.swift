@@ -99,12 +99,16 @@ extension ClipsTabModel {
     }
 
     /// The keys of the series' and season's headings `clip` is listed
-    /// under, the season's first; none while the files aren't grouped.
+    /// under, the season's first; none while the files aren't grouped. A
+    /// freeze frame's is Freeze Frames, whatever its series.
     static func groupKeys(of clip: MediaClip) -> (series: String, season: String?) {
+        if clip.isFreezeFrame { return (freezeFramesKey, nil) }
         let key = clip.info.series.map(MediaInfo.seriesKey)
         let season = key.flatMap { key in clip.info.season.map { seasonKey(series: key, number: $0) } }
         return (seriesGroupKey(key), season)
     }
+
+    static let freezeFramesKey = "freezeframes"
 
     static func seriesGroupKey(_ key: String?) -> String { "series:\(key ?? "")" }
 
@@ -135,7 +139,7 @@ extension ClipsTabModel {
             } else if snapshot.coverage[item.assetID] != nil {
                 headings.append(.heading(item.assetID))
             }
-            if snapshot.groupsBySeries, let clip = snapshot.byID[item]?.clip {
+            if let clip = snapshot.byID[item]?.clip, snapshot.groupsBySeries || clip.isFreezeFrame {
                 let keys = groups[clip.id] ?? groupKeys(of: clip)
                 groups[clip.id] = keys
                 if let kind = sequence.flatMap({ snapshot.seriesCredits[$0] }) {
@@ -156,11 +160,12 @@ extension ClipsTabModel {
     /// `heading`'s own level, so closing every season (and the openings and
     /// endings beside them) leaves the series.
     static func headings(like heading: LineID, snapshot: Snapshot) -> [LineID] {
-        func isSeries(_ key: String) -> Bool { key.hasPrefix("series:") }
+        /// A series', Freeze Frames, or one under a series.
+        func level(_ key: String) -> Int { key.hasPrefix("series:") ? 0 : key == freezeFramesKey ? 1 : 2 }
         var seen = Set<LineID>()
         return snapshot.order.flatMap { snapshot.headingsOver[$0] ?? [] }.filter { other in
             let isAlike = switch (heading, other) {
-            case (.group(let a), .group(let b)): isSeries(a) == isSeries(b)
+            case (.group(let a), .group(let b)): level(a) == level(b)
             // Videos and their openings and endings are one level.
             case (.heading, .heading), (.heading, .credits), (.credits, .heading), (.credits, .credits): true
             default: false

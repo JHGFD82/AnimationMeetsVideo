@@ -89,6 +89,7 @@ extension ProjectStore {
             clip.credits = (asset.credits ?? []).compactMap(\.mark)
             clip.info = asset.info?.info ?? MediaInfo()
             clip.frozenFrom = asset.frozenFrom?.frozen
+            clip.isFreezeFrame = asset.freezeFrame == true || clip.frozenFrom != nil
             clip.acceptedStamp = asset.fileStamp ?? FileStamp(url: url)
             importedClips[asset.id] = clip
             orderedIDs.append(asset.id)

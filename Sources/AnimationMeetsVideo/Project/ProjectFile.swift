@@ -1977,6 +1977,9 @@ struct ProjectFile: Codable {
         /// The frame of video a freeze frame's still is; absent for any
         /// other asset, and for freezes made before it was kept.
         var frozenFrom: FrozenFrameEntry?
+        /// True for a freeze frame of a whole timeline's picture; absent for
+        /// one of a video, which has `frozenFrom`, and any other asset.
+        var freezeFrame: Bool?
         /// What the file was when last saved (a `MediaKind` name, its
         /// length, rate, codec, `ProjectColorSpace` name and whether it
         /// has sound), so an asset whose file can't be opened stays in the
@@ -2333,6 +2336,7 @@ extension ProjectFile {
             .optional("referenceForgotten", .bool),
             .optional("skipsSceneDetection", .bool),
             .optional("frozenFrom", .object(object([.required("asset", .uuid), .required("time", .time)]))),
+            .optional("freezeFrame", .bool),
             .optional("keywords", .array(.object(object([
                 .required("name", .string),
                 .optional("ranges", .array(.object(object([.required("start", .time), .required("end", .time)])))),

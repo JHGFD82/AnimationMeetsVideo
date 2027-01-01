@@ -703,8 +703,8 @@ private struct Describer {
         let afterIDs = after.map(\.id)
         let added = after.filter { !beforeIDs.contains($0.id) }
         if !added.isEmpty {
-            if added.count == 1, let from = added[0].frozenFrom {
-                let label = before.first { $0.id == from.assetID }.map { " of \(fileLabel($0))" } ?? ""
+            if added.count == 1, added[0].isFreezeFrame || added[0].frozenFrom != nil {
+                let label = before.first { $0.id == added[0].frozenFrom?.assetID }.map { " of \(fileLabel($0))" } ?? ""
                 return Found(name: "Add Freeze Frame\(label)", what: "freeze-frame", ids: [added[0].id])
             }
             if added.count == 1, let url = added[0].url, let original = before.first(where: { $0.url == url && added[0].name == "\($0.name) Copy" }) {

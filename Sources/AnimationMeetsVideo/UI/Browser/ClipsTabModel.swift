@@ -134,7 +134,7 @@ enum ClipsTabModel {
     /// over the series' openings or its endings, once the files are grouped
     /// by series.
     struct GroupHeading: Equatable {
-        enum Level: Equatable { case series, season, credits(CreditsKind) }
+        enum Level: Equatable { case series, season, credits(CreditsKind), freezeFrames }
         /// Its line's ID: the series' key, and the season's number.
         var key: String
         /// The series' name, "Not in a Series", "S01" or "Openings".
@@ -145,6 +145,10 @@ enum ClipsTabModel {
         var assetIDs: [UUID]
         /// The openings or endings under it.
         var credits: [CreditsBlock] = []
+
+        /// Whether it stands at the list's edge, under no other: a series'
+        /// name, or Freeze Frames.
+        var isOutermost: Bool { level == .series || level == .freezeFrames }
     }
 
     /// The least room across a clip side by side takes (`GridCell.columnWidth`).
@@ -348,7 +352,7 @@ enum ClipsTabModel {
                 // one closed season after another; its openings and its
                 // endings are always parted from its seasons.
                 guard let previous else { break }
-                if case .group(let over) = previous, group.level != .series, over.level == .series || over.level == group.level { break }
+                if case .group(let over) = previous, !group.isOutermost, over.isOutermost || over.level == group.level { break }
                 rules[line.id] = .above
             case .credits:
                 if let previous, !previous.isGroup { rules[line.id] = .above }
@@ -376,8 +380,10 @@ enum ClipsTabModel {
         coverage: (MediaClip, ChangeScoreTrack) -> SceneCoverage?
     ) -> Snapshot {
         var snapshot = Snapshot()
-        snapshot.clips = groupedBySeries(sort.ordered(clips))
-        snapshot.groupsBySeries = snapshot.clips.contains { $0.info.series != nil }
+        let ordered = sort.ordered(clips), media = ordered.filter { !$0.isFreezeFrame }
+        // Apart from what they were made from, after it all.
+        snapshot.clips = groupedBySeries(media) + ordered.filter(\.isFreezeFrame)
+        snapshot.groupsBySeries = media.contains { $0.info.series != nil }
         for clip in snapshot.clips {
             guard clip.kind == .video, !clip.skipsSceneDetection, let track = tracks[clip.id],
                   let found = coverage(clip, track)
@@ -437,7 +443,7 @@ enum ClipsTabModel {
             if !row.isEmpty { lines.append(.grid(row)) }
             run = []
         }
-        let groups = snapshot.groupsBySeries ? seriesGroups(of: snapshot.clips) : [:]
+        let groups = groupHeadings(of: snapshot.clips)
         func add(_ entries: [BrowserEntry], of clip: MediaClip) {
             // In order and joined once, for every scene to look through.
             let usedOfClip = FilmstripLayout.joined((used[clip.id] ?? []).map { SecondsSpan(start: $0.start.seconds, end: $0.end.seconds) })
@@ -477,11 +483,11 @@ enum ClipsTabModel {
             }
         }
         for clip in snapshot.clips {
-            let keys = snapshot.groupsBySeries ? groupKeys(of: clip) : nil
+            let keys = snapshot.groupsBySeries || clip.isFreezeFrame ? groupKeys(of: clip) : nil
             let headings = groups[clip.id] ?? []
             if !headings.isEmpty {
                 endRun()
-                lines += headings.filter { $0.level == .series }.map(Line.group)
+                lines += headings.filter(\.isOutermost).map(Line.group)
             }
             if let keys, collapsed.groups.contains(keys.series) { continue }
             // Openings go over the series' seasons and endings under them.
@@ -547,9 +553,8 @@ enum ClipsTabModel {
     /// credits under those in again. Pictures go by the heading they are
     /// under (`pictureIndent`), so they have none.
     static func depth(of line: Line, snapshot: Snapshot) -> Int {
-        guard snapshot.groupsBySeries else { return 0 }
-        return switch line {
-        case .group(let group): group.level == .series ? 0 : 1
+        switch line {
+        case .group(let group): group.isOutermost ? 0 : 1
         case .heading(let clip, _): depth(of: clip, snapshot: snapshot)
         case .title(let entry, _): depth(of: entry.clip, snapshot: snapshot)
         case .credits(let block): creditsDepth(block.sequence.id, snapshot: snapshot)
@@ -558,6 +563,7 @@ enum ClipsTabModel {
     }
 
     private static func depth(of clip: MediaClip, snapshot: Snapshot) -> Int {
+        if clip.isFreezeFrame { return 1 }
         guard snapshot.groupsBySeries else { return 0 }
         return isUnderSeason(clip, snapshot: snapshot) ? 2 : 1
     }
@@ -584,7 +590,19 @@ enum ClipsTabModel {
     /// Whether `clip` is listed under its season's heading ("S01"),
     /// which says its season already.
     static func isUnderSeason(_ clip: MediaClip, snapshot: Snapshot) -> Bool {
-        snapshot.groupsBySeries && clip.info.series != nil && clip.info.season != nil
+        snapshot.groupsBySeries && !clip.isFreezeFrame && clip.info.series != nil && clip.info.season != nil
+    }
+
+    /// The headings to put before each of `clips`, in the list's order: the
+    /// series' and seasons' (`seriesGroups`), and Freeze Frames before the
+    /// first of those.
+    static func groupHeadings(of clips: [MediaClip]) -> [UUID: [GroupHeading]] {
+        var headings = seriesGroups(of: clips.filter { !$0.isFreezeFrame })
+        let freezes = clips.filter(\.isFreezeFrame)
+        if let first = freezes.first {
+            headings[first.id] = [GroupHeading(key: freezeFramesKey, title: "Freeze Frames", level: .freezeFrames, assetIDs: freezes.map(\.id))]
+        }
+        return headings
     }
 
     /// The headings to put before each of `clips`, already in series order

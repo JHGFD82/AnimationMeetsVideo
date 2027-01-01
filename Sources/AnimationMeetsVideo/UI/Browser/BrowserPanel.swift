@@ -75,6 +75,9 @@ struct BrowserPanel: View {
     @State private var awaitingDesign: PlacedShape?
     /// Footage from Show in Assets, for the Assets tab to pick.
     @State private var revealing: MediaPiece?
+    /// Footage asked for that the project doesn't have: it is about to, or
+    /// it is another window's.
+    @State private var awaitedPiece: MediaPiece?
     /// A pattern just finished, for the Assets tab to pick.
     @State private var revealingPattern: UUID?
     /// What the Assets tab's filter bar lets through, kept while the window
@@ -146,9 +149,12 @@ struct BrowserPanel: View {
         .clipped()
         .panelSurface(.base)
         .onReceive(NotificationCenter.default.publisher(for: .revealInBrowser)) { note in
-            guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
-            tab = .clips
-            revealing = piece
+            guard let piece = note.object as? MediaPiece else { return }
+            reveal(piece)
+        }
+        // A freeze frame just made, once the browser has it.
+        .onChange(of: shown.structure.clips.count) { _, _ in
+            if let awaited = awaitedPiece { reveal(awaited) }
         }
         // The list, once it shows, takes it from there. A pattern's designer
         // has no Timelines tab, and what is put in one there keeps its name.
@@ -174,6 +180,15 @@ struct BrowserPanel: View {
         }
         .focusedSceneValue(\.importMedia, FileMenuAction(subject: menuSubject, run: importMedia))
         .focusedSceneValue(\.newPattern, isDesigningPattern ? nil : FileMenuAction(subject: menuSubject, run: makePattern))
+    }
+
+    /// Shows `piece` in the Assets tab, or once it is in the project.
+    private func reveal(_ piece: MediaPiece) {
+        let isHere = project.mediaClip(id: piece.assetID) != nil
+        awaitedPiece = isHere ? nil : piece
+        guard isHere else { return }
+        tab = .clips
+        revealing = piece
     }
 
     private var tabs: some View {

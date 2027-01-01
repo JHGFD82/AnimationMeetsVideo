@@ -37,6 +37,8 @@ struct BrowserHoverEventTests {
                     shown: BrowserPanel.Shown(structure: state.value.structure, activeTimelineID: state.value.rootTimelineID, selection: selection)
                 )
             }
+            // As the editor does, each time it draws.
+            .onChange(of: state.value.structure, initial: true) { _, _ in access.value = state.value }
             .environment(state)
             .environment(\.projectHistory, history)
             .environment(renderer).environment(imports).environment(beatMatch).environment(motionDesign)
@@ -125,6 +127,37 @@ struct BrowserHoverEventTests {
         let strip = try firstStrip(in: harness)
         harness.mouse(.mouseMoved, at: CGPoint(x: strip.minX + strip.width * 0.4, y: strip.midY))
         try #require(skim.isActive, "moving over the clip didn't skim it")
+    }
+
+    /// A freeze frame just made is gone to even when the browser is told of
+    /// it before it has the project with it in, as it is made from the
+    /// timeline: it stayed where it was.
+    @Test func aFreezeFrameIsGoneToOnceItIsThere() async throws {
+        let movie = FileManager.default.temporaryDirectory.appending(path: "amv-freeze-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        func still(_ name: String) -> MediaClip {
+            MediaClip(
+                name: name, kind: .image, url: URL(filePath: "/nonexistent/\(name).png"), duration: MediaClip.stillLength,
+                frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+            )
+        }
+        let (harness, _, _, state) = try await editor(movie) { project in
+            for index in 0..<60 { project.addMedia(still("Still \(index)")) }
+        }
+        func lists() throws -> [NSScrollView] {
+            all(try #require(harness.window.contentView)).compactMap { $0 as? NSScrollView }.filter { ($0.documentView?.frame.height ?? 0) > 2000 }
+        }
+        let list = try #require(try lists().first)
+        #expect(list.contentView.bounds.minY < 1)
+        let freeze = still("Freeze")
+        NotificationCenter.default.post(name: .revealInBrowser, object: MediaPiece(assetID: freeze.id, start: .zero, end: freeze.duration))
+        try await harness.settle(100)
+        #expect(list.contentView.bounds.minY < 1)
+        state.value.addFreezeFrame(freeze)
+        // It is listed last.
+        try await waitUntil("the freeze frame") {
+            list.contentView.bounds.minY > (list.documentView?.frame.height ?? 0) - list.contentView.bounds.height * 1.5
+        }
     }
 
     /// A place over the timeline's tracks, in the harness's coordinates.

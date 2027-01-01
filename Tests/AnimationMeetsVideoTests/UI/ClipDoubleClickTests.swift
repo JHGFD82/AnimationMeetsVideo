@@ -14,7 +14,7 @@ struct ClipDoubleClickTests {
     private func offered(nested: Bool = false, song: Bool = false, motion: Bool = true) -> ClipBlockHandlers.Offered {
         .init(
             openNested: nested, beatMatch: song, removeBeats: false, attachToMusic: false, setMusicPoint: false,
-            motionDesign: motion, conformTimeline: false
+            motionDesign: motion, conformTimeline: false, addFreezeFrame: false
         )
     }
 

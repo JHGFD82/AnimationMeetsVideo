@@ -219,6 +219,9 @@ struct ClipBlockHandlers {
     /// it; nil for songs and clips that play backwards.
     var onMotionDesign: (() -> Void)?
     var onMaskDesign: (() -> Void)?
+    /// Keeps the frame of this clip at the playhead as a still; nil for
+    /// clips without frames of their own.
+    var onAddFreezeFrame: (() -> Void)?
     /// The designers that have an effect of the clip's to open on, and
     /// opening one.
     var effectDesigners: [EffectDesignerKind] = []
@@ -305,13 +308,15 @@ struct ClipBlockHandlers {
         var setMusicPoint: Bool
         var motionDesign: Bool
         var conformTimeline: Bool
+        var addFreezeFrame: Bool
     }
 
     var offered: Offered {
         Offered(
             openNested: onOpenNested != nil, beatMatch: onBeatMatch != nil, removeBeats: onRemoveBeats != nil,
             attachToMusic: onAttachToMusic != nil, setMusicPoint: onSetMusicPoint != nil,
-            motionDesign: onMotionDesign != nil, conformTimeline: onConformTimeline != nil
+            motionDesign: onMotionDesign != nil, conformTimeline: onConformTimeline != nil,
+            addFreezeFrame: onAddFreezeFrame != nil
         )
     }
 }

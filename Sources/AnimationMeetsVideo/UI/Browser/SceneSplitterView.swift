@@ -140,6 +140,9 @@ private struct SplitterTransport: View {
                 .font(Design.Typeface.timecode)
                 .foregroundStyle(Design.marker)
                 .accessibilityLabel("Marker")
+            Button { splitter.addFreezeFrame() } label: { Image(systemName: "photo.badge.plus") }
+                .accessibilityLabel("Add Freeze Frame")
+                .help("Keep the frame shown as a picture in Assets (⌥F)")
             Spacer()
             ZoomControls(
                 fraction: Binding(

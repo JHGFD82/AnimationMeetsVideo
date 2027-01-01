@@ -13,7 +13,7 @@ struct ClipsTabLayout {
 
     /// Lines as tall as one another.
     enum Kind: Hashable {
-        case group(isRuled: Bool, isSeries: Bool)
+        case group(isRuled: Bool, isOutermost: Bool)
         case heading, credits, title
         case strip(height: CGFloat, startsEntry: Bool)
         /// Clips side by side, all titled or all with their number on them.
@@ -23,7 +23,7 @@ struct ClipsTabLayout {
 
         init(_ line: Line, rule: ClipsTabModel.Rule?, width: CGFloat) {
             self = switch line {
-            case .group(let group): .group(isRuled: rule != nil, isSeries: group.level == .series)
+            case .group(let group): .group(isRuled: rule != nil, isOutermost: group.isOutermost)
             case .heading: .heading
             case .credits: .credits
             case .title: .title

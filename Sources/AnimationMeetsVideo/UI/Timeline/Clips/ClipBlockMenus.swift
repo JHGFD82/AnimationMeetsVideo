@@ -224,6 +224,12 @@ extension ClipBlockView {
             Button("Paste Effects", action: handlers.onPasteEffects)
                 .disabled(!EditorClipboard.shared.canPasteEffects)
         }
+        if let onAddFreezeFrame = handlers.onAddFreezeFrame {
+            Divider()
+            // This clip alone, where ⌥F keeps all the timeline shows.
+            Button("Add Freeze Frame of Clip", action: onAddFreezeFrame)
+                .help("Keep the frame of this clip at the playhead as a picture in Assets, without its effects or the other layers")
+        }
         if let piece = model.clip.footagePiece {
             Divider()
             Button("Show in Assets") { NotificationCenter.default.post(name: .revealInBrowser, object: piece) }

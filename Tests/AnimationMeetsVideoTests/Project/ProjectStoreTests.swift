@@ -1877,6 +1877,23 @@ private struct Sandbox {
         try await ProjectStore.save(project, to: sandbox.packageURL)
         let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
         #expect(loaded.project.mediaClip(id: assetID)?.frozenFrom == frozen)
+        // One made before they were listed by themselves is one all the same.
+        #expect(loaded.project.mediaClip(id: assetID)?.isFreezeFrame == true)
+    }
+
+    /// One of a whole timeline's picture is a frame of no video.
+    @Test func aFreezeOfATimelineSurvivesSaveAndLoad() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, _, assetID) = sandbox.makeProject()
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        #expect(!(try String(contentsOf: sandbox.projectJSON, encoding: .utf8)).contains("freezeFrame"))
+        let index = try #require(project.clips.firstIndex { $0.id == assetID })
+        project.clips[index].isFreezeFrame = true
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(loaded.project.mediaClip(id: assetID)?.isFreezeFrame == true)
+        #expect(loaded.project.mediaClip(id: assetID)?.frozenFrom == nil)
     }
 }
 

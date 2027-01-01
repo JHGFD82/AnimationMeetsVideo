@@ -101,6 +101,8 @@ final class SceneSplitter {
     /// The detected scores of each asset (`AssetAnalysis.tracks`).
     @ObservationIgnored var sceneTracks: () -> [UUID: ChangeScoreTrack] = { [:] }
     @ObservationIgnored var onEdit: ((inout EditingProject) -> Void) -> Void = { _ in }
+    /// Keeps a frame of a video, at a time of it, as a still.
+    @ObservationIgnored var onFreezeFrame: (MediaClip, CMTime) -> Void = { _, _ in }
     /// How wide the strip is on screen, which sets how far it can zoom.
     @ObservationIgnored var stripWidth: CGFloat = 560
     /// The editor window it is drawn in, whose keys it takes while open.
@@ -177,6 +179,12 @@ final class SceneSplitter {
         guard let span, let edits = media?.sceneEdits else { return project.defaultSensitivity }
         let middle = CMTimeMultiplyByRatio(CMTimeAdd(span.start, span.end), multiplier: 1, divisor: 2)
         return SceneDetector.sensitivity(at: middle, defaultSensitivity: project.defaultSensitivity, edits: edits)
+    }
+
+    /// The frame the picture shows, as a still in Assets (⌥F).
+    func addFreezeFrame() {
+        guard let media, let shownSeconds else { return }
+        onFreezeFrame(media, time(atSeconds: shownSeconds))
     }
 
     // MARK: - Opening
@@ -608,6 +616,10 @@ final class SceneSplitter {
         let shift = flags == .shift
         if event.keyCode == 36, flags.isDisjoint(with: [.control, .option]) {
             pickAtMarker(modifiers: flags)
+            return true
+        }
+        if flags == .option, event.charactersIgnoringModifiers?.lowercased() == "f" {
+            addFreezeFrame()
             return true
         }
         guard flags.isEmpty || shift else { return false }
