@@ -298,7 +298,12 @@ extension TimelineView {
             record: timeline.isPattern ? nil : { takeRecording.isShown = true },
             toggleVolumeRows: { _ = toggleVolumeRows() },
             parameterFilter: revealed.filter,
-            setParameterFilter: { revealed.setFilter($0) }
+            setParameterFilter: { revealed.setFilter($0) },
+            goToHiddenClip: { end in
+                if !goToHiddenClip(past: end) {
+                    RefusalNotice.shared.tell("No clip at the playhead is on a layer out of view \(end == .top ? "above" : "below").")
+                }
+            }
         )
     }
 

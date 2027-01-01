@@ -108,6 +108,9 @@ struct TimelineView: View {
     /// Each area's up-and-down scrolling while a drag holds the pointer at
     /// its top or bottom (`EdgeAutoScroll`).
     @State var areaScrollers = Dictionary(uniqueKeysWithValues: LayerKind.allCases.map { ($0, EdgeAutoScroll()) })
+    /// What shows of each area's layers, for the bars marking the clips out
+    /// of view (`HiddenClipsEdge`).
+    @State var areaWindows = AreaWindows()
     /// What the layer names column offers while a clip or media is dragged
     /// over it; nil otherwise.
     @State var newLayerHover: NewLayerHover?

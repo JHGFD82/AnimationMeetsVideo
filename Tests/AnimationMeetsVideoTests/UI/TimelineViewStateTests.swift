@@ -103,5 +103,8 @@ import Testing
         #expect(shown.lit == second)
         shown.faded(second.id)
         #expect(shown.lit == nil && shown.hasShown(second))
+        // One lit for another reason leaves what was shown as it was.
+        shown.light(first)
+        #expect(shown.lit == first && shown.hasShown(second))
     }
 }

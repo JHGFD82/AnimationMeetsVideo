@@ -93,6 +93,15 @@ struct PlaybackMenuItems: View {
                 Button("Next Marker") { MenuKey.unlessTyped { actions?.jumpToMarker(true) } }
                     .menuKey("m", modifiers: .shift)
                     .disabled(!offers(\.hasNextMarker))
+                Divider()
+                // Not dimmed with none there: the menu would have to follow
+                // every scroll of the layers. They say so instead.
+                Button("Clip Out of View Above") { actions?.goToHiddenClip(.top) }
+                    .disabled(actions == nil)
+                    .help("Scroll to the clip at the playhead on the nearest layer above those shown, and select it")
+                Button("Clip Out of View Below") { actions?.goToHiddenClip(.bottom) }
+                    .disabled(actions == nil)
+                    .help("Scroll to the clip at the playhead on the nearest layer below those shown, and select it")
             }
         }
 

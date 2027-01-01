@@ -193,6 +193,10 @@ playhead to the middle of the view when it lands out of view.
   sideways, so scroll the timeline, or move the playhead, to reach those.
   Nor does it those of a layer scrolled far out of view up or down, except
   while VoiceOver is on.
+- **Clips out of view.** The bars along an area's edges are one element an
+  edge, saying how many clips are on layers out of view past it, with an
+  action to go to each of the ten nearest. From the keyboard, Playback >
+  Go To goes to the one at the playhead.
 - **Clips** read as their name and kind ("Interview, video clip"), then
   where they start and how long they are in the timeline's timecode,
   their transitions, how many times a looped one plays, and whether they

@@ -70,6 +70,9 @@ struct TimelineActions {
     /// U and UU: the filter over the parameter rows, and setting it.
     var parameterFilter: ParameterRowFilter?
     var setParameterFilter: (ParameterRowFilter?) -> Void = { _ in }
+    /// Goes to the clip at the playhead on the nearest layer scrolled out
+    /// of view past an end of its area, saying so when there is none.
+    var goToHiddenClip: (LayerEnd) -> Void = { _ in }
 }
 
 extension TimelineActions: Equatable {

@@ -154,6 +154,10 @@ struct ShownFocus: Equatable {
         lit = focus
     }
 
+    /// Lights up a clip not asked for from Find All, whose own stays as
+    /// shown as it was.
+    mutating func light(_ focus: TimelineClipFocus) { lit = focus }
+
     /// The light of `id` has faded; another's stays lit.
     mutating func faded(_ id: UUID) {
         if lit?.id == id { lit = nil }

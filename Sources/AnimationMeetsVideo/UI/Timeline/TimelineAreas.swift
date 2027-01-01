@@ -262,6 +262,11 @@ extension TimelineView {
                 .contentShape(Rectangle())
                 .contextMenu { RemoveUnusedLayersButton(kind: kind, hasUnused: hasUnused) { removeUnusedLayers(kind) } }
             }
+            .onScrollGeometryChange(for: AreaWindow.self) {
+                AreaWindow(top: $0.contentOffset.y, height: $0.containerSize.height)
+            } action: { _, window in
+                areaWindows.show(window, of: kind)
+            }
             // A clip focused from Find All comes to the middle of its area,
             // once its highlight is laid out to scroll to. Only the area
             // holding it has the ID.
@@ -276,6 +281,12 @@ extension TimelineView {
         .rubberBandStretch(
             viewportModel.layerHeightBandKind == kind ? viewportModel.layerHeightBand : RubberBandZoom(), axis: .vertical
         )
+        .overlay(alignment: .topLeading) {
+            hiddenClipsEdge(kind, .top, blocks: blocks, viewport: viewport, labelColumnWidth: labelColumnWidth)
+        }
+        .overlay(alignment: .bottomLeading) {
+            hiddenClipsEdge(kind, .bottom, blocks: blocks, viewport: viewport, labelColumnWidth: labelColumnWidth)
+        }
         .clipped()
         // The Pattern Designer's timeline is this one, with its art behind
         // the layers' tracks.

@@ -80,6 +80,26 @@ scrolled to, and hid the edit under it with nothing to say so. The
 timeline stays where it is sideways. Out of view is less than half of the
 row showing (`AreaWindow`).
 
+### Clips out of view
+
+Where clips play on layers scrolled out of view, a thin bar runs along the
+edge of the area they are past, at their times (`HiddenClipsEdge`): along
+the top for layers above, the bottom for those below. So a clip covering
+the edit from a layer out of sight shows, and where. Hovering names the
+clip; a click selects it, scrolls its area to it and lights it up. Where
+several are hidden at one time, the bar is the nearest layer's clip; going
+to it leaves those further off marked.
+
+The bars are plain: titles and effects are often above the layers in view
+on purpose, and a warning that is nearly always there is no longer read.
+Whether a hidden clip covers the picture isn't told apart. They mark clips
+that are off and layers that are hidden too. Only the bars take clicks, in
+the 8 points next to the edge.
+
+**Playback > Go To > Clip Out of View Above** and **Below** do the same for
+the clip at the playhead, and VoiceOver has an action for each of the ten
+nearest.
+
 Dragged over the layer names, media from the browser or a clip already on
 the timeline lights up a translucent zone in the area's hue saying what a
 drop there makes: **New Video Layer** for pictures, or for sound the column

@@ -11,7 +11,7 @@ put together in `AnimationMeetsVideoApp.commands`.
 | **File** (`ProjectCommands`, `FileCommands`) | New, Open, Open Recent, Open Backup; New Effect Package; Save; Project Settings; Close; Import Media and Add Beat Matched Songs; Export |
 | **Edit** (`EditCommands`) | Undo; Cut, Copy, Paste, Paste Effects, Paste as New Pattern; Duplicate, Delete, Select All |
 | **View** (`ViewCommands`) | Handles, guides and the viewer's tools; the viewer's zoom; Timeline Zoom and Timeline Rows; the browser's tabs, inspector, Clip Bin, effects, Effects Library, Audio Meter, Reset Panel Layout |
-| **Playback** (`PlaybackCommands`) | Play, backward, stop, forward; *Loop Region*; *Playhead* (Step, Go To); *While Moving* (Skimming, Scrub Audio, Follow Playhead) |
+| **Playback** (`PlaybackCommands`) | Play, backward, stop, forward; *Loop Region*; *Playhead* (Step, Go To, which has the clips out of view too); *While Moving* (Skimming, Scrub Audio, Follow Playhead) |
 | **Clip** (`ClipCommands`) | *At Playhead*: the splits, Add Freeze Frame, Ease Keyframes. *Selection*: off or on, mute, color, move. *Time*: speed, frame blending, shutter, the loop. *Sound*. Put in New Timeline, Show in Assets |
 | **Asset** (`AssetMenuItems`) | In Clip's place while the browser is the active panel with its Assets tab: what the right-click menu of the footage picked has |
 | **Timeline** (`TimelineCommands`) | *Add at Playhead*: New Layer, Record Audio. *Markers*. *Editing*: the tools, Snapping. Render Now |
