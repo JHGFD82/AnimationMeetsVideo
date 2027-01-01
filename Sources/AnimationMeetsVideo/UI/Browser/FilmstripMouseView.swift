@@ -23,6 +23,9 @@ enum FilmstripPress {
 /// any drag begins. Points are in the filmstrip's layout, `rowOffset`
 /// below the row's own top.
 struct FilmstripMouseView: NSViewRepresentable {
+    /// What the strip is of, where that can be asked for
+    /// (`StripPointer.frame(of:on:)`).
+    var item: AnyHashable?
     var rowOffset: CGFloat
     /// The press at a point, with the keys held: true to track a range.
     var onDown: (CGPoint, NSEvent.ModifierFlags) -> Bool

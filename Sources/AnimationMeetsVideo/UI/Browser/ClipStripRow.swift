@@ -56,6 +56,7 @@ struct ClipStripRow: View, Equatable {
         }
         .overlay {
             FilmstripMouseView(
+                item: entry.id,
                 rowOffset: CGFloat(row) * layout.rowPitch,
                 onDown: { [actions, entry, layout] point, flags in actions.pressBegan(entry, layout, point, flags) },
                 onPress: { [actions, entry, layout] press in actions.pressed(press, entry, layout) },

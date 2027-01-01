@@ -14,7 +14,7 @@ that the person didn't cause, and nothing waits for a move to end.
 | --- | --- | --- |
 | Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Planned |
 | Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Planned |
-| Clips fly | Where a clip added from the browser without a drag went | Planned |
+| Clips fly | Where a clip added from the browser without a drag went | Built, not yet seen on screen |
 | Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
 
 ## Rules
@@ -55,6 +55,22 @@ that are AppKit's underneath.
 `TimelineView` tells the stage where its clips are (`clipPlace`), from
 the frames it keeps for drags (`TimelineGeometryStore`). A clip scrolled
 out of view has a landing at the side it is on (`ClipPlace.landing`).
+
+## Clips fly
+
+Something added from the browser without a drag (its menu, E, VoiceOver's
+action) goes on a new layer. The picture of its strip flies to the clip
+it became, cut to the clip's shape on the way, and is seen through as it
+lands.
+
+- `BrowserFlight` adds and runs the move; `FlightCard` is the picture.
+- The strip is found by what it is of (`FilmstripMouseView.item`), its
+  first row in view when it has several. With none in view, nothing
+  flies.
+- Of several clips added at once the first flies, to the first new clip.
+- A clip that lands out of view is flown to at the side it is on.
+- Adding again meanwhile starts another flight beside the first.
+- Generators, shapes, patterns, and the clip bin don't fly.
 
 ## What it costs
 

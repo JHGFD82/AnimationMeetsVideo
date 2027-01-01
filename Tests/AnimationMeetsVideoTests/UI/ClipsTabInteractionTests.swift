@@ -62,7 +62,7 @@ import Testing
         var interaction = ClipsTabInteraction()
         interaction.picked.click(.asset(song.id))
         let outcome = interaction.handleKey("e", modifiers: [], snapshot: snapshot, skim: .none)
-        #expect(outcome == .handled([.addToTimeline([entry(2).piece()])]))
+        #expect(outcome == .handled([.addToTimeline([entry(2).piece()], from: .asset(song.id))]))
         // Shift-E is the timeline's (the effects panel).
         #expect(interaction.handleKey("e", modifiers: .shift, snapshot: snapshot, skim: .none) == .unhandled)
     }
@@ -269,7 +269,7 @@ import Testing
             #expect(ClipsTabModel.piecesToAdd(from: scene.id, snapshot: shown, picked: interaction.picked) == [whole])
         }
         #expect(ClipsTabModel.keywordTargets(picked: interaction.picked, snapshot: shown) == [whole])
-        #expect(interaction.handleKey("e", modifiers: [], snapshot: shown, skim: .none) == .handled([.addToTimeline([whole])]))
+        #expect(interaction.handleKey("e", modifiers: [], snapshot: shown, skim: .none) == .handled([.addToTimeline([whole], from: scenes[1].id)]))
 
         // Each strip has its own part, with a handle only where it ends.
         func part(_ index: Int) -> ClipsTabModel.RangePart? {
