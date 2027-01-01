@@ -96,6 +96,27 @@ final class EdgeAutoScroll {
         return abs((self.offset ?? current) - offset) < 0.5
     }
 
+    /// Scrolls there smoothly when `animated`, unless motion is reduced.
+    func scroll(toOffset offset: CGFloat, animated: Bool) {
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let current = self.offset, let scrollView = anchor?.enclosingScrollView, let document = scrollView.documentView
+        else {
+            scroll(toOffset: offset)
+            return
+        }
+        let clip = scrollView.contentView
+        var origin = clip.bounds.origin
+        origin.y = (origin.y + (offset - current) * (clip.isFlipped ? 1 : -1))
+            .clamped(between: 0, and: max(0, document.frame.height - clip.bounds.height))
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            clip.animator().setBoundsOrigin(origin)
+        } completionHandler: {
+            MainActor.assumeIsolated { scrollView.reflectScrolledClipView(clip) }
+        }
+    }
+
     /// Scrolls down by `distance` (up when negative) and returns how far
     /// it really went, which is less at either end.
     @discardableResult

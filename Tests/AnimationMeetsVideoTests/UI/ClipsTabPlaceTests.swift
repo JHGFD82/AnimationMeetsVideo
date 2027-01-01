@@ -136,7 +136,8 @@ struct ClipsTabPlaceEventTests {
         }
         #expect(try top(label) == 0)
         place.scroller.scroll(toOffset: 700)
-        try await waitUntil("the name at the top") { place.shown.contains(label) && abs((try? top(label)) ?? 99) < 1 }
+        // That it is at the top is for the click there to say.
+        try await waitUntil("the lines there") { place.shown.contains(label) && place.window.top > 300 }
         harness.keepPicture("pinned-label")
 
         // The list is under the filter bar.

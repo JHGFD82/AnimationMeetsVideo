@@ -576,8 +576,8 @@ brings the app forward (`InactiveMouse`).
 - **The file's name stays in sight**: while anything under a file's name
   shows (its scenes, or a whole clip's filmstrip), the name is kept at the
   top of the list, until the next file's pushes it off, and works as it
-  does in its place (`ClipsTabModel.sections`, pinned headers of the
-  list's stack). An opening's or ending's is kept likewise; a series' and a
+  does in its place (`ClipsTabModel.sections`, drawn by
+  `ClipsTabLines`). An opening's or ending's is kept likewise; a series' and a
   season's heading scrolls away. What the arrow keys, or playing, scroll
   up to goes under the name, not behind it (`ClipsTabPlace.target`).
 - **Pointing a clip out**: what Show in Assets went to, a scene picked in
@@ -594,6 +594,18 @@ brings the app forward (`InactiveMouse`).
   takes no clicks, and the picture is taken again for the first half
   second while its frames may still be read. With Reduce Motion on, the
   thumbnail's rim lights up instead.
+
+## Scrolling
+
+**Built.** Only the lines in the Assets tab near what shows are drawn, each
+where it belongs (`ClipsTabLines`): where every line is, and how long the
+list is, is worked out from the lines themselves (`ClipsTabLayout`), with a
+name's or a note's height measured once it is drawn and taken from others
+of its kind until then. So the scroll bar counts everything listed, freeze
+frames, shapes, solids, text and patterns included, and wherever it is
+dragged shows what is there. A lazy stack guessed the height of what it
+hadn't drawn: on a long list the bar's range jumped by a third as it went,
+and the bottom stayed blank until it was scrolled again.
 
 ## Dragging
 
@@ -804,6 +816,8 @@ size into a temporary folder, and never saved with the project.
 
 Following [accessibility.md](accessibility.md):
 
+- Home and End scroll the Assets tab to its ends, leaving the selection
+  as it is, as they do in the Finder.
 - Up and Down move the selection by the rows on screen, headings
   included (`ClipsTabModel.stopRows`); Shift extends it, going past open
   headings and taking all that is under a closed one. On a heading, all
