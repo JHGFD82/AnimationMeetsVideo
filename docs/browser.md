@@ -585,7 +585,8 @@ brings the app forward (`InactiveMouse`).
   wiggle once (`PointedOut`). The list doesn't scroll there, which would draw
   every clip on the way: it goes there in one step, the clip in the middle
   of the view, and stays put when the clip is in view already
-  (`ClipsTabPlace.shows`). The wiggle takes about a second: a picture of
+  (`ClipsTabPlace.shows`). A scene clicked in the splitter that was picked
+  already isn't pointed out again. The wiggle takes 0.8 s: a picture of
   the thumbnail grows to four times its size over the whole window, turning
   quickly from side to side, and goes back into place. It is kept within
   the window, and grows less only where that has no room. It is Core

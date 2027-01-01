@@ -70,7 +70,7 @@ struct Wiggle: NSViewRepresentable {
     let onEnd: () -> Void
 
     /// In seconds.
-    nonisolated static let duration = 1.05
+    nonisolated static let duration = 0.8
     /// How long it takes from one side to the other.
     nonisolated static let swing = 0.06
     /// How large it is held.

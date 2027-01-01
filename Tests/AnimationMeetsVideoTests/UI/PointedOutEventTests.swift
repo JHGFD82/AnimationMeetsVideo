@@ -158,7 +158,7 @@ struct PointedOutTests {
 
     @Test func itTurnsFromSideToSideAndComesToRest() throws {
         let turns = Wiggle.turns(angle: 0.1)
-        #expect(turns.count > 15 && turns.first == 0 && abs(turns.last ?? 1) < 1e-9)
+        #expect(turns.count > 12 && turns.first == 0 && abs(turns.last ?? 1) < 1e-9)
         for (turn, next) in zip(turns.dropFirst().dropLast(), turns.dropFirst(2).dropLast()) { #expect(turn * next < 0) }
     }
 

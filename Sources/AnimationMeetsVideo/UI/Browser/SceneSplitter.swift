@@ -40,6 +40,9 @@ final class SceneSplitter {
         var count: Int
         /// Picked by the person, not carried through an edit.
         var isPick: Bool
+        /// Whether the pick has a scene in it that wasn't picked before,
+        /// for the browser to point out: a click on one lit already has not.
+        var isNew: Bool
     }
 
     private(set) var project = EditingProject.empty
@@ -239,10 +242,10 @@ final class SceneSplitter {
         scenes.filter { selection.contains($0.id) }.map { CMTimeRange(start: $0.start, end: $0.end) }
     }
 
-    private func leadBrowser(isPick: Bool) {
+    private func leadBrowser(isPick: Bool, isNew: Bool = false) {
         mirrored = selection.items
         leadCount += 1
-        lead = Lead(count: leadCount, isPick: isPick)
+        lead = Lead(count: leadCount, isPick: isPick, isNew: isNew)
     }
 
     /// Settles what is picked among the scenes as they are now: those just
@@ -371,12 +374,13 @@ final class SceneSplitter {
             selection.commandClick(scene.id)
         } else if modifiers.contains(.shift) {
             selection.shiftClick(scene.id, in: scenes.map(\.id))
+        let before = selection.items
         } else {
             selection.click(scene.id)
         }
         pickedOnly = nil
         held = pickedStretches
-        leadBrowser(isPick: true)
+        leadBrowser(isPick: true, isNew: !selection.items.isSubset(of: before))
     }
 
     /// Steps the marker `frames` frames, a frame being the footage's.

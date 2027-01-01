@@ -552,7 +552,7 @@ struct ClipsTab: View {
         .onChange(of: splitter?.lead) { _, lead in
             guard let lead, let focus = splitter?.focus else { return }
             if lead.isPick { collapsed.ids.remove(focus.assetID) }
-            guard let first = showSplitterPicks(in: snapshot), lead.isPick else { return }
+            guard let first = showSplitterPicks(in: snapshot), lead.isPick, lead.isNew else { return }
             pendingScroll = first
         }
         .removalConfirmation($pendingRemoval, finder: finder)
