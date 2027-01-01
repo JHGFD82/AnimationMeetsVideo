@@ -114,6 +114,9 @@ enum Preferences {
     static let showsEffectsLibrary = "showsEffectsLibrary"
     static let effectsLibraryTab = "effectsLibraryTab"
     static let showsAudioMeter = "showsAudioMeter"
+    /// Whether moves show where something went (`Design.Motion.allowsMoves`).
+    static let interfaceMoves = "interfaceMoves"
+    static var showsInterfaceMoves: Bool { UserDefaults.standard.object(forKey: interfaceMoves) as? Bool ?? true }
     /// An `EqualizerSpectrumMode` raw value: what an EQ's graph shows
     /// behind its curves.
     static let equalizerSpectrum = "equalizerSpectrum"

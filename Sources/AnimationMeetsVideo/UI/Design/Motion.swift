@@ -40,6 +40,18 @@ extension Design {
         /// How long a confirmation flash lasts, in seconds.
         static let flashDuration: Double = 0.4
 
+        /// How long a picture of a panel or a clip takes to get where it is
+        /// going (`MotionStage`), in seconds.
+        static let stageDuration: TimeInterval = 0.28
+        /// How it gets there: off at once, and slowing into its place.
+        static var stageTiming: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.3, 0.1, 0.2, 1) }
+
+        /// Whether moves that show where something went are on: panels
+        /// turning, timelines opening out of their clips and the like
+        /// (docs/interface-motion.md). Off, the change is there at once.
+        @MainActor
+        static var allowsMoves: Bool { !isReduced && Preferences.showsInterfaceMoves }
+
         /// Whether the person has asked the system for less movement.
         /// Checked at use, not cached: it can change while the app runs.
         @MainActor

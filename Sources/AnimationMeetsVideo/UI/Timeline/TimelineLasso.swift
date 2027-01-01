@@ -70,11 +70,10 @@ extension TimelineView {
     /// `includingHandles`, it reaches as far as the trim handles do past
     /// its edges, for telling where a press lands.
     private func frame(of clip: TimelineClip, on layer: TimelineLayer, pixelsPerSecond: CGFloat, includingHandles: Bool = false) -> CGRect? {
-        guard let row = geometryStore.layerRows[layer.id], let area = geometryStore.areas[layer.kind] else { return nil }
+        guard let row = geometryStore.layerRows[layer.id], let tracks = geometryStore.tracks(of: layer.kind) else { return nil }
         let reach = includingHandles ? ClipBlockView.trimHandleWidth / 2 : 0
         let x0 = row.minX + CGFloat(clip.startOffset.seconds) * pixelsPerSecond - reach
         let x1 = row.minX + CGFloat(clip.endOffset.seconds) * pixelsPerSecond + reach
-        let tracks = CGRect(x: geometryStore.namesColumn.maxX, y: area.minY, width: max(0, area.maxX - geometryStore.namesColumn.maxX), height: area.height)
         return CGRect(x: x0, y: row.minY, width: max(2, x1 - x0), height: row.height).intersection(tracks)
     }
 

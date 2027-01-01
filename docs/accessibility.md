@@ -512,6 +512,12 @@ the change happens at once (`Design.Motion.respecting`,
 `editorAnimation`), including the confirmation flash on edited clips and
 the snap line's arrival.
 
+So are the moves that show where something went
+([interface-motion.md](interface-motion.md)), which can also be turned
+off alone in Settings, under Layout. What moves is a picture: VoiceOver,
+clicks and keys have the interface as it is after the change from the
+moment it is made.
+
 ## Rules for new UI
 
 - A view drawn with shapes or a `Canvas`, or operated by a gesture, needs
