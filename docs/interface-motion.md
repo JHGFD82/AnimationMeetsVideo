@@ -59,7 +59,8 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Panels turn
 
-**Built**, not yet seen on screen.
+**Built**, and tested: a tab clicked in the whole editor turns the
+browser (`PanelTurnEventTests`).
 
 Picking a tab in the browser or the Effects Library turns the panel a
 quarter, as a cube whose sides are its tabs: a tab further along comes in
