@@ -30,7 +30,9 @@ final class MovingEditor {
     }
 
     /// Opens on `project`, set after the window shows, as at launch.
-    init(_ project: EditingProject, size: CGSize = CGSize(width: 1300, height: 900)) async throws {
+    /// `hearsScrolledTaps` is for clicks on the timeline; the browser's
+    /// strips, which are AppKit's, hear theirs only without it.
+    init(_ project: EditingProject, hearsScrolledTaps: Bool = true, size: CGSize = CGSize(width: 1300, height: 900)) async throws {
         let state = ProjectState(.empty)
         let history = ProjectHistory(project: state.value)
         history.current = { state.value }
@@ -40,7 +42,7 @@ final class MovingEditor {
         try await events.settle(400)
         state.value = project
         try await events.settle(800)
-        events.hearScrolledTaps()
+        if hearsScrolledTaps { events.hearScrolledTaps() }
         // Whatever this Mac has set: CI's have Reduce Motion on.
         let stage = try #require(views(StageView.self).first?.stage, "the editor has no stage")
         stage.allowsMoves = { true }
