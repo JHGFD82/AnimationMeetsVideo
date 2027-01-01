@@ -42,11 +42,12 @@ struct BrowserFlightTests {
     @Test func itAddsAtOnceThenFliesAndEnds() async throws {
         let harness = try await harness()
         var added = 0
-        BrowserFlight.fly(FlightPicture(tone: .red), from: "first", on: harness.stage) {
+        BrowserFlight.fly(FlightPicture(tone: .red), from: "first", on: harness.stage, toward: { _ in Self.place.landing }) {
             added += 1
             // It is on its way before the edit, which may take a while.
             #expect(harness.stage.moves.count == 1)
-            #expect(harness.stage.moves.first?.layer.sublayers?.first?.animation(forKey: "position") != nil)
+            let position = harness.stage.moves.first?.layer.sublayers?.first?.animation(forKey: "position") as? CABasicAnimation
+            #expect((position?.toValue as? NSValue)?.pointValue == CGPoint(x: Self.place.landing.midX, y: Self.place.landing.midY))
             return clip
         }
         #expect(added == 1)
@@ -60,7 +61,7 @@ struct BrowserFlightTests {
         let harness = try await harness()
         var added = 0
         func add(from item: AnyHashable?, on stage: MotionStage?, making made: UUID?) {
-            BrowserFlight.fly(FlightPicture(tone: .red), from: item, on: stage) {
+            BrowserFlight.fly(FlightPicture(tone: .red), from: item, on: stage, toward: { _ in nil }) {
                 added += 1
                 return made
             }

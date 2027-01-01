@@ -71,8 +71,10 @@ count as a use, so Remove doesn't ask about it.
   browser ([browser.md](browser.md#dragging)), always whole: there are no
   ranges in the bin. Several selected clips go back to back in the bin's
   order.
-- **Add to Timeline**, in its menu, or E, puts the selection on a new layer
-  from the timeline's start, as in the browser.
+- **Add to Timeline**, in its menu, or E, puts the selection at the
+  playhead on the bottom layer of its area, by the browser's rules
+  ([browser.md](browser.md#dragging)): video and sound selected together,
+  or clips that don't fit there, go on new layers at the bottom.
 - **A clip leaves the bin once it is on a timeline**, one in the Timelines
   tab it was dropped on included. Both are one step, so one Undo takes it
   off the timeline and puts it back in the bin. A drop that is refused
@@ -98,7 +100,7 @@ the keys go"). While it is the active one:
 
 - ← and → pick the clip before or after and show its first frame, for Space
   to play; ⇧ extends the selection; Home and End go to the first and last.
-- E adds the selection to the timeline, ⌫ takes it out of the bin, ⌘A
+- E adds the selection to the timeline at the playhead, ⌫ takes it out of the bin, ⌘A
   selects every clip and Esc lets go of them.
 - The grip on its top edge takes ↑ and ↓ once focused.
 

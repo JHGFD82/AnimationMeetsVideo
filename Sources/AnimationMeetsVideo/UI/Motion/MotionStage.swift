@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import QuartzCore
 import SwiftUI
 
@@ -35,6 +36,9 @@ final class MotionStage {
     var clipPlace: ((UUID) -> ClipPlace?)?
     /// Where an area's clips are seen, set with it.
     var tracks: ((LayerKind) -> CGRect?)?
+    /// About where a clip put at a time on a layer will be, or without one
+    /// on a new layer under an area's others, set with them.
+    var startPlace: ((CMTime, UUID?, LayerKind) -> ClipPlace?)?
 
     fileprivate weak var view: StageView?
     private(set) var moves: [StageMove] = []

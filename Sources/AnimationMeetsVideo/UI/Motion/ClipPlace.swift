@@ -12,6 +12,9 @@ struct ClipPlace: Equatable {
 
     /// How much of an edge a move to a clip out of view ends at.
     static let edge: CGFloat = 24
+    /// The size of a clip that isn't there yet, for a move setting off to
+    /// it before it is.
+    static let guess = CGSize(width: 96, height: 54)
 
     /// The part of the clip in view; nil when none of it is.
     var shown: CGRect? {
@@ -50,5 +53,17 @@ extension TimelineGeometryStore {
             return ClipPlace(frame: CGRect(x: start, y: row.minY, width: max(2, end - start), height: row.height), tracks: tracks)
         }
         return nil
+    }
+
+    /// About where a clip will be that is put on `layerID`, `x` along the
+    /// tracks as they are scrolled: as high as the layer, or without one at
+    /// the bottom of the area, where a new layer would go.
+    func place(at x: CGFloat, onLayer layerID: UUID?, of kind: LayerKind) -> ClipPlace? {
+        guard let tracks = tracks(of: kind) else { return nil }
+        let row = layerID.flatMap { layerRows[$0] }
+        let height = row?.height ?? min(ClipPlace.guess.height, tracks.height)
+        return ClipPlace(
+            frame: CGRect(x: tracks.minX + x, y: row?.minY ?? tracks.maxY - height, width: ClipPlace.guess.width, height: height), tracks: tracks
+        )
     }
 }

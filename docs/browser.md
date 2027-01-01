@@ -102,8 +102,8 @@ wide in each.
   timeline open in the editor; to put them in another, drag them onto
   it, see "Dragging") and **Duplicate
   Timeline** act on everything selected when the row under the menu is;
-  timelines embedded together go back to back on one new layer, in the
-  tab's order, as clips added together do. None goes in while any of them
+  timelines embedded together go back to back on one new layer at the top,
+  in the tab's order, from the timeline's start. None goes in while any of them
   would put a timeline inside itself, however deep.
   A click on the name of the only timeline selected (after a moment, so a
   double-click still opens), Return, or **Rename Timeline** in its menu
@@ -642,9 +642,30 @@ selected when the timeline it went into is the one being edited.
   order** (the order of the Assets tab, scenes in source order), whatever
   order they were selected in. Drops follow the timeline's rules for where
   a clip lands ([timeline.md](timeline.md)).
-- **Add to Timeline** (context menu, or E, as Final Cut's Append) does
-  the same for the selection without dragging. Return never adds: it
-  renames, as in the Timelines tab and the Finder.
+- **Add to Timeline** (context menu, or E), and **Add Whole Clip to
+  Timeline** on a video's heading, add without dragging
+  (`EditingProject.addAtPlayhead`). The clips go **at the playhead, on the
+  bottom layer** of their area: Video for pictures, Sound for sound (never
+  Music, which only a drag puts sound on). Adjustment layers, which take
+  no footage, are passed over.
+  - They land as a drop there would: inside a clip they go to its nearer
+    edge, and the clips from there on move right to make room. Clips tied
+    to the music hold still, so the new ones take a gap beside them.
+  - Where that layer has no room, or the area has no layer, they go at
+    the playhead on a new layer at the bottom of the area.
+  - Past the end of everything they still start at the playhead, leaving
+    a gap before them.
+  - **Video and sound selected together** go as they do dropped together,
+    since no one layer takes both: as one run from the playhead, each
+    starting where the one before it ends, on a new layer at the bottom
+    of each area. Nothing already there moves.
+  - Layers can't be locked, so none is skipped for that. A hidden layer
+    takes clips as it does dropped ones, and they stay hidden with it.
+  - The playhead stays where it is, so clips added one after another
+    without moving it end up with the last one first. Selected together
+    they go in the browser's order.
+  - It is one step to undo, the clips moved aside included.
+  - Return never adds: it renames, as in the Timelines tab and the Finder.
 - **Add to Clip Bin** (context menu) puts the same clips in the clip bin,
   to use later.
 - **Change Timeline to 23.98 fps** (the video's own rate), in the menu of a
@@ -815,7 +836,7 @@ Following [accessibility.md](accessibility.md):
   its own has only Left, out to its heading. A clip hidden by closing its
   heading leaves the keys at the heading.
 - Return renames the one clip selected; E adds the selection to the
-  timeline; ⌘A selects every clip;
+  timeline at the playhead; ⌘A selects every clip;
   Delete removes what is selected, asking first when it is used (see
   "Removing").
 - In the Timelines tab, Right and Left show and hide the timelines the

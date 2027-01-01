@@ -71,7 +71,9 @@ or on a layer of the wrong kind, it gets new layers of its own default
 kinds, one per kind, so sound and pictures dragged together land as one
 run across two layers (`addPieces(_:intoTimeline:at:kind:end:)`). Other
 than below the layers, new ones go at the top of their area. **Add
-to Timeline** always makes a new layer.
+to Timeline** acts as a drop at the playhead on the bottom layer of the
+clip's area, and makes its new layers at the bottom (`addAtPlayhead`; see
+[browser.md](browser.md#dragging)).
 
 Dragged over the layer names, media from the browser or a clip already on
 the timeline lights up a translucent zone in the area's hue saying what a

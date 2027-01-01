@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import SwiftUI
 import Testing
 @testable import AnimationMeetsVideo
@@ -17,7 +18,7 @@ final class MovingEditor {
         let history: ProjectHistory
         let analysis = AssetAnalysis()
         let replacement = MediaReplacementController()
-        let memory = TimelineViewMemory()
+        let memory: TimelineViewMemory
 
         var body: some View {
             EditorView(
@@ -31,14 +32,19 @@ final class MovingEditor {
 
     /// Opens on `project`, set after the window shows, as at launch.
     /// `hearsScrolledTaps` is for clicks on the timeline; the browser's
-    /// strips, which are AppKit's, hear theirs only without it.
-    init(_ project: EditingProject, hearsScrolledTaps: Bool = true, size: CGSize = CGSize(width: 1300, height: 900)) async throws {
+    /// strips, which are AppKit's, hear theirs only without it. The
+    /// playhead is at `playhead`, as where the project was left.
+    init(
+        _ project: EditingProject, playhead: CMTime = .zero, hearsScrolledTaps: Bool = true, size: CGSize = CGSize(width: 1300, height: 900)
+    ) async throws {
         let state = ProjectState(.empty)
         let history = ProjectHistory(project: state.value)
         history.current = { state.value }
         history.restore = { state.value = $0 }
         self.state = state
-        events = EventHarness(Host(state: state, history: history), size: size)
+        let memory = TimelineViewMemory()
+        memory.update(project.rootTimelineID) { $0.time = playhead }
+        events = EventHarness(Host(state: state, history: history, memory: memory), size: size)
         try await events.settle(400)
         state.value = project
         try await events.settle(800)

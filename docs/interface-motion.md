@@ -108,13 +108,16 @@ out of its designer, on Done or Cancel.
 E flies (`BrowserFlightEventTests`).
 
 Something added from the browser without a drag (its menu, E, VoiceOver's
-action) goes on a new layer. Its thumbnail flies to the clip it became,
-cut to the clip's shape on the way, and is seen through as it lands.
+action) goes to the playhead on the bottom layer, and an embedded timeline
+on a new one. Its thumbnail flies to the clip it became, cut to the clip's
+shape on the way, and is seen through as it lands.
 
 - `BrowserFlight` adds and runs the move; `FlightCard` is what flies.
-- It sets off before the edit, toward the top of the video area, where
-  new layers go: the edit and its redraw hold the main thread, while the
-  render server goes on moving the card. Once the timeline has laid out
+- It sets off before the edit, toward the playhead on the bottom layer of
+  the clip's area (`MotionStage.startPlace`), or the bottom of the area
+  where a new layer will be made; an embedded timeline's, toward the top
+  left of the video area. The edit and its redraw hold the main thread,
+  while the render server goes on moving the card. Once the timeline has laid out
   the clip and scrolled to it, the card is steered there from wherever
   it has got to.
 - What flies is a thumbnail made already, or without one (sound, a

@@ -18,8 +18,30 @@ struct BrowserFlightEventTests {
         editor.events.keepPicture("browser-flight-editor-after")
     }
 
-    /// An editor with a clip of two scenes, the first of them picked.
-    private func pickedClip() async throws -> (MovingEditor, URL) {
+    /// E adds at the playhead, on the bottom layer that is there.
+    @Test func aClipAddedWithEGoesAtThePlayheadOnTheBottomLayer() async throws {
+        let playhead = CMTime(value: 72, timescale: 24)
+        let (editor, movie) = try await pickedClip(playhead: playhead) { project in
+            func piece(_ frames: Int64) -> MediaPiece {
+                MediaPiece(assetID: project.clips[0].id, start: .zero, end: CMTime(value: frames, timescale: 24))
+            }
+            _ = project.addPieces([piece(24)], intoTimeline: project.rootTimelineID)
+            _ = project.addPieces([piece(96)], intoTimeline: project.rootTimelineID)
+        }
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let before = editor.state.value.timelines[0].layers
+        editor.events.key(code: 14, characters: "e")
+        try await editor.seesMove("the flight") { $0.borderWidth == 1 }
+        editor.events.keepPicture("browser-flight-at-playhead")
+        let after = editor.state.value.timelines[0].layers
+        #expect(after.map(\.id) == before.map(\.id))
+        #expect(after[0] == before[0])
+        #expect(after[1].clips.map(\.startOffset) == [.zero, playhead])
+    }
+
+    /// An editor with a clip of two scenes, the first of them picked, and
+    /// its timeline as `lay` leaves it.
+    private func pickedClip(playhead: CMTime = .zero, lay: (inout EditingProject) -> Void = { _ in }) async throws -> (MovingEditor, URL) {
         let movie = FileManager.default.temporaryDirectory.appending(path: "amv-flight-\(UUID().uuidString).mov")
         try await writeMovie(to: movie, segments: [(luma: 60, frames: 48), (luma: 200, frames: 48)])
         var project = EditingProject.empty
@@ -27,7 +49,8 @@ struct BrowserFlightEventTests {
             name: "Flight.mov", kind: .video, url: movie, duration: CMTime(value: 4, timescale: 1),
             frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         ))
-        let editor = try await MovingEditor(project, hearsScrolledTaps: false)
+        lay(&project)
+        let editor = try await MovingEditor(project, playhead: playhead, hearsScrolledTaps: false)
         // Its two scenes, which take the whole clip's place once found, and
         // with it what was picked.
         func strips() -> [FilmstripMouseView.MouseView] {

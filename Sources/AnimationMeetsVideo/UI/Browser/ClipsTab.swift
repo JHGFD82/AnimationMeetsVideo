@@ -176,6 +176,9 @@ struct ClipsTab: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Files on their way in, listed after the clips.
     @Environment(MediaImports.self) private var imports: MediaImports?
+    /// The editor's playhead, where clips are added; read as one is, not as
+    /// the list draws.
+    @Environment(PlayheadState.self) private var playhead: PlayheadState?
     @Environment(\.stillReimport) private var stillReimport
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
@@ -1785,18 +1788,22 @@ struct ClipsTab: View {
 
     // MARK: - Editing
 
-    /// Adds `pieces` on a new layer, `item`, the one they were added from,
-    /// flying there.
+    /// Adds `pieces` at the playhead (`EditingProject.addAtPlayhead`),
+    /// `item`, the one they were added from, flying there.
     private func addToTimeline(_ pieces: [MediaPiece], from item: BrowserItemID?) {
-        BrowserFlight.fly(flightPicture(of: pieces), from: item.map(AnyHashable.init), on: motionStage) {
-            guard let result = project.addPieces(pieces, intoTimeline: activeTimelineID, mutingSound: mutesAddedSound),
-                  let clipID = result.clipIDs.first
-            else {
+        let time = playhead?.actionTime ?? .zero
+        let layerID = project.bottomLayer(for: pieces, in: activeTimelineID)
+        let kind = pieces.first.map { project.defaultLayerKind(for: $0) } ?? .video
+        BrowserFlight.fly(
+            flightPicture(of: pieces), from: item.map(AnyHashable.init), on: motionStage,
+            toward: { $0.startPlace?(time, layerID, kind)?.landing }
+        ) {
+            guard let added = project.addAtPlayhead(pieces, in: activeTimelineID, at: time, mutingSound: mutesAddedSound) else {
                 RefusalNotice.shared.tellIfSound(pieces, refusedBy: activeTimelineID, in: project)
                 return nil
             }
-            selection = TimelineSelection(timelineID: activeTimelineID, layerID: result.layerID, timelineClipID: clipID)
-            return clipID
+            selection = TimelineSelection(timelineID: activeTimelineID, layerID: added.layerID, timelineClipID: added.clipID)
+            return added.clipID
         }
     }
 

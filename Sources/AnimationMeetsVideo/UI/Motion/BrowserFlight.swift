@@ -18,7 +18,7 @@ struct FlightPicture {
 
 /// Flies what was added from the browser to its clip on the timeline
 /// (docs/interface-motion.md, "Clips fly"): added from its menu or with E,
-/// it lands on a new layer that may be anywhere.
+/// it lands away from the pointer, and maybe on a new layer.
 @MainActor
 enum BrowserFlight {
     /// Adds by `change`, always done and at once, which gives the clip it
@@ -26,29 +26,37 @@ enum BrowserFlight {
     /// browser lists it (`FilmstripMouseView.item`): with no strip of it in
     /// view, nothing flies.
     ///
-    /// It sets off before the change, toward where new layers go: the edit
-    /// and the redraw after it hold the main thread, and the system moves
-    /// the card meanwhile. Once the timeline has the clip it is steered to it.
-    static func fly(_ picture: @autoclosure () -> FlightPicture, from item: AnyHashable?, on stage: MotionStage?, change: () -> UUID?) {
+    /// It sets off before the change, toward `heading`, about where the
+    /// clip will be, in SwiftUI's global space: the edit and the redraw
+    /// after it hold the main thread, and the system moves the card
+    /// meanwhile. Once the timeline has the clip it is steered to it.
+    static func fly(
+        _ picture: @autoclosure () -> FlightPicture, from item: AnyHashable?, on stage: MotionStage?,
+        toward heading: (MotionStage) -> CGRect?, change: () -> UUID?
+    ) {
         guard let stage, stage.isReady, let item, let strip = StripPointer.shared.frame(of: item, on: stage),
               let move = stage.begin(in: stage.window)
         else { _ = change(); return }
         let picture = picture()
         let card = FlightCard(picture, from: move.local(picture.start(in: strip)), on: move)
-        card.setOff(toward: stage.tracks?(.video).map { move.local(newLayer(in: $0)) })
+        card.setOff(toward: heading(stage).map { move.local($0) })
         // Now, and not once this turn of the run loop ends, after the edit.
         CATransaction.flush()
         guard let clipID = change() else { return move.end() }
-        // The timeline lays out the new layer, then scrolls to the clip.
+        // The timeline lays out the clip, then scrolls to it.
         MotionStage.afterUpdates(2) { [weak stage] in
             guard let landing = stage?.clipPlace?(clipID)?.landing else { return move.end() }
             card.land(at: move.local(landing))
         }
     }
 
-    /// About where a clip on a new layer starts: the top of its area.
-    private static func newLayer(in tracks: CGRect) -> CGRect {
-        CGRect(x: tracks.minX, y: tracks.minY, width: min(96, tracks.width), height: min(54, tracks.height))
+    /// About where a clip at the start of a new top layer will be, in the
+    /// part of its area clips are seen in (`MotionStage.tracks`).
+    static func newLayer(in tracks: CGRect) -> CGRect {
+        CGRect(
+            x: tracks.minX, y: tracks.minY,
+            width: min(ClipPlace.guess.width, tracks.width), height: min(ClipPlace.guess.height, tracks.height)
+        )
     }
 }
 

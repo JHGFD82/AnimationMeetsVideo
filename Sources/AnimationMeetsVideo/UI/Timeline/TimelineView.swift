@@ -288,21 +288,27 @@ struct TimelineView: View {
         return lead.map { EffectsPanelState.PickedClips(timelineID: timelineID, ids: groupSelection, lead: $0) }
     }
 
-    /// Where a clip is as this redraw has it, holding on to nothing of the
+    /// Tells the stage where clips are, and where one about to be added
+    /// will be, as this redraw has them, holding on to nothing of the
     /// editor, which holds the stage.
-    private var clipPlace: (UUID) -> ClipPlace? {
-        { [geometryStore, viewportModel, timeline] id in
-            let viewport = viewportModel.viewport(
+    private func placeClips(on stage: MotionStage) {
+        let viewport = { [viewportModel, timeline] in
+            viewportModel.viewport(
                 durationSeconds: timeline.duration.seconds, frameRate: timeline.frameRate, width: viewportModel.trackAreaWidth,
                 isOnePicture: timeline.isOnePicture
             )
-            return geometryStore.place(ofClip: id, in: timeline, pixelsPerSecond: viewport.pixelsPerSecond)
         }
+        stage.clipPlace = { [geometryStore, timeline] in
+            geometryStore.place(ofClip: $0, in: timeline, pixelsPerSecond: viewport().pixelsPerSecond)
+        }
+        stage.startPlace = { [geometryStore] time, layerID, kind in
+            geometryStore.place(at: viewport().x(atSeconds: time.seconds), onLayer: layerID, of: kind)
+        }
+        stage.tracks = { [geometryStore] in geometryStore.tracks(of: $0) }
     }
 
     var body: some View {
-        let _ = motionStage?.clipPlace = clipPlace
-        let _ = motionStage?.tracks = { [geometryStore] in geometryStore.tracks(of: $0) }
+        let _ = motionStage.map { placeClips(on: $0) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Design.Space.step) {
                 Text("Timeline")

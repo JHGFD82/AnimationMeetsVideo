@@ -352,12 +352,12 @@ struct TimelineEditorSurface<Library: View>: View {
         }
     }
 
-    /// Puts clips of the bin on a new layer of the open timeline, back to
-    /// back from its start, as Add to Timeline in the browser puts clips.
+    /// Puts clips of the bin on the open timeline at the playhead, back to
+    /// back, as Add to Timeline in the browser puts clips.
     private func useBinClips(_ ids: [UUID]) {
         let pieces = project.binPieces(ids)
         guard !pieces.isEmpty else { return }
-        drops.place(pieces, onLayer: nil, at: .zero, newLayer: nil, takingFromBin: ids)
+        drops.add(pieces, atPlayhead: playhead.actionTime, takingFromBin: ids)
     }
 
     private var editor: some View {

@@ -455,7 +455,7 @@ struct BrowserPanel: View {
 
     /// Puts timelines (or, with `range`, that stretch of the one timeline)
     /// on one new layer of the active one, back to back in the order given,
-    /// as clips added together go, and selects the first clip it makes.
+    /// from its start, and selects the first clip it makes.
     /// Nothing goes in when any of them can't (`canEmbed`).
     private func embed(_ timelineIDs: [UUID], range: CMTimeRange?) {
         let pieces = timelineIDs.compactMap { id -> MediaPiece? in
@@ -466,7 +466,10 @@ struct BrowserPanel: View {
         }
         let tone = timelineIDs.first.flatMap { project.resolvedInfo(for: .timeline($0)) }
             .map { Design.ClipTone.of($0, streams: .videoAndAudio).color }
-        BrowserFlight.fly(FlightPicture(tone: tone ?? Design.accent), from: timelineIDs.first.map { AnyHashable(TimelineStripID(timelineID: $0)) }, on: motionStage) {
+        BrowserFlight.fly(
+            FlightPicture(tone: tone ?? Design.accent), from: timelineIDs.first.map { AnyHashable(TimelineStripID(timelineID: $0)) },
+            on: motionStage, toward: { $0.tracks?(.video).map { BrowserFlight.newLayer(in: $0) } }
+        ) {
             place(pieces, into: activeTimelineID)
         }
     }

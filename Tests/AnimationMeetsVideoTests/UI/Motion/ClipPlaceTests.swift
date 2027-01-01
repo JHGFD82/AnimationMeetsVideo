@@ -42,4 +42,21 @@ struct ClipPlaceTests {
         #expect(place == ClipPlace(frame: CGRect(x: 100, y: 210, width: 30, height: 40), tracks: tracks))
         #expect(store.place(ofClip: UUID(), in: timeline, pixelsPerSecond: 10) == nil)
     }
+
+    /// A clip on its way is headed for before the timeline has it.
+    @Test func aClipAboutToBeAddedIsPlacedOnItsLayerOrUnderTheOthers() {
+        let store = TimelineGeometryStore()
+        let layer = UUID()
+        #expect(store.place(at: 50, onLayer: layer, of: .video) == nil)
+        store.areasFrame = CGRect(x: 0, y: 200, width: 600, height: 120)
+        store.namesColumnWidth = 100
+        store.areas[.video] = CGRect(x: 0, y: 200, width: 600, height: 120)
+        // Scrolled 20 points along, which `x` has counted already.
+        store.layerRows[layer] = CGRect(x: 80, y: 260, width: 1000, height: 40)
+        let on = store.place(at: 50, onLayer: layer, of: .video)
+        #expect(on == ClipPlace(frame: CGRect(x: 150, y: 260, width: 96, height: 40), tracks: tracks))
+        let under = store.place(at: 50, onLayer: nil, of: .video)
+        #expect(under == ClipPlace(frame: CGRect(x: 150, y: 266, width: 96, height: 54), tracks: tracks))
+        #expect(store.place(at: 50, onLayer: nil, of: .sound) == nil)
+    }
 }
