@@ -14,6 +14,53 @@ import Testing
         MediaClip(name: name, kind: .audio, url: nil, duration: t(240), frameRate: 0, colorSpace: .rec709, codecName: "Test", hasAudio: true)
     }
 
+    private func still(_ name: String) -> MediaClip {
+        MediaClip(
+            name: name, kind: .image, url: nil, duration: MediaClip.stillLength, frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+        )
+    }
+
+    /// Stills dropped where there is less room than they last are cut short
+    /// to it, and nothing after them moves; where there is none, or for
+    /// footage, the clips after make room as they did.
+    @Test func stillsAreCutShortToTheRoomThereIs() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID, layer = UUID()
+        project.timelines[0].frameRate = 24
+        let a = video("A"), one = still("One"), two = still("Two")
+        project.clips = [a, one, two]
+        func clip(at start: Int64, _ length: Int64) -> TimelineClip {
+            TimelineClip(source: .media(a.id), startOffset: t(start), trimStart: .zero, trimEnd: t(length))
+        }
+        project.timelines[0].layers = [TimelineLayer(id: layer, customName: nil, kind: .video, clips: [clip(at: 0, 48), clip(at: 60, 48)])]
+        func piece(_ media: MediaClip, _ frames: Int64 = 120) -> MediaPiece { MediaPiece(assetID: media.id, start: .zero, end: t(frames)) }
+        func dropped(_ pieces: [MediaPiece], at frame: Int64) -> [[Int]]? {
+            var copy = project
+            guard copy.addPieces(pieces, intoLayer: layer, in: main, at: t(frame)) != nil else { return nil }
+            return copy.timeline(id: main)?.layer(id: layer)?.clips.map { clip in
+                [clip.startOffset, clip.endOffset].map { Int(($0.seconds * 24).rounded()) }
+            }
+        }
+        #expect(dropped([piece(one)], at: 48) == [[0, 48], [48, 60], [60, 108]])
+        // From where it is dropped.
+        #expect(dropped([piece(one)], at: 52) == [[0, 48], [52, 60], [60, 108]])
+        // Inside a clip, at its near edge.
+        #expect(dropped([piece(one)], at: 40) == [[0, 48], [48, 60], [60, 108]])
+        // One short enough is left as it is, and after the last there is room.
+        #expect(dropped([piece(one, 6)], at: 48) == [[0, 48], [48, 54], [60, 108]])
+        #expect(dropped([piece(one)], at: 108) == [[0, 48], [60, 108], [108, 228]])
+        // Several share it, the longer one most of it.
+        #expect(dropped([piece(one, 90), piece(two, 30)], at: 48) == [[0, 48], [48, 57], [57, 60], [60, 108]])
+        // No room at all.
+        #expect(dropped([piece(one, 24)], at: 100) == [[0, 48], [60, 108], [108, 132]])
+        #expect(dropped([piece(one, 24)], at: 62) == [[0, 48], [60, 84], [84, 132]])
+        // Footage isn't cut.
+        #expect(dropped([piece(a, 24)], at: 48) == [[0, 48], [48, 72], [72, 120]])
+        // What is drawn while it is dragged is what it will be.
+        #expect(project.landing(of: [piece(one)], onLayer: layer, in: main, at: t(50))?.map(\.endOffset) == [t(60)])
+        #expect(project.pushedByPieces([piece(one)], onLayer: layer, in: main, at: t(50)).isEmpty)
+    }
+
     /// A timeline dragged from the browser goes down embedded, on a new
     /// video layer or onto a layer at the drop time, as clips do; never into
     /// itself or a timeline it is drawn into.

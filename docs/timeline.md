@@ -1111,6 +1111,9 @@ size, and **where it will land** under these rules (snapped, on a frame,
 at a clip's nearer edge), on whatever layer it is over, so the clip itself
 shows where it will go, with an accent line (`InsertionLine`) down the
 edge it will start at. Clips it pushes slide aside as the drag makes room.
+Stills are the exception, since they can be any length: where there is
+room but less than they last, they are cut short to it and nothing moves,
+several sharing it by their lengths (`stillsCutToRoom`).
 **Option-dragging** copies the clip instead: the pointer shows a plus, a
 dashed outline stays where the clip is, and on release a copy lands where
 the clip would have gone (`paste(_:in:onto:at:)`, or `paste(_:in:newLayer:

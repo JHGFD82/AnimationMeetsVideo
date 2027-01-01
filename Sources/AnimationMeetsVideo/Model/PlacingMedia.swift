@@ -121,6 +121,8 @@ extension EditingProject {
     /// moved there would (`insertion(lasting:...)`): dropped inside a clip
     /// they go to its nearer edge, and the clips from there on move right
     /// just far enough to make room, but for clips tied to the music.
+    /// Stills are cut short to the room there is instead, where there is
+    /// any (`stillsCutToRoom`).
     /// Nothing is added unless the layer is the right kind for every piece
     /// and has room; returns the new clips' IDs.
     /// `mutingSound` mutes video clips' sound, as for a new layer.
@@ -187,6 +189,7 @@ extension EditingProject {
             guard !timeline.isOnePicture || layer.clips.isEmpty else { return nil }
             if layer.clips.isEmpty { clips = fittedToCell(TimelineLayer(customName: nil, kind: layer.kind, clips: clips), in: timeline).clips }
         }
+        if !timeline.isPattern, clips.allSatisfy(isStill), let cut = stillsCutToRoom(clips, among: layer.clips, in: timeline, at: start) { clips = cut }
         let length = clips.reduce(CMTime.zero) { CMTimeAdd($0, $1.placedDuration) }
         return insertion(
             lasting: length, frameLocked: clips.contains(where: isFrameLocked), among: layer.clips, in: timeline, at: start

@@ -367,16 +367,7 @@ extension EditingProject {
         lasting length: CMTime, frameLocked locked: Bool, among others: [TimelineClip], in timeline: Timeline, at proposedStart: CMTime,
         earliest: CMTime = .zero, ownStart: CMTime? = nil
     ) -> ClipMove? {
-        let asked = timeline.placementTime(CMTimeMaximum(earliest, proposedStart), .nearest, frameLocked: locked)
-        var start = asked
-        let under = others.first(where: { $0.startOffset < asked && asked < $0.endOffset })
-        if let under {
-            let toStart = CMTimeSubtract(start, under.startOffset)
-            let toEnd = CMTimeSubtract(under.endOffset, start)
-            start = toStart < toEnd
-                ? under.startOffset
-                : timeline.placementTime(under.endOffset, .up, frameLocked: locked)
-        }
+        let (asked, under, start) = insertionStart(frameLocked: locked, among: others, in: timeline, at: proposedStart, earliest: earliest)
         let followers = others.filter { $0.startOffset >= start }
         guard let next = followers.map(\.startOffset).min() else {
             return ClipMove(start: start, pushFrom: start, push: .zero)
@@ -398,6 +389,44 @@ extension EditingProject {
             return ClipMove(start: gap, pushFrom: gap, push: .zero)
         }
         return ClipMove(start: start, pushFrom: start, push: push)
+    }
+
+    /// Where something asked to start at `proposedStart` starts, before
+    /// anything moves aside: there, or at the nearer edge of the clip it is
+    /// `under`.
+    private func insertionStart(
+        frameLocked locked: Bool, among others: [TimelineClip], in timeline: Timeline, at proposedStart: CMTime, earliest: CMTime = .zero
+    ) -> (asked: CMTime, under: TimelineClip?, start: CMTime) {
+        let asked = timeline.placementTime(CMTimeMaximum(earliest, proposedStart), .nearest, frameLocked: locked)
+        guard let under = others.first(where: { $0.startOffset < asked && asked < $0.endOffset }) else { return (asked, nil, asked) }
+        let toStart = CMTimeSubtract(asked, under.startOffset)
+        let toEnd = CMTimeSubtract(under.endOffset, asked)
+        return (asked, under, toStart < toEnd ? under.startOffset : timeline.placementTime(under.endOffset, .up, frameLocked: locked))
+    }
+
+    /// Stills in a row, cut short to the room there is where they would go
+    /// (`insertion`) up to the next clip, so nothing has to move for them: a
+    /// still's length is only how long it was taken to be wanted. Each
+    /// keeps its share, and a frame at least. Nil where they fit already, or
+    /// there is no room for a frame of each.
+    func stillsCutToRoom(_ stills: [TimelineClip], among others: [TimelineClip], in timeline: Timeline, at proposedStart: CMTime) -> [TimelineClip]? {
+        let start = insertionStart(frameLocked: true, among: others, in: timeline, at: proposedStart).start
+        guard let next = others.map(\.startOffset).filter({ $0 >= start }).min() else { return nil }
+        let frame = timeline.frameDuration
+        func frames(_ time: CMTime) -> Int { Int((time.seconds / frame.seconds).rounded()) }
+        let room = frames(timeline.frameAligned(CMTimeSubtract(next, start), .down))
+        let lengths = stills.map { max(1, frames($0.placedDuration)) }, whole = lengths.reduce(0, +)
+        guard room >= stills.count, whole > room else { return nil }
+        // To where its share of the room ends, a frame on from the last.
+        var cut = stills, taken = 0, before = 0
+        for index in stills.indices {
+            before += lengths[index]
+            let left = stills.count - index - 1
+            let end = min(max(taken + 1, before * room / whole), room - left)
+            cut[index].trimEnd = CMTimeAdd(cut[index].trimStart, CMTimeMultiply(frame, multiplier: Int32(end - taken)))
+            taken = end
+        }
+        return cut
     }
 
     /// The start nearest `asked` where something `length` long fits between
