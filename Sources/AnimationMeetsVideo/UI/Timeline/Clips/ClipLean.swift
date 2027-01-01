@@ -20,7 +20,7 @@ struct ClipLean: GeometryEffect {
     }
 
     /// Whether clips lean, asked at each move; a test sets its own answer.
-    static var isOn: () -> Bool = { Design.Motion.allowsMoves }
+    @MainActor static var isOn: () -> Bool = { Design.Motion.allowsMoves }
 
     /// The most a clip leans, and the most its edge is raised, in points: a
     /// long clip leans less, or its ends would reach over its neighbors.
