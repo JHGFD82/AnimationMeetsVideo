@@ -892,4 +892,5 @@ display's markup once was, is in [pen-tool.md](pen-tool.md).
 
 - Editing an SVG's paths or colors in the app, and importing PDF
   artwork as paths.
-- 3D text or extrusion.
+- 3D text or extrusion, planned in
+  [3d-scenes.md](3d-scenes.md#solid-objects).

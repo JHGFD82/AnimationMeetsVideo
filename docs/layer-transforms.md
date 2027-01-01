@@ -42,7 +42,8 @@ Effects, where a layer is one clip and its keyframes travel with it).
 
 This still holds for the Transform effect: position and scale are 2D and
 rotation is about the z axis only. 3D (z position, x/y rotation,
-orientation, a camera) may come later; nothing is designed for it yet.
+orientation, a camera) is planned apart from it, in
+[3d-scenes.md](3d-scenes.md).
 
 ## Keyframes
 
@@ -450,7 +451,7 @@ ignore it, and drop the transforms if it saved the project.
   separate easing per component.
 - In the graph editor: a speed graph, and keeping linked Scale's aspect
   when dragging one component.
-- **3D** (see [Only 2D for now](#only-2d-for-now)).
+- **3D** (see [3d-scenes.md](3d-scenes.md)).
 - **U** to show only animated properties, as in After Effects. The
   timeline's property rows it was meant for are gone, so where it would
   act is open.

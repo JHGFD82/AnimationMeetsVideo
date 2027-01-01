@@ -1979,7 +1979,8 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
 - Finding the nearest tile to any drawing.
 - Tilings that never repeat (Penrose), and curved space (Circle Limit).
 - Instances playing at different times: the footage has to be read at
-  each delay, as Echo does. Instances changed by different amounts are
+  each delay, as Echo does. Particles, each of an age of its own, are
+  planned in [particle-systems.md](particle-systems.md). Instances changed by different amounts are
   in [pattern-ripples.md](pattern-ripples.md).
 - Exporting one period as a picture that repeats by itself.
 - Converting between color spaces in nested timelines, patterns
