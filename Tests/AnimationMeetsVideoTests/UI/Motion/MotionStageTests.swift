@@ -100,7 +100,7 @@ struct MotionStageTests {
     }
 
     @MainActor @Observable
-    private final class Model { var isGreen = false }
+    final class Model { var isGreen = false }
 
     private struct Shown: View {
         let model: Model
