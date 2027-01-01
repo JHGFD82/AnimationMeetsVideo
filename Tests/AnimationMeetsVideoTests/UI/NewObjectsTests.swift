@@ -23,6 +23,46 @@ struct NewObjectsTests {
         objects.show(.init(layerID: layer, clipID: UUID(), isOnNewLayer: true))
         #expect(objects.toShow?.layerID == layer)
     }
+
+    /// Dropped on a layer with room, media goes there; with none, on a new
+    /// one, which the timeline scrolls to.
+    @Test func mediaDroppedWhereItDoesntFitShowsItsNewLayer() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let still = MediaClip(
+            name: "still.png", kind: .image, url: URL(fileURLWithPath: "/still.png"), duration: CMTime(value: 2, timescale: 1),
+            frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+        )
+        project.addMedia(still)
+        let piece = MediaPiece(assetID: still.id, start: .zero, end: still.duration)
+        let placed = project.addPieces([piece], intoTimeline: main)
+        let layer = try #require(placed).layerID
+        let objects = NewObjects()
+        var selection: TimelineSelection?
+        let drops = TimelineDrops(
+            project: Binding(get: { project }, set: { project = $0 }), timelineID: main,
+            selection: Binding(get: { selection }, set: { selection = $0 }), mutesSound: false, isShown: { true },
+            packageURL: nil, imports: nil, newObjects: objects, onError: { _ in }
+        )
+        #expect(drops.place([piece], onLayer: layer, at: CMTime(value: 5, timescale: 1), newLayer: nil))
+        #expect(selection?.layerID == layer && objects.toShow == nil)
+        #expect(drops.place([piece], onLayer: nil, at: .zero, newLayer: nil))
+        let top = try #require(project.timelines[0].layers.first)
+        #expect(top.id != layer && selection?.layerID == top.id)
+        #expect(objects.toShow?.layerID == top.id && objects.toShow?.isLit == true)
+    }
+
+    @Test func aRowIsOutOfViewOnceLessThanHalfOfItShows() {
+        let window = AreaWindow(top: 100, height: 120)
+        #expect(window.end(hiding: 0, height: 56) == .top)
+        #expect(window.end(hiding: 60, height: 56) == .top)
+        #expect(window.end(hiding: 80, height: 56) == nil)
+        #expect(window.end(hiding: 180, height: 56) == nil)
+        #expect(window.end(hiding: 200, height: 56) == .bottom)
+        // Taller than the area, and filling it.
+        #expect(window.end(hiding: 50, height: 400) == nil)
+        #expect(AreaWindow(top: 0, height: 0).end(hiding: 0, height: 56) == nil)
+    }
 }
 
 extension EventSuites {
@@ -108,6 +148,17 @@ struct NewObjectLayerEventTests {
         #expect(made.isOnNewLayer)
         objects.show(made)
         try await waitUntil("the area to scroll up to the top layer, from \(down)") { area.contentView.bounds.minY < 20 }
+
+        // Down again, and a layer made for media: scrolled to, and lit up.
+        area.contentView.scroll(to: CGPoint(x: 0, y: room(area)))
+        area.reflectScrolledClipView(area.contentView)
+        try await harness.settle(300)
+        #expect(area.contentView.bounds.minY > 100)
+        let before = state.value.timeline(id: main)
+        let another = state.value.addShapeLayer(.star, to: main)
+        objects.showMediaLayer(try #require(another).layerID, newTo: before)
+        try await waitUntil("the area to scroll up to the media's layer") { area.contentView.bounds.minY < 20 }
+        harness.keepPicture("timeline-media-layer-lit")
     }
 }
 }

@@ -54,7 +54,13 @@ extension TimelineView {
 /// With reduced motion it stays lit for the same time and goes out at once.
 struct ClipFocusHighlight: View {
     let onFinished: () -> Void
-    @State private var opacity = 0.85
+    @State private var opacity: Double
+
+    /// `strength` is how white it starts: less for a whole row of clips.
+    init(strength: Double = 0.85, onFinished: @escaping () -> Void) {
+        self.onFinished = onFinished
+        _opacity = State(initialValue: strength)
+    }
 
     /// A moment lit, then the fade.
     private static let hold = 0.3

@@ -729,7 +729,7 @@ struct TimelineEditorSurface<Library: View>: View {
         return TimelineDrops(
             project: shown, timelineID: timelineID, selection: $selection, mutesSound: mutesAddedSound,
             isShown: { (shownTimelineID ?? timelineID) == timelineID },
-            packageURL: renderer?.packageURL, imports: imports, onError: { dropError = $0 }
+            packageURL: renderer?.packageURL, imports: imports, newObjects: newObjects, onError: { dropError = $0 }
         )
     }
 

@@ -176,6 +176,8 @@ struct ClipsTab: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Files on their way in, listed after the clips.
     @Environment(MediaImports.self) private var imports: MediaImports?
+    /// Scrolls the timeline to a layer made for media added to it.
+    @Environment(NewObjects.self) private var newObjects: NewObjects?
     @Environment(\.stillReimport) private var stillReimport
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
@@ -1784,9 +1786,11 @@ struct ClipsTab: View {
     // MARK: - Editing
 
     private func addToTimeline(_ pieces: [MediaPiece]) {
+        let before = project.timeline(id: activeTimelineID)
         guard let result = project.addPieces(pieces, intoTimeline: activeTimelineID, mutingSound: mutesAddedSound),
               let clipID = result.clipIDs.first
         else { return RefusalNotice.shared.tellIfSound(pieces, refusedBy: activeTimelineID, in: project) }
+        newObjects?.showMediaLayer(result.layerID, newTo: before)
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: result.layerID, timelineClipID: clipID)
     }
 

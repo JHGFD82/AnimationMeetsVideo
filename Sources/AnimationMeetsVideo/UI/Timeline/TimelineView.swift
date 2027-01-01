@@ -53,6 +53,8 @@ struct TimelineView: View {
     @Environment(NewObjects.self) var newObjects: NewObjects?
     /// The last layer made for a new object that was scrolled to.
     @State var shownNewLayerID: UUID?
+    /// The same while its row is lit up, having been out of view.
+    @State var litNewLayerID: UUID?
     /// How far `focus` has been shown.
     @State var shownFocus = ShownFocus()
     /// Which rows the layers show under their clips.

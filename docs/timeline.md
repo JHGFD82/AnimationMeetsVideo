@@ -73,6 +73,13 @@ run across two layers (`addPieces(_:intoTimeline:at:kind:end:)`). Other
 than below the layers, new ones go at the top of their area. **Add
 to Timeline** always makes a new layer.
 
+A layer made for media is scrolled to, down its area, and if it was out
+of view its whole row is lit up for a moment (`NewObjects.showMediaLayer`):
+a still that fit no gap went on a layer over all the others, above what was
+scrolled to, and hid the edit under it with nothing to say so. The
+timeline stays where it is sideways. Out of view is less than half of the
+row showing (`AreaWindow`).
+
 Dragged over the layer names, media from the browser or a clip already on
 the timeline lights up a translucent zone in the area's hue saying what a
 drop there makes: **New Video Layer** for pictures, or for sound the column

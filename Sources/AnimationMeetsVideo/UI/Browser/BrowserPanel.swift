@@ -478,8 +478,10 @@ struct BrowserPanel: View {
         var edited = project
         guard let result = edited.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return false }
         edited.takeFromBin(binClipIDs)
+        let before = project.timeline(id: timelineID)
         project = edited
         if timelineID == activeTimelineID {
+            newObjects?.showMediaLayer(result.layerID, newTo: before)
             selection = TimelineSelection(timelineID: timelineID, layerID: result.layerID, timelineClipID: clipID)
         }
         return true

@@ -16,6 +16,8 @@ struct TimelineDrops {
     let isShown: () -> Bool
     let packageURL: URL?
     let imports: MediaImports?
+    /// Scrolls the timeline to a layer made for what was dropped.
+    let newObjects: NewObjects
     /// Says why a file couldn't be imported.
     let onError: (String) -> Void
 
@@ -33,7 +35,9 @@ struct TimelineDrops {
             RefusalNotice.shared.tellIfSound(pieces, refusedBy: timelineID, in: project)
             return false
         }
+        let before = project.timeline(id: timelineID)
         project = edited
+        newObjects.showMediaLayer(first.layerID, newTo: before)
         selection = TimelineSelection(timelineID: timelineID, layerID: first.layerID, timelineClipID: first.clipID)
         return true
     }
@@ -69,6 +73,7 @@ struct TimelineDrops {
             let (arts, message) = await MediaImportFlow.readVectors(urls)
             if let message { onError(message) }
             guard isShown() else { return }
+            let before = project.timeline(id: timelineID)
             var last: (layerID: UUID, clipID: UUID)?
             for (index, art) in arts.enumerated() {
                 let made = if index == 0, let layerID {
@@ -80,7 +85,10 @@ struct TimelineDrops {
                 }
                 last = made ?? last
             }
-            if let last { selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID) }
+            if let last {
+                newObjects.showMediaLayer(last.layerID, newTo: before)
+                selection = TimelineSelection(timelineID: timelineID, layerID: last.layerID, timelineClipID: last.clipID)
+            }
         }
     }
 }

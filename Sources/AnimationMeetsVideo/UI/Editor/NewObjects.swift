@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// What the panels that make new objects (text, shapes, SVG files) ask of
+/// What makes new objects (text, shapes, SVG files), and layers for media
+/// dropped or added, asks of
 /// the timeline they go in: how it is zoomed, which says how short one may
 /// be beside the selected clip, and to show a layer made for one. One for
 /// each editor surface, in its environment.
@@ -34,6 +35,9 @@ final class NewObjects {
     struct Shown: Equatable {
         var id = UUID()
         var layerID: UUID
+        /// Whether its row is lit up once scrolled to: nobody was looking
+        /// where it went.
+        var isLit = false
     }
 
     private(set) var toShow: Shown?
@@ -44,6 +48,15 @@ final class NewObjects {
     }
 
     func show(layer layerID: UUID) { toShow = Shown(layerID: layerID) }
+
+    /// Shows the layer media went on, if there was none such in `timeline`
+    /// as it was before. Media that fits no gap of the layer it is dropped
+    /// on goes on a new one at the top, over everything and perhaps
+    /// scrolled out of sight, so it is lit up if it was.
+    func showMediaLayer(_ layerID: UUID, newTo timeline: Timeline?) {
+        guard let timeline, timeline.layer(id: layerID) == nil else { return }
+        toShow = Shown(layerID: layerID, isLit: true)
+    }
 
     /// Shapes go in the design open in the Shape Designer of `graphs`, while
     /// it is open.
