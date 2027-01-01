@@ -358,7 +358,7 @@ struct TimelineEditorSurface<Library: View>: View {
         let pieces = project.binPieces(ids)
         guard !pieces.isEmpty else { return }
         guard let layerID = drops.add(pieces, atPlayhead: playhead.actionTime, takingFromBin: ids) else { return }
-        newObjects.show(layer: layerID)
+        newObjects.show(layerAddedTo: layerID)
     }
 
     private var editor: some View {

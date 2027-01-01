@@ -36,16 +36,24 @@ extension TimelineView {
         }
     }
 
-    /// Scrolls no farther than it takes to show the layer. One that doesn't
-    /// fit in its area (`fits`) is put at the top of it: asked only to show
-    /// what it has no room for, the area doesn't scroll at all.
-    func showNewLayer(_ id: UUID?, in scroller: ScrollViewProxy, fits: Bool) {
+    /// Scrolls an area, `room` high, to a layer of it: up to one made for a
+    /// new object at the top, gliding. To one clips were added on, which is
+    /// mostly the lowest, it goes at once, no farther than it takes, as an
+    /// area goes back to where it was left: the scroll view's own
+    /// `scrollTo` never went down to a layer, tested with room and without.
+    func showNewLayer(_ shown: NewObjects.Shown, _ block: LayerBlock, in scroller: ScrollViewProxy, room: CGFloat) {
         // Once each: an undo and redo bring the layer back by themselves.
-        guard let id, id != shownNewLayerID else { return }
-        shownNewLayerID = id
+        guard shown.id != shownNewLayerID else { return }
+        shownNewLayerID = shown.id
+        guard shown.glides else {
+            let kind = block.layer.kind, offset = areaScroller(kind).offset ?? 0
+            let wanted = EdgeAutoScroll.offset(showing: block.top...(block.top + block.clipRowHeight), in: room, from: offset)
+            if wanted != offset { restoreAreaOffsets(viewportModel.restoringAreaOffsets.merging([kind: wanted]) { $1 }) }
+            return
+        }
         // Once the mark is laid out to scroll to.
         Task {
-            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(id, anchor: fits ? nil : .top) }
+            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(shown.id) }
         }
     }
 }

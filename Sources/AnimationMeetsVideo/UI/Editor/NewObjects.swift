@@ -35,6 +35,8 @@ final class NewObjects {
     struct Shown: Equatable {
         var id = UUID()
         var layerID: UUID
+        /// Whether it goes there smoothly: only up to the top layer.
+        var glides = true
     }
 
     private(set) var toShow: Shown?
@@ -45,6 +47,9 @@ final class NewObjects {
     }
 
     func show(layer layerID: UUID) { toShow = Shown(layerID: layerID) }
+
+    /// Scrolls the timeline to a layer clips were added on, wherever it is.
+    func show(layerAddedTo layerID: UUID) { toShow = Shown(layerID: layerID, glides: false) }
 
     /// Shapes go in the design open in the Shape Designer of `graphs`, while
     /// it is open.

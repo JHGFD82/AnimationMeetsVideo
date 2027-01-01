@@ -87,6 +87,14 @@ final class EdgeAutoScroll {
         return clip.isFlipped ? origin : document.frame.height - clip.bounds.height - origin
     }
 
+    /// Where to scroll to, from `offset`, for what is at `span` down the
+    /// content to show in a view `room` high: no farther than it takes, and
+    /// its top first where there isn't room for all of it.
+    nonisolated static func offset(showing span: ClosedRange<CGFloat>, in room: CGFloat, from offset: CGFloat) -> CGFloat {
+        if span.upperBound - span.lowerBound >= room || span.lowerBound < offset { return span.lowerBound }
+        return max(offset, span.upperBound - room)
+    }
+
     /// Scrolls to `offset` points from the top, or as near as the content
     /// allows; true once it is there.
     @discardableResult

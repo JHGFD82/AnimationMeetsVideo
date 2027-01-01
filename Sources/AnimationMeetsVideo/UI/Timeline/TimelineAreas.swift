@@ -269,9 +269,9 @@ extension TimelineView {
                 guard let id else { return }
                 Task { scroller.scrollTo(id, anchor: .center) }
             }
-            .onChange(of: newLayer?.id) { _, id in
-                let layerHeight = blocks.first { $0.id == newLayer?.layerID }?.clipRowHeight ?? 0
-                showNewLayer(id, in: scroller, fits: layerHeight < height)
+            .onChange(of: newLayer?.id) { _, _ in
+                guard let newLayer, let block = blocks.first(where: { $0.id == newLayer.layerID }) else { return }
+                showNewLayer(newLayer, block, in: scroller, room: height)
             }
         }
         .frame(height: height)

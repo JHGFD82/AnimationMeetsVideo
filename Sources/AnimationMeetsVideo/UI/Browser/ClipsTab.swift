@@ -1805,7 +1805,7 @@ struct ClipsTab: View {
                 return nil
             }
             selection = TimelineSelection(timelineID: activeTimelineID, layerID: added.layerID, timelineClipID: added.clipID)
-            newObjects?.show(layer: added.layerID)
+            newObjects?.show(layerAddedTo: added.layerID)
             return added.clipID
         }
     }

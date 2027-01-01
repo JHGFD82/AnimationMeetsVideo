@@ -23,6 +23,18 @@ struct NewObjectsTests {
         objects.show(.init(layerID: layer, clipID: UUID(), isOnNewLayer: true))
         #expect(objects.toShow?.layerID == layer)
     }
+
+    @Test func anAreaScrollsNoFartherThanItTakes() {
+        func offset(_ top: CGFloat, _ bottom: CGFloat, from offset: CGFloat) -> CGFloat {
+            EdgeAutoScroll.offset(showing: top...bottom, in: 100, from: offset)
+        }
+        #expect(offset(40, 90, from: 20) == 20)
+        #expect(offset(200, 250, from: 20) == 150)
+        #expect(offset(10, 60, from: 20) == 10)
+        // Taller than there is room for, its top is shown.
+        #expect(offset(200, 350, from: 20) == 200)
+        #expect(offset(200, 350, from: 260) == 200)
+    }
 }
 
 extension EventSuites {
@@ -111,7 +123,7 @@ struct NewObjectLayerEventTests {
 
         // And down to one at the bottom, where clips are added.
         let bottom = try #require(state.value.timelines[0].layers.last).id
-        objects.show(layer: bottom)
+        objects.show(layerAddedTo: bottom)
         try await waitUntil("the area to scroll down to the bottom layer") { area.contentView.bounds.minY > down - 20 }
     }
 }
