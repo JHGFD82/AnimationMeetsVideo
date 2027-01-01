@@ -130,6 +130,9 @@ struct TimelineEditorSurface<Library: View>: View {
     /// Where the viewer is, in the window.
     @State private var viewerFrame = CGRect.null
     @State private var browserFrame = CGRect.null
+    /// Opens nested timelines out of their clips, and closes them again.
+    @State private var zoom = TimelineZoom()
+    @Environment(\.motionStage) private var motionStage
     /// Carries out what the timeline asks for (`TimelineHost`).
     @State private var timelineHost = SurfaceTimelineHost<Library>()
 
@@ -456,6 +459,7 @@ struct TimelineEditorSurface<Library: View>: View {
                     HStack(spacing: 0) {
                         timelineView
                             .editorPanel(.timeline, activePanel)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [zoom] in zoom.frame = $0 }
                         if patternSession != nil, PatternDesignerSettings.fit(in: geometry.size.width - (showsEffectsLibrary ? EffectsLibraryColumn.width(effectsLibraryWidth, in: geometry.size.width) : 0)) {
                             PatternDesignerSettings(project: shown, timelineID: timelineID, playhead: playhead) { scrub(to: $0) }
                         }
@@ -564,6 +568,10 @@ struct TimelineEditorSurface<Library: View>: View {
                 canvas?.paintWithBrush()
             }
             trail.start(at: timelineID, in: project)
+            patternDesign?.goBack = { [zoom, motionStage, viewMemory] pattern, outer, change in
+                let left = viewMemory.parked(outer.id)?.selection?.timelineClipID
+                zoom.leave(into: outer.clips(playing: pattern, first: left), on: motionStage, change: change)
+            }
             playhead.liveTime = { [playback] in playback.isPlaying ? playback.player.currentTime() : nil }
             playback.loop.undoPlaces = loopUndoPlaces()
             graphs.connect(
@@ -599,6 +607,7 @@ struct TimelineEditorSurface<Library: View>: View {
             playback.loop.undoPlaces = { [] }
             park(timelineID)
             graphs.disconnect()
+            patternDesign?.goBack = nil
             // These hold this surface, whose state holds them: kept, they
             // would keep it, and the project, alive.
             timelineHost.surface = nil
@@ -904,17 +913,23 @@ struct TimelineEditorSurface<Library: View>: View {
         if let patternDesign {
             // A pattern opens in its designer.
             guard patternDesign.allowsShowing(nestedID) else { return }
-            if nested.isPattern { return patternDesign.open(nestedID) }
+            if nested.isPattern {
+                return zoom.enter(clipID, on: motionStage, isShown: { shownTimelineID == nestedID }) { patternDesign.open(nestedID) }
+            }
         }
         uses.enter(nestedID, from: clipID, in: timelineID, of: stored)
         trail.enter(nestedID, from: timelineID)
-        selectTimeline(nestedID)
+        zoom.enter(clipID, on: motionStage, isShown: { shownTimelineID == nestedID }) { selectTimeline(nestedID) }
     }
 
     /// Goes back out to a timeline on the trail, and drops it and what is
     /// after it.
     private func leaveTimeline(to index: Int) {
-        if let target = trail.leave(to: index) { selectTimeline(target) }
+        // What is open in the timeline gone back to: the next on the trail.
+        let inner = trail.timelines.indices.contains(index + 1) ? trail.timelines[index + 1] : timelineID
+        guard let target = trail.leave(to: index) else { return }
+        let left = viewMemory.selection(in: target, of: project)?.timelineClipID
+        zoom.leave(into: project.timeline(id: target)?.clips(playing: inner, first: left) ?? [], on: motionStage) { selectTimeline(target) }
     }
 
     /// Shows a step of a value drag held to one side of the project: heard

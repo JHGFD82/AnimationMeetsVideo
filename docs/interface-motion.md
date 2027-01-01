@@ -13,7 +13,7 @@ that the person didn't cause, and nothing waits for a move to end.
 | Move | Shows | State |
 | --- | --- | --- |
 | Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Planned |
-| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Planned |
+| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Built, not yet seen on screen |
 | Clips fly | Where a clip added from the browser without a drag went | Planned |
 | Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
 
@@ -55,6 +55,24 @@ that are AppKit's underneath.
 `TimelineView` tells the stage where its clips are (`clipPlace`), from
 the frames it keeps for drags (`TimelineGeometryStore`). A clip scrolled
 out of view has a landing at the side it is on (`ClipPlace.landing`).
+
+## Timelines open
+
+Going into a nested timeline (a double-click, or Open Timeline) opens it
+out of its clip: its picture grows from the clip to the whole panel while
+the timeline left draws closer and fades. Going back out by the
+breadcrumb closes it into the clip again. A pattern does the same in and
+out of its designer, on Done or Cancel.
+
+- `TimelineZoom` runs both, `ZoomShape` has the shapes between, and
+  `ZoomCard` the layers.
+- The picture keeps its proportions and always fills its frame, whatever
+  the clip's.
+- Out of a timeline its clip is the one selected there, else the first in
+  view. One scrolled out of view is closed toward the side it is on. With
+  no clip (a new pattern cancelled), the change is only there.
+- Timelines opened another way (the browser, Find All) don't move: there
+  is no clip they come from.
 
 ## What it costs
 
