@@ -63,7 +63,9 @@ out of view has a landing at the side it is on (`ClipPlace.landing`).
 
 ## Timelines open
 
-**Built**, not yet seen on screen.
+**Built**, and tested: double-clicking a nested clip in the whole editor
+and going back by the breadcrumb both show it
+(`TimelineOpeningEventTests`). A pattern's has no such test.
 
 Going into a nested timeline (a double-click, or Open Timeline) opens it
 out of its clip: its picture grows from the clip to the whole panel while
