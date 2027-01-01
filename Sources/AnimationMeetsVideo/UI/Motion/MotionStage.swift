@@ -26,6 +26,10 @@ final class MotionStage {
     /// Whether moves are shown, asked at each; a test sets its own answer.
     var allowsMoves: () -> Bool = { Design.Motion.allowsMoves }
 
+    /// How long a move may be there, in seconds, past the longest one: one
+    /// whose change never showed mustn't leave a picture over the window.
+    var longest: TimeInterval = 1.5
+
     /// Where a clip of the timeline shown is drawn, by its ID; set by the
     /// timeline (`TimelineView`), and nil for a clip it doesn't have.
     var clipPlace: ((UUID) -> ClipPlace?)?
@@ -79,7 +83,7 @@ final class MotionStage {
             guard let move else { return }
             self?.moves.removeAll { $0 === move }
         }
-        Self.after(StageMove.longest) { [weak move] in move?.end() }
+        Self.after(longest) { [weak move] in move?.end() }
         return move
     }
 
@@ -134,10 +138,6 @@ struct StagePicture {
 /// may draw.
 @MainActor
 final class StageMove {
-    /// Past the longest move: one whose change never showed mustn't leave a
-    /// picture over the window.
-    static let longest: TimeInterval = 1.5
-
     let layer = CALayer()
     /// Where it is, in SwiftUI's global space.
     let frame: CGRect
