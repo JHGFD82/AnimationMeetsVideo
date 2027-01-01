@@ -104,7 +104,22 @@ out of its designer, on Done or Cancel.
 
 ## Clips fly
 
-**Planned.**
+**Built**, and tested: a clip picked in the whole editor and added with
+E flies (`BrowserFlightEventTests`).
+
+Something added from the browser without a drag (its menu, E, VoiceOver's
+action) goes on a new layer. The picture of its strip flies to the clip
+it became, cut to the clip's shape on the way, and is seen through as it
+lands.
+
+- `BrowserFlight` adds and runs the move; `FlightCard` is the picture.
+- The strip is found by what it is of (`FilmstripMouseView.item`), its
+  first row in view when it has several. With none in view, nothing
+  flies.
+- Of several clips added at once the first flies, to the first new clip.
+- A clip that lands out of view is flown to at the side it is on.
+- Adding again meanwhile starts another flight beside the first.
+- Generators, shapes, patterns, and the clip bin don't fly.
 
 ## Clips lean
 

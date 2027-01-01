@@ -346,6 +346,7 @@ struct TimelineFilmstrips: View {
         }
         .overlay {
             FilmstripMouseView(
+                item: TimelineStripID(timelineID: timeline.id),
                 rowOffset: rowTop,
                 onDown: { point, flags in pressBegan(timeline, layout: layout, at: point, flags: flags) },
                 onPress: { press in pressed(press, timeline: timeline, preview: preview, layout: layout) },

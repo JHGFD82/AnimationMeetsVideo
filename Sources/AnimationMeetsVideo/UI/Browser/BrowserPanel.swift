@@ -464,7 +464,9 @@ struct BrowserPanel: View {
             let played = range.map { $0.intersection(whole) } ?? whole
             return played.duration > .zero ? .timeline(id, from: played.start, to: played.end) : nil
         }
-        embed(pieces, into: activeTimelineID)
+        BrowserFlight.fly(from: timelineIDs.first.map { AnyHashable(TimelineStripID(timelineID: $0)) }, on: motionStage) {
+            place(pieces, into: activeTimelineID)
+        }
     }
 
     /// Puts a pattern on the active timeline; a note where it can't go.
@@ -481,16 +483,20 @@ struct BrowserPanel: View {
     /// selected when that is the timeline being edited. Those that were
     /// clips of the clip bin leave it, in the same step. False when any of
     /// them can't go in.
-    @discardableResult
     private func embed(_ pieces: [MediaPiece], into timelineID: UUID, takingFromBin binClipIDs: [UUID] = []) -> Bool {
+        place(pieces, into: timelineID, takingFromBin: binClipIDs) != nil
+    }
+
+    /// Does what `embed` says, and gives the first new clip.
+    private func place(_ pieces: [MediaPiece], into timelineID: UUID, takingFromBin binClipIDs: [UUID] = []) -> UUID? {
         var edited = project
-        guard let result = edited.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return false }
+        guard let result = edited.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return nil }
         edited.takeFromBin(binClipIDs)
         project = edited
         if timelineID == activeTimelineID {
             selection = TimelineSelection(timelineID: timelineID, layerID: result.layerID, timelineClipID: clipID)
         }
-        return true
+        return clipID
     }
 
     /// Imported files go into the library only; they reach a timeline when
