@@ -250,6 +250,36 @@ struct ClipBlockInteractionTests {
         #expect(!DragEscape.isActive)
     }
 
+    /// Leaning into the move, it goes where it would without, and is flat
+    /// again once the move is dropped.
+    @Test func aLeaningClipMovesAsFarAndEndsFlat() async throws {
+        let isOn = ClipLean.isOn
+        ClipLean.isOn = { true }
+        defer { ClipLean.isOn = isOn }
+        let calls = Calls()
+        let harness = harness(Tool(.arrow), calls)
+        func picture() throws -> Data {
+            let host = try #require(harness.window.contentView)
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return try #require(rep.representation(using: .png, properties: [:]))
+        }
+        try await harness.settle(300)
+        let before = try picture()
+        try await harness.press(at: middle, dragTo: CGPoint(x: 150, y: 20))
+        harness.keepPicture("clip-leaning")
+        harness.escape()
+        try await waitUntil("the clip to lie flat where it was", limit: .seconds(30)) { try picture() == before }
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))
+        try await harness.settle(250)
+        #expect(calls.moves.isEmpty)
+
+        try await harness.press(at: middle, dragTo: CGPoint(x: 150, y: 20))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))
+        try await waitUntil("the clip to be moved") { calls.moves.count == 1 }
+        #expect(abs((calls.moves.first?.seconds ?? 0) - 1) < 0.05)
+    }
+
     /// While moving, the box over the pointer shows where the clip will
     /// start and how far that is; Escape takes it away.
     @Test func aMoveShowsItsTimecodeOverThePointer() async throws {
