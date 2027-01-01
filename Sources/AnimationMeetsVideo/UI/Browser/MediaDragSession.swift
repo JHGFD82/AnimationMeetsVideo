@@ -21,6 +21,8 @@ final class MediaDragSession {
     /// apart from the layer so views of other layers, which read only the
     /// layer, don't redraw each time the pointer moves.
     private(set) var targetTime = CMTime.zero
+    /// How the drag leans (`DragLean`), for the layer that draws it.
+    private(set) var lean = 0.0
     /// Whether the drag is of clips from the clip bin.
     private(set) var isFromBin = false
     /// Whether the pointer has gone `clearance` from where the drag began,
@@ -85,7 +87,12 @@ final class MediaDragSession {
         if layerID != nil, targetTime != time { targetTime = time }
     }
 
+    func lean(_ degrees: Double) {
+        if lean != degrees { lean = degrees }
+    }
+
     func end() {
+        lean(0)
         following?.cancel()
         following = nil
         pieces = []

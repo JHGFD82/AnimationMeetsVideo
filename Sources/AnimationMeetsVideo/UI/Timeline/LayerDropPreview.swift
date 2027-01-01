@@ -19,6 +19,7 @@ struct LayerDropPreview: View {
                 ForEach(clips) { clip in
                     block(clip)
                         .frame(width: max(2, CGFloat(CMTimeSubtract(clip.endOffset, clip.startOffset).seconds) * pixelsPerSecond), height: height)
+                        .modifier(DragLeaning())
                         .offset(x: CGFloat(clip.startOffset.seconds) * pixelsPerSecond)
                 }
             }
@@ -43,5 +44,12 @@ struct LayerDropPreview: View {
                     .lineLimit(1)
                     .padding(4)
             }
+    }
+}
+
+/// Leans with the drag, and is all that is redrawn as the lean changes.
+private struct DragLeaning: ViewModifier {
+    func body(content: Content) -> some View {
+        content.modifier(ClipLean(isLifted: false, degrees: MediaDragSession.shared.lean))
     }
 }

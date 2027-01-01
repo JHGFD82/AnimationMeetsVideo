@@ -862,7 +862,7 @@ struct ClipBlockView: View {
         if isCopying { isCopying = false }
         if isLifted {
             isLifted = false
-            lieFlat()
+            standUp()
             handlers.onDragging(false)
         }
         if isTrimming {
@@ -910,16 +910,15 @@ struct ClipBlockView: View {
     }
 
     /// Leans the clip the way it is dragged, until the pointer rests. An edge
-    /// snapped to something lies on it, flat.
+    /// snapped to something stands on it, upright.
     private func leanInto(_ velocity: CGFloat) {
         let isHeld = drag.snap.value != nil || !ClipLean.isOn()
-        let width = (preview ?? model.clip).placedDuration.seconds * model.pixelsPerSecond
-        let degrees = isHeld ? 0 : ClipLean.degrees(velocity: velocity, width: width)
+        let degrees = isHeld ? 0 : ClipLean.degrees(velocity: velocity)
         if lean != degrees { lean = degrees }
         drag.whenStill(after: degrees == 0 ? nil : 0.08) { if lean != 0 { lean = 0 } }
     }
 
-    private func lieFlat() {
+    private func standUp() {
         drag.whenStill(after: nil) {}
         if lean != 0 { lean = 0 }
     }
@@ -939,7 +938,7 @@ struct ClipBlockView: View {
             withAnimation(Design.Motion.respecting(motion)) { carry = .zero }
         }
         isLifted = false
-        lieFlat()
+        standUp()
         handlers.onDragging(false)
         readout?.hide()
         sendSnapIndicator(nil)
@@ -1012,7 +1011,7 @@ struct ClipBlockView: View {
     private func groupMoveEnded() {
         autoScroll?.end()
         isLifted = false
-        lieFlat()
+        standUp()
         handlers.onDragging(false)
         readout?.hide()
         sendSnapIndicator(nil)

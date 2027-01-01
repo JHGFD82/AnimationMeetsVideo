@@ -70,6 +70,8 @@ struct FilmstripMouseView: NSViewRepresentable {
         /// because a layer under the pointer draws the media instead.
         private var dragImage: NSImage?
         private var dragImageHidden = false
+        /// Leans it, and what a layer draws instead, the way the drag goes.
+        private var dragLean: DragLean?
         /// Whether the cursor is the resize arrows this strip set.
         private var showsHandleCursor = false
 
@@ -175,11 +177,18 @@ struct FilmstripMouseView: NSViewRepresentable {
             dragImage = image
             dragImageHidden = false
             let local = convert(event.locationInWindow, from: nil)
+            // With the room it leans into from the start, so that its place
+            // under the pointer never changes.
+            let shown = ClipLean.picture(image, degrees: 0)
             draggingItem.setDraggingFrame(
-                CGRect(x: local.x - image.size.width / 2, y: local.y - image.size.height / 2, width: image.size.width, height: image.size.height),
-                contents: image
+                CGRect(x: local.x - shown.size.width / 2, y: local.y - shown.size.height / 2, width: shown.size.width, height: shown.size.height),
+                contents: shown
             )
-            beginDraggingSession(with: [draggingItem], event: event, source: self)
+            let session = beginDraggingSession(with: [draggingItem], event: event, source: self)
+            dragLean = DragLean { [weak self, weak session] degrees in
+                MediaDragSession.shared.lean(degrees)
+                if let self, let session, !self.dragImageHidden { self.showDragImage(in: session) }
+            }
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -226,16 +235,25 @@ struct FilmstripMouseView: NSViewRepresentable {
         /// would land, so the thumbnail under the pointer is hidden; it
         /// comes back anywhere else.
         func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+            dragLean?.moved(toX: screenPoint.x, at: ProcessInfo.processInfo.systemUptime)
             let hide = MediaDragSession.shared.targetLayerID != nil
-            guard hide != dragImageHidden, let dragImage else { return }
+            guard hide != dragImageHidden else { return }
             dragImageHidden = hide
-            let shown = hide ? NSImage(size: dragImage.size) : dragImage
+            showDragImage(in: session)
+        }
+
+        private func showDragImage(in session: NSDraggingSession) {
+            guard let dragImage else { return }
+            let leaning = ClipLean.picture(dragImage, degrees: dragLean?.degrees ?? 0)
+            let shown = dragImageHidden ? NSImage(size: leaning.size) : leaning
             session.enumerateDraggingItems(options: [], for: nil, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, _ in
                 item.setDraggingFrame(item.draggingFrame, contents: shown)
             }
         }
 
         func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+            dragLean?.end()
+            dragLean = nil
             dragImage = nil
             MediaDragSession.shared.end()
         }
