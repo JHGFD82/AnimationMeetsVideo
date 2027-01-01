@@ -15,7 +15,7 @@ that the person didn't cause, and nothing waits for a move to end.
 | Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Planned |
 | Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Planned |
 | Clips fly | Where a clip added from the browser without a drag went | Planned |
-| Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
+| Clips lean | That a dragged clip is picked up, and which way it goes | Built, not yet seen on screen |
 
 ## Rules
 
@@ -55,6 +55,21 @@ that are AppKit's underneath.
 `TimelineView` tells the stage where its clips are (`clipPlace`), from
 the frames it keeps for drags (`TimelineGeometryStore`). A clip scrolled
 out of view has a landing at the side it is on (`ClipPlace.landing`).
+
+## Clips lean
+
+A clip moved along the timeline leans into the move, the edge going first
+raised, by the pointer's speed: at most 16 degrees, and less for a long
+clip, whose edge is never raised more than 30 points. It lies flat again
+when the pointer rests, when its edge snaps, and when it is let go.
+
+- This one isn't on the stage: the block is drawn leaning as it is
+  dragged, by a transform (`ClipLean`), which changes neither its layout
+  nor where it takes clicks. It follows the same setting.
+- Leaning, its raised edge reaches a few points past where the clip will
+  be. Where it lands is shown as before, by the snap line and the
+  timecode over the pointer, and snapped it is flat.
+- Of clips moved together only the one under the pointer leans.
 
 ## What it costs
 

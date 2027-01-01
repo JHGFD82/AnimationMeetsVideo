@@ -55,6 +55,8 @@ struct ClipBlockView: View {
     /// Picked up by a move drag: drawn raised off the track, with an
     /// outline left where it came from.
     @State private var isLifted = false
+    /// How far it leans into the move, in degrees (`ClipLean`).
+    @State private var lean = 0.0
     /// Whether Option is held during the move, which copies the clip.
     @State private var isCopying = false
     /// While moving over the place a new layer would go, how far up or down
@@ -372,6 +374,7 @@ struct ClipBlockView: View {
                 }
             }
             .opacity(model.clip.enabled ? 1 : 0.45)
+            .clipLean(lean)
             .offset(y: isLifted ? -3 : 0)
             // A refusal flashes even with Reduce Motion on, when the clip
             // goes back without moving: a rim fading is a colour, not a
@@ -860,6 +863,7 @@ struct ClipBlockView: View {
         if isCopying { isCopying = false }
         if isLifted {
             isLifted = false
+            lieFlat()
             handlers.onDragging(false)
         }
         if isTrimming {
@@ -893,6 +897,7 @@ struct ClipBlockView: View {
         let translation = onOwnLayer ? CGSize(width: value.translation.width, height: 0) : value.translation
         let preview = { previewMove(translation: translation, pointer: pointer, onOwnLayer: onOwnLayer, shownAt: value.location) }
         preview()
+        leanInto(value.velocity.width)
         let copying = CopyDragCursor.update()
         if isCopying != copying { isCopying = copying }
         autoScroll?.track(pointerX: value.location.x) {
@@ -903,6 +908,21 @@ struct ClipBlockView: View {
                 if !drag.isCancelledDrag { preview() }
             }
         }
+    }
+
+    /// Leans the clip the way it is dragged, until the pointer rests. An edge
+    /// snapped to something lies on it, flat.
+    private func leanInto(_ velocity: CGFloat) {
+        let isHeld = drag.snap.value != nil || !Design.Motion.allowsMoves
+        let width = (preview ?? model.clip).placedDuration.seconds * model.pixelsPerSecond
+        let degrees = isHeld ? 0 : ClipLean.degrees(velocity: velocity, width: width)
+        if lean != degrees { lean = degrees }
+        drag.whenStill(after: degrees == 0 ? nil : 0.08) { if lean != 0 { lean = 0 } }
+    }
+
+    private func lieFlat() {
+        drag.whenStill(after: nil) {}
+        if lean != 0 { lean = 0 }
     }
 
     private func moveEnded(liveX: CGFloat) {
@@ -920,6 +940,7 @@ struct ClipBlockView: View {
             withAnimation(Design.Motion.respecting(motion)) { carry = .zero }
         }
         isLifted = false
+        lieFlat()
         handlers.onDragging(false)
         readout?.hide()
         sendSnapIndicator(nil)
@@ -959,6 +980,7 @@ struct ClipBlockView: View {
             previewGroupMove(translation: value.translation.width, pointer: onOwnLayers ? nil : value.location, shownAt: value.location)
         }
         preview()
+        leanInto(value.velocity.width)
         let copying = CopyDragCursor.update()
         if isCopying != copying { isCopying = copying }
         autoScroll?.track(pointerX: value.location.x) {
@@ -991,6 +1013,7 @@ struct ClipBlockView: View {
     private func groupMoveEnded() {
         autoScroll?.end()
         isLifted = false
+        lieFlat()
         handlers.onDragging(false)
         readout?.hide()
         sendSnapIndicator(nil)
