@@ -731,10 +731,14 @@ extension TimelineView {
                             clipEdit(clipID) { host.dispatch(TimelineAction.retimeClip(layer: layer.id, clip: clipID, edge, to: time)) }
                         },
                         onLoopClip: { clipID, edge, time in
-                            clipEdit(clipID) { host.dispatch(TimelineAction.loopClip(layer: layer.id, clip: clipID, edge, to: time)) }
+                            let looped = clipEdit(clipID) { host.dispatch(TimelineAction.loopClip(layer: layer.id, clip: clipID, edge, to: time)) }
+                            if looped { freezeLoopOfOneFrame(clipID) }
+                            return looped
                         },
                         onSetIteration: { clipID, length in
-                            clipEdit(clipID) { host.dispatch(TimelineAction.setIteration(layer: layer.id, clip: clipID, lasting: length)) }
+                            let set = clipEdit(clipID) { host.dispatch(TimelineAction.setIteration(layer: layer.id, clip: clipID, lasting: length)) }
+                            if set { freezeLoopOfOneFrame(clipID) }
+                            return set
                         },
                         sceneTracks: sceneTracks,
                         onSetTransition: { clipID, kind, edge in

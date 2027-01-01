@@ -35,8 +35,10 @@ struct FreezeFrameTarget: Equatable {
 enum FreezeFrameSource: Equatable {
     /// A frame of a video file, as it is in the file.
     case footage(FreezeFrameTarget)
-    /// All that a timeline shows at a time, drawn as the viewer draws it.
-    case timeline(UUID, time: CMTime)
+    /// All that a timeline shows at a time, drawn as the viewer draws it;
+    /// or `overNothing`, as a clip of it does, see-through where it shows
+    /// nothing.
+    case timeline(UUID, time: CMTime, overNothing: Bool = false)
     /// The shapes or text of one clip, drawn by themselves where they are
     /// on their timeline, around them nothing.
     case shape(UUID, in: UUID, time: CMTime)
@@ -99,7 +101,7 @@ extension EditingProject {
             let source = clip.shownSourceTime(atTimelineTime: frame, frame: timeline.frameDuration)
             guard let shown = sourceFold(of: clip).map({ $0.time(source) }) ?? source else { return nil }
             let last = CMTimeMaximum(.zero, CMTimeSubtract(nested.duration, nested.frameDuration))
-            return .timeline(nestedID, time: nested.snappedToFrame(CMTimeMinimum(CMTimeMaximum(.zero, shown), last)))
+            return .timeline(nestedID, time: nested.snappedToFrame(CMTimeMinimum(CMTimeMaximum(.zero, shown), last)), overNothing: true)
         case .graphic:
             return .shape(clipID, in: timelineID, time: frame)
         case .adjustment:
@@ -139,6 +141,38 @@ extension EditingProject {
             }
         }
         return nil
+    }
+
+    /// Whether the clip repeats a single frame: a still, in all but name.
+    func loopsOneFrame(_ clip: TimelineClip, in timeline: Timeline) -> Bool {
+        clip.loop != nil && canFreeze(clip) && clip.placedIteration < CMTimeMultiplyByRatio(timeline.frameDuration, multiplier: 3, divisor: 2)
+    }
+
+    /// Has a clip that loops one frame play `still`, that frame, in place of
+    /// it, for as long and with its effects as they were. False, changing
+    /// nothing, where it is no longer the `loop` the still was made of.
+    mutating func freezeLoop(_ loop: TimelineClip, in timelineID: UUID, as still: MediaClip, from source: FreezeFrameSource) -> Bool {
+        guard let timeline = timeline(id: timelineID), let clip = clipAndLayer(loop.id, in: timelineID)?.clip,
+              clip.source == loop.source, clip.loop == loop.loop, loopsOneFrame(clip, in: timeline)
+        else { return false }
+        if case .footage(let target) = source {
+            guard addFreezeFrame(still, of: target) else { return false }
+        } else {
+            addFreezeFrame(still)
+        }
+        editClip(clip.id, in: timelineID) { frozen in
+            // Its keyframes stay where they are on the timeline.
+            frozen.moveSourceTimes { CMTimeSubtract(clip.timelineTime(forSourceTime: $0), clip.startOffset) }
+            frozen.source = .media(still.id)
+            frozen.trimStart = .zero
+            frozen.trimEnd = clip.placedDuration
+            frozen.loop = nil
+            frozen.afterItsEnd = nil
+            frozen.streams = .videoAndAudio
+            frozen.time = ClipTime()
+            frozen.time.echo = clip.time.echo
+        }
+        return true
     }
 
     /// Adds `still`, a picture of what a timeline showed, to the project's

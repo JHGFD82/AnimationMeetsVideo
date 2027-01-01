@@ -65,6 +65,60 @@ import Testing
         }
     }
 
+    // MARK: One frame
+
+    /// A clip that loops one frame becomes a freeze frame of it, as long,
+    /// with its effects and their keyframes where they were.
+    @Test(arguments: [100.0, -100]) func aLoopOfOneFrameBecomesAFreezeFrame(speed: Double) throws {
+        var l = Looping(speed: speed)
+        l.edit { clip in
+            clip.trimStart = time(44)
+            clip.trimEnd = time(45)
+            var transform = Effect(kind: .transform, controls: [])
+            var control = EffectControl(kind: .scale)
+            control.number = AnimatedValue(ComponentValue(values: [100, 100]))
+            transform.controls = [control]
+            clip.effects = [transform]
+        }
+        let timeline = l.project.timelines[0]
+        #expect(!l.project.loopsOneFrame(l.clip, in: timeline))
+        l.loop(.trailing, to: 130)
+        let loop = l.clip
+        #expect(l.project.loopsOneFrame(loop, in: timeline))
+        // Twelve frames in.
+        let key = loop.sourceTime(atTimelineTime: time(112))
+        l.edit {
+            $0.effects[0].controls[0].number = AnimatedValue(
+                ComponentValue(values: [100, 100]), keyframes: [Keyframe(time: key, value: ComponentValue(values: [50, 50]))]
+            )
+        }
+        let keyed = l.clip
+        let source = try #require(l.project.freezeFrameSource(ofClip: l.clipID, in: l.timelineID, at: keyed.startOffset))
+        guard case .footage(let target) = source else {
+            Issue.record("no footage")
+            return
+        }
+        #expect(target.shownTime == time(44))
+
+        let still = MediaClip(
+            name: "Freeze", kind: .image, url: nil, duration: MediaClip.stillLength, frameRate: 0, colorSpace: .rec709, codecName: "PNG"
+        )
+        var moved = l.project
+        moved.editClip(l.clipID, in: l.timelineID) { $0.loop = ClipLoop(start: time(44), length: time(3)) }
+        let before = moved
+        let late = moved.freezeLoop(keyed, in: l.timelineID, as: still, from: source)
+        #expect(!late)
+        #expect(moved == before)
+
+        let froze = l.project.freezeLoop(keyed, in: l.timelineID, as: still, from: source)
+        #expect(froze)
+        let clip = l.clip
+        #expect(clip.source == .media(still.id) && clip.loop == nil && !clip.isReversed)
+        #expect(clip.startOffset == time(100) && clip.endOffset == time(130))
+        #expect(clip.effects[0].controls[0].number.keyframes.first.map { clip.timelineTime(forSourceTime: $0.time) } == time(112))
+        #expect(l.project.mediaClip(id: still.id)?.frozenFrom?.time == time(44))
+    }
+
     // MARK: Extending and shortening
 
     @Test func tenFramesDrawnOutToFortyPlayFourTimes() {

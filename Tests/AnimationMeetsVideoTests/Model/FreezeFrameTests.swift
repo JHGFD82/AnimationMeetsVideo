@@ -152,7 +152,7 @@ import Testing
         let nested = made.timelineID
         let clip = try #require(project.clipAndLayer(made.clipID, in: tl)?.clip)
         #expect(project.canFreeze(clip))
-        #expect(project.freezeFrameSource(ofClip: clip.id, in: tl, at: at) == .timeline(nested, time: at))
+        #expect(project.freezeFrameSource(ofClip: clip.id, in: tl, at: at) == .timeline(nested, time: at, overNothing: true))
         // A still is one already.
         #expect(!project.canFreeze(TimelineClip(source: .media(Self.still().id), startOffset: .zero, trimStart: .zero, trimEnd: at)))
     }

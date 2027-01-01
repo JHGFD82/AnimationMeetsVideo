@@ -69,14 +69,14 @@ enum FreezeFrameCapture {
         case .footage(let target):
             guard let media = project.mediaClip(id: target.assetID) else { throw FreezeFrameError.noFootage }
             return try await capture(media, at: target.shownTime, packageURL: packageURL, unsaved: unsaved)
-        case .timeline(let id, let time):
+        case .timeline(let id, let time, let overNothing):
             guard let timeline = project.timeline(id: id) else { throw FreezeFrameError.undrawable }
             // A pattern as a clip of it would be, over nothing.
             let shown = project.showing(id)
             return try await keepStill(
                 named: fileName(timeline.name, at: time, rate: timeline.frameRate), packageURL: packageURL, unsaved: unsaved
             ) { url in
-                try await write(shown.timelineID, of: shown.project, at: time, copies: copies, keepsTransparency: timeline.isPattern, to: url)
+                try await write(shown.timelineID, of: shown.project, at: time, copies: copies, keepsTransparency: overNothing || timeline.isPattern, to: url)
             }
         case .shape(let clipID, let id, let time):
             guard let timeline = project.timeline(id: id), let alone = project.showingAlone(clipID, in: id),

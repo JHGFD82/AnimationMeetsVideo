@@ -165,6 +165,14 @@ the drag previews and a mutating one that commits, as `ClipRetiming` has:
   or shorten, looping the clip if it isn't yet. Shortened to within one
   iteration it is an ordinary clip again, its keyframes moved with its
   trims onto that iteration's footage.
+- **A loop of one frame is a freeze frame** (built): when a drag with the
+  Loop tool, or VoiceOver's, leaves the iteration one frame long, the
+  clip becomes a [freeze frame](timeline.md#freeze-frames) of it as the
+  mouse is let go, where it was and as long, with its effects and their
+  keyframes. The still is in Assets under Freeze Frames, and is used again
+  for the same frame. It is an undo step of its own, "Turn Loop into
+  Freeze Frame", so one undo gives the loop back. A length typed in the
+  effects panel leaves it a loop (`loopsOneFrame`, `freezeLoop`).
 - `refusal(of:for:on:)` (built): why a tool can't do its edit to a clip,
   shown as a note: the Loop tool on a Music layer.
 - `resolvedLoopPoint(of:in:layer:index:to:)` (built): the length is the

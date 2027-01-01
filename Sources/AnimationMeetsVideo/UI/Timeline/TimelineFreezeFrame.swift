@@ -38,6 +38,24 @@ extension TimelineView {
         }
         return true
     }
+
+    /// Turns a clip just looped down to one frame into a freeze frame of it
+    /// (docs/clip-loop.md). Where that can't be, it stays looped, which
+    /// looks the same.
+    func freezeLoopOfOneFrame(_ clipID: UUID) {
+        let project = host.readProject()
+        guard let timeline = project.timeline(id: timelineID), let loop = project.clipAndLayer(clipID, in: timelineID)?.clip,
+              project.loopsOneFrame(loop, in: timeline),
+              let source = project.freezeFrameSource(ofClip: clipID, in: timelineID, at: loop.startOffset)
+        else { return }
+        FreezeFrames.add(packageURL: renderer?.packageURL, edit: { [host] edit in host.dispatch(.editProject(edit)) }, reveals: false) { [copies = renderer?.viewerCopies.index] packageURL in
+            try await FreezeFrameCapture.capture(source, in: project, copies: copies, packageURL: packageURL)
+        } adding: { [timelineID, history] project, still in
+            guard project.freezeLoop(loop, in: timelineID, as: still, from: source) else { return false }
+            history?.nameNextStep("Turn Loop into Freeze Frame")
+            return true
+        } failed: { _ in }
+    }
 }
 
 /// Makes a freeze frame's still, puts it in the project, and has the browser
@@ -45,7 +63,7 @@ extension TimelineView {
 @MainActor
 enum FreezeFrames {
     static func add(
-        packageURL: URL?, edit: @escaping (@escaping (inout EditingProject) -> Void) -> Void,
+        packageURL: URL?, edit: @escaping (@escaping (inout EditingProject) -> Void) -> Void, reveals: Bool = true,
         making make: @escaping (URL?) async throws -> MediaClip,
         adding add: @escaping (inout EditingProject, MediaClip) -> Bool, failed: @escaping (String) -> Void
     ) {
@@ -61,6 +79,7 @@ enum FreezeFrames {
                     if let url = still.url { try? FileManager.default.removeItem(at: url) }
                     return failed("The video was removed from the project while its frame was being read.")
                 }
+                guard reveals else { return }
                 // The browser may have the project with it only later, and
                 // waits for it (`BrowserPanel`).
                 NotificationCenter.default.post(
