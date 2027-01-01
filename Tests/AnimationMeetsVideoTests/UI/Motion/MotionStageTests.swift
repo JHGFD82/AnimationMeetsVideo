@@ -46,6 +46,26 @@ struct MotionStageTests {
         move.end()
     }
 
+    /// What the moves' suites look at them with: a move's layers where the
+    /// window has them, and its pictures the right way up.
+    @Test func aMoveIsDrawnUpright() throws {
+        let harness = harness()
+        let picture = try #require(harness.stage.picture(of: CGRect(x: 0, y: 0, width: 200, height: 100)))
+        let move = try #require(harness.stage.begin(in: harness.stage.window))
+        defer { move.end() }
+        MotionStage.still {
+            let face = move.face(picture)
+            face.frame = CGRect(x: 0, y: 0, width: 100, height: 50)
+            move.layer.addSublayer(face)
+        }
+        guard let seen = try LayerPictures.picture(of: move.layer, size: move.frame.size) else { return }
+        try LayerPictures.keep(seen, "stage-upright")
+        let top = try seen.shown(x: 0.25, y: 0.125), under = try seen.shown(x: 0.25, y: 0.375), empty = try seen.shown(x: 0.25, y: 0.75)
+        #expect(top.red > 0.8 && top.blue < 0.3, "\(top)")
+        #expect(under.blue > 0.8 && under.red < 0.3, "\(under)")
+        #expect(empty.red < 0.1 && empty.blue < 0.1, "\(empty)")
+    }
+
     @Test func aMoveIsWhereItWasAskedAndGoesWhenEnded() throws {
         let harness = harness()
         let move = try #require(harness.stage.begin(in: CGRect(x: 10, y: 20, width: 50, height: 30)))
