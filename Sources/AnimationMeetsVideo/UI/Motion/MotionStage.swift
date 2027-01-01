@@ -71,6 +71,18 @@ final class MotionStage {
         return rep.cgImage.map { StagePicture(image: $0, frame: Self.flipped(inContent, in: content)) }
     }
 
+    /// The part of the window in `rect` as it is now, like `picture(of:)`,
+    /// but as layers that share what is already drawn (`LayerCopy`), for a
+    /// part with no video or blur in it. The same for what it can't show.
+    func copy(of rect: CGRect) -> StageCopy? {
+        guard let view, let content = view.window?.contentView, let inContent = contentRect(rect, in: content),
+              let root = content.layer
+        else { return nil }
+        var copy: CALayer?
+        Self.still { copy = LayerCopy.copy(of: root, in: content.convertToLayer(inContent), leavingOut: view.layer, into: true) }
+        return copy.map { StageCopy(layer: $0, frame: Self.flipped(inContent, in: content)) }
+    }
+
     /// Starts a move shown only within `rect`, in SwiftUI's global space; nil
     /// when moves are off. It goes when it is ended, or by itself soon after
     /// it should have been.
@@ -137,6 +149,15 @@ struct StagePicture {
     let image: CGImage
     /// Where it was, in SwiftUI's global space: what was asked for, in whole
     /// points and cut to the window.
+    let frame: CGRect
+}
+
+/// A part of the window as it was, in layers of its own.
+struct StageCopy {
+    /// As large as `frame`, for a layer that counts from the top, as a
+    /// move's does.
+    let layer: CALayer
+    /// Where it was, as a `StagePicture`'s.
     let frame: CGRect
 }
 
