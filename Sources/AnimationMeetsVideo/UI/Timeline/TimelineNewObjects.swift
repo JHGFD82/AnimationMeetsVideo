@@ -36,24 +36,42 @@ extension TimelineView {
         }
     }
 
-    /// Scrolls an area, `room` high, to a layer of it: up to one made for a
-    /// new object at the top, gliding. To one clips were added on, which is
-    /// mostly the lowest, it goes at once, no farther than it takes, as an
-    /// area goes back to where it was left: the scroll view's own
+    /// Scrolls an area to a layer of it: up to one made for a new object at
+    /// the top, gliding. To one clips were added on, which is mostly the
+    /// lowest, it goes at once (`scrollArea`): the scroll view's own
     /// `scrollTo` never went down to a layer, tested with room and without.
-    func showNewLayer(_ shown: NewObjects.Shown, _ block: LayerBlock, in scroller: ScrollViewProxy, room: CGFloat) {
+    func showNewLayer(_ shown: NewObjects.Shown, _ block: LayerBlock, in scroller: ScrollViewProxy) {
         // Once each: an undo and redo bring the layer back by themselves.
         guard shown.id != shownNewLayerID else { return }
         shownNewLayerID = shown.id
         guard shown.glides else {
-            let kind = block.layer.kind, offset = areaScroller(kind).offset ?? 0
-            let wanted = EdgeAutoScroll.offset(showing: block.top...(block.top + block.clipRowHeight), in: room, from: offset)
-            if wanted != offset { restoreAreaOffsets(viewportModel.restoringAreaOffsets.merging([kind: wanted]) { $1 }) }
-            return
+            return scrollArea(block.layer.kind, toShow: block.top...(block.top + block.clipRowHeight))
         }
         // Once the mark is laid out to scroll to.
         Task {
             withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(shown.id) }
+        }
+    }
+
+    /// Scrolls an area no farther than it takes to show `span`, down its
+    /// layers, within half a second. Measured again each frame until it has
+    /// stayed there for a few: a new layer has yet to be laid out, and a
+    /// clip that makes the timeline longer can bring up the scrollbar under
+    /// the areas, which leaves them less room.
+    private func scrollArea(_ kind: LayerKind, toShow span: ClosedRange<CGFloat>) {
+        let scroller = areaScroller(kind), shown = viewportModel.shown
+        viewportModel.restoringAreaOffsets[kind] = nil
+        Task { @MainActor [viewportModel] in
+            var settled = 0
+            for _ in 0..<30 where settled < 4 {
+                try? await Task.sleep(for: .milliseconds(16))
+                guard viewportModel.shown == shown else { return }
+                guard let offset = scroller.offset, let room = scroller.room else { continue }
+                let wanted = EdgeAutoScroll.offset(showing: span, in: room, from: offset)
+                let isThere = abs(wanted - offset) < 0.5
+                settled = isThere ? settled + 1 : 0
+                if !isThere { scroller.scroll(toOffset: wanted) }
+            }
         }
     }
 }

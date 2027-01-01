@@ -87,6 +87,9 @@ final class EdgeAutoScroll {
         return clip.isFlipped ? origin : document.frame.height - clip.bounds.height - origin
     }
 
+    /// How high the scroll view is; nil before it is laid out.
+    var room: CGFloat? { anchor?.enclosingScrollView?.contentView.bounds.height }
+
     /// Where to scroll to, from `offset`, for what is at `span` down the
     /// content to show in a view `room` high: no farther than it takes, and
     /// its top first where there isn't room for all of it.

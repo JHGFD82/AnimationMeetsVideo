@@ -271,7 +271,7 @@ extension TimelineView {
             }
             .onChange(of: newLayer?.id) { _, _ in
                 guard let newLayer, let block = blocks.first(where: { $0.id == newLayer.layerID }) else { return }
-                showNewLayer(newLayer, block, in: scroller, room: height)
+                showNewLayer(newLayer, block, in: scroller)
             }
         }
         .frame(height: height)
