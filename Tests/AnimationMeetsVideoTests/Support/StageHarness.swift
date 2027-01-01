@@ -14,6 +14,9 @@ final class StageHarness {
 
     init(_ view: some View, size: CGSize) {
         stage.allowsMoves = { true }
+        // So a move that is over was ended by what ran it, however busy the
+        // Mac, and not by the stage.
+        stage.longest = 3_600
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height, alignment: .topLeading).motionStage(stage))
         host.frame = CGRect(origin: .zero, size: size)
         window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
