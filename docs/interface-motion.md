@@ -82,7 +82,25 @@ turns. The bar is what was clicked, and may be clicked again.
 
 ## Timelines open
 
-**Planned.**
+**Built**, and tested: double-clicking a nested clip in the whole editor
+and going back by the breadcrumb both show it
+(`TimelineOpeningEventTests`). A pattern's has no such test.
+
+Going into a nested timeline (a double-click, or Open Timeline) opens it
+out of its clip: its picture grows from the clip to the whole panel while
+the timeline left draws closer and fades. Going back out by the
+breadcrumb closes it into the clip again. A pattern does the same in and
+out of its designer, on Done or Cancel.
+
+- `TimelineOpening` runs both, `ZoomShape` has the shapes between, and
+  `ZoomCard` the layers.
+- The picture keeps its proportions and always fills its frame, whatever
+  the clip's.
+- Out of a timeline its clip is the one selected there, else the first in
+  view. One scrolled out of view is closed toward the side it is on. With
+  no clip (a new pattern cancelled), the change is only there.
+- Timelines opened another way (the browser, Find All) don't move: there
+  is no clip they come from.
 
 ## Clips fly
 
