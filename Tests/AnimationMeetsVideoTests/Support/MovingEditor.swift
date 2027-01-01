@@ -12,6 +12,7 @@ import Testing
 final class MovingEditor {
     let events: EventHarness
     let state: ProjectState
+    let stage: MotionStage
 
     private struct Host: View {
         @Bindable var state: ProjectState
@@ -44,21 +45,26 @@ final class MovingEditor {
         self.state = state
         let memory = TimelineViewMemory()
         memory.update(project.rootTimelineID) { $0.time = playhead }
-        events = EventHarness(Host(state: state, history: history, memory: memory), size: size)
+        let events = EventHarness(Host(state: state, history: history, memory: memory), size: size)
+        self.events = events
         try await events.settle(400)
         state.value = project
         try await events.settle(800)
         if hearsScrolledTaps { events.hearScrolledTaps() }
         // Whatever this Mac has set: CI's have Reduce Motion on.
-        let stage = try #require(views(StageView.self).first?.stage, "the editor has no stage")
+        let found = MovingEditor.views(StageView.self, in: events.window).first?.stage
+        let stage = try #require(found, "the editor has no stage")
+        self.stage = stage
         stage.allowsMoves = { true }
         stage.longest = 3_600
     }
 
     /// Every view of a kind in the window, outermost first.
-    func views<Kind: NSView>(_ kind: Kind.Type) -> [Kind] {
+    func views<Kind: NSView>(_ kind: Kind.Type) -> [Kind] { MovingEditor.views(kind, in: events.window) }
+
+    private static func views<Kind: NSView>(_ kind: Kind.Type, in window: NSWindow) -> [Kind] {
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-        return (events.window.contentView.map(all) ?? []).compactMap { $0 as? Kind }
+        return (window.contentView.map(all) ?? []).compactMap { $0 as? Kind }
     }
 
     /// `view`, in the coordinates events are given in.

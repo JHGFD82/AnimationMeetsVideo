@@ -664,6 +664,7 @@ selected when the timeline it went into is the one being edited.
   - The playhead stays where it is, so clips added one after another
     without moving it end up with the last one first. Selected together
     they go in the browser's order.
+  - The area scrolls up or down to the layer they went on (`NewObjects`).
   - It is one step to undo, the clips moved aside included.
   - Return never adds: it renames, as in the Timelines tab and the Finder.
 - **Add to Clip Bin** (context menu) puts the same clips in the clip bin,

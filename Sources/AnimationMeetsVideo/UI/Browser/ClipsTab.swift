@@ -179,6 +179,8 @@ struct ClipsTab: View {
     /// The editor's playhead, where clips are added; read as one is, not as
     /// the list draws.
     @Environment(PlayheadState.self) private var playhead: PlayheadState?
+    /// Scrolls the timeline to the layer clips were added on.
+    @Environment(NewObjects.self) private var newObjects: NewObjects?
     @Environment(\.stillReimport) private var stillReimport
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
@@ -1803,6 +1805,7 @@ struct ClipsTab: View {
                 return nil
             }
             selection = TimelineSelection(timelineID: activeTimelineID, layerID: added.layerID, timelineClipID: added.clipID)
+            newObjects?.show(layer: added.layerID)
             return added.clipID
         }
     }

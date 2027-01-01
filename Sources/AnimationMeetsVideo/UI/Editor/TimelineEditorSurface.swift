@@ -357,7 +357,8 @@ struct TimelineEditorSurface<Library: View>: View {
     private func useBinClips(_ ids: [UUID]) {
         let pieces = project.binPieces(ids)
         guard !pieces.isEmpty else { return }
-        drops.add(pieces, atPlayhead: playhead.actionTime, takingFromBin: ids)
+        guard let layerID = drops.add(pieces, atPlayhead: playhead.actionTime, takingFromBin: ids) else { return }
+        newObjects.show(layer: layerID)
     }
 
     private var editor: some View {

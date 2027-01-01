@@ -18,7 +18,8 @@ struct BrowserFlightEventTests {
         editor.events.keepPicture("browser-flight-editor-after")
     }
 
-    /// E adds at the playhead, on the bottom layer that is there.
+    /// E adds at the playhead, on the bottom layer that is there, which
+    /// comes into view: the video area has room for one layer here.
     @Test func aClipAddedWithEGoesAtThePlayheadOnTheBottomLayer() async throws {
         let playhead = CMTime(value: 72, timescale: 24)
         let (editor, movie) = try await pickedClip(playhead: playhead) { project in
@@ -32,11 +33,13 @@ struct BrowserFlightEventTests {
         let before = editor.state.value.timelines[0].layers
         editor.events.key(code: 14, characters: "e")
         try await editor.seesMove("the flight") { $0.borderWidth == 1 }
-        editor.events.keepPicture("browser-flight-at-playhead")
         let after = editor.state.value.timelines[0].layers
         #expect(after.map(\.id) == before.map(\.id))
         #expect(after[0] == before[0])
         #expect(after[1].clips.map(\.startOffset) == [.zero, playhead])
+        let added = try #require(after[1].clips.last).id
+        try await waitUntil("the new clip in view") { (editor.stage.clipPlace?(added)?.shown?.height ?? 0) > 40 }
+        editor.events.keepPicture("browser-flight-at-playhead")
     }
 
     /// An editor with a clip of two scenes, the first of them picked, and

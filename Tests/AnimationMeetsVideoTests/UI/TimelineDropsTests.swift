@@ -36,7 +36,8 @@ struct TimelineDropsTests {
         let layers = held.project.timelines[0].layers
         let binned = held.project.stow([piece])
 
-        held.drops(mutesSound: true).add(held.project.binPieces(binned), atPlayhead: frames(100), takingFromBin: binned)
+        let layerID = held.drops(mutesSound: true).add(held.project.binPieces(binned), atPlayhead: frames(100), takingFromBin: binned)
+        #expect(layerID == layers[1].id)
         let now = held.project.timelines[0].layers
         #expect(now.map(\.id) == layers.map(\.id) && now[0] == layers[0])
         let added = try #require(now[1].clips.last)

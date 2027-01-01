@@ -46,7 +46,8 @@ struct BrowserFlightTests {
             added += 1
             // It is on its way before the edit, which may take a while.
             #expect(harness.stage.moves.count == 1)
-            let position = harness.stage.moves.first?.layer.sublayers?.first?.animation(forKey: "position") as? CABasicAnimation
+            let timed = harness.stage.moves.first?.layer.sublayers?.first?.animation(forKey: "position") as? CAAnimationGroup
+            let position = timed?.animations?.first as? CABasicAnimation
             #expect((position?.toValue as? NSValue)?.pointValue == CGPoint(x: Self.place.landing.midX, y: Self.place.landing.midY))
             return clip
         }

@@ -128,7 +128,8 @@ shape on the way, and is seen through as it lands.
   first row in view when it has several. With none in view, nothing
   flies.
 - Of several clips added at once the first flies, to the first new clip.
-- A clip that lands out of view is flown to at the side it is on.
+- A clip that lands out of view is flown to at the side it is on, while
+  its area scrolls to its layer.
 - Adding again meanwhile starts another flight beside the first.
 - Generators, shapes, patterns, and the clip bin don't fly.
 

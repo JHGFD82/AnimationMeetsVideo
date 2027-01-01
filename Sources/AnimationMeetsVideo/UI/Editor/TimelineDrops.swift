@@ -30,27 +30,28 @@ struct TimelineDrops {
                 pieces, in: timelineID, onLayer: layerID, at: time, newLayerKind: newLayer?.kind, end: newLayer?.end ?? .top,
                 mutingSound: mutesSound, takingFromBin: binClipIDs
             )
-        }
+        } != nil
     }
 
     /// Adds clips of the clip bin without a drag, at the playhead, as Add
     /// to Timeline in the browser does (`EditingProject.addAtPlayhead`).
-    func add(_ pieces: [MediaPiece], atPlayhead time: CMTime, takingFromBin binClipIDs: [UUID]) {
+    /// Returns the layer the first went on, or nil if none did.
+    @discardableResult
+    func add(_ pieces: [MediaPiece], atPlayhead time: CMTime, takingFromBin binClipIDs: [UUID]) -> UUID? {
         put(pieces) { $0.addAtPlayhead(pieces, in: timelineID, at: time, mutingSound: mutesSound, takingFromBin: binClipIDs) }
     }
 
     /// Places pieces by `change`, as one edit, and selects the first new
-    /// clip; says why where sound alone can't go there.
-    @discardableResult
-    private func put(_ pieces: [MediaPiece], by change: (inout EditingProject) -> (layerID: UUID, clipID: UUID)?) -> Bool {
+    /// clip; says why where sound alone can't go there. Returns its layer.
+    private func put(_ pieces: [MediaPiece], by change: (inout EditingProject) -> (layerID: UUID, clipID: UUID)?) -> UUID? {
         var edited = project
         guard let first = change(&edited) else {
             RefusalNotice.shared.tellIfSound(pieces, refusedBy: timelineID, in: project)
-            return false
+            return nil
         }
         project = edited
         selection = TimelineSelection(timelineID: timelineID, layerID: first.layerID, timelineClipID: first.clipID)
-        return true
+        return first.layerID
     }
 
     /// Files dragged in from the Finder are imported into the library, then

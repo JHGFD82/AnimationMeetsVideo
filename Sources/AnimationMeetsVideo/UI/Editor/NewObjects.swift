@@ -3,8 +3,9 @@ import Observation
 
 /// What the panels that make new objects (text, shapes, SVG files) ask of
 /// the timeline they go in: how it is zoomed, which says how short one may
-/// be beside the selected clip, and to show a layer made for one. One for
-/// each editor surface, in its environment.
+/// be beside the selected clip, and to show a layer made for one, or one
+/// that clips were added to without a drag. One for each editor surface,
+/// in its environment.
 @MainActor
 @Observable
 final class NewObjects {
