@@ -754,7 +754,13 @@ The lanes go one frame past the clip, to the **next clip's first frame**
 timed to it: a keyframe there is on the clip's end, and the clip's last
 frame shows the value just short of it. That frame is shaded, its true
 width but at least 10 points, and brackets on the ruler hold the clip's
-own frames; they only show its length and don't trim it. The outline of
+own frames; they only show its length and don't trim it. What the clip
+plays beyond them under a **transition joining it** to the clip beside it
+is in the lanes too, tinted in the transitions' tone, since its keyframes
+play there: the lanes, the graph editors and the Keyframe Designer go from
+the transition's start, or to its end, and keyframes are set there as
+anywhere on the clip (`EditingProject.playedClip`). The designers on the
+picture keep to the clip itself. The outline of
 a selected effect or mask part ends at the clip's end. The Mask
 Designer's list is these lanes, and the graph editors show the same
 ([layer-transforms.md](layer-transforms.md)).

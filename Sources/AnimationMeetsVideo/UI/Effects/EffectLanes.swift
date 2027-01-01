@@ -3,9 +3,12 @@ import SwiftUI
 
 /// Maps the selected clip's trimmed range onto the effects panel's lanes,
 /// which all show the same stretch of time: from the clip's start to its
-/// end, and the frame after it, the next clip's first (`ClipSpanMarks`). Keyframes count in the clip's source time, so a keyframe's place in
-/// the lane is how far it is past the trim start.
+/// end, and the frame after it, the next clip's first (`ClipSpanMarks`).
+/// Keyframes count in the clip's source time, so a keyframe's place in the
+/// lane is how far it is past the trim start.
 struct ClipLaneGeometry {
+    /// The clip, drawn out to what it plays under transitions joining it to
+    /// its neighbors (`EditingProject.playedClip`).
     let clip: TimelineClip
     let timeline: Timeline
     /// The width of the clip in every lane, without the frame after it.
@@ -14,6 +17,21 @@ struct ClipLaneGeometry {
     /// speed's, which repeat in every one; nil for the others, which run
     /// across the clip.
     var iteration: TimelineClip?
+    /// The clip as it is trimmed, where `clip` is longer.
+    var trimmed: TimelineClip?
+
+    /// Where the clip's own frames are across.
+    var ownSpan: ClosedRange<CGFloat> {
+        guard let trimmed else { return 0...width }
+        let start = CGFloat(lane(fromTimeline: trimmed.startOffset).seconds) * pixelsPerSecond
+        return start...max(start, CGFloat(lane(fromTimeline: trimmed.endOffset).seconds) * pixelsPerSecond)
+    }
+
+    /// Where what it plays only under transitions is across.
+    var underTransitions: [ClosedRange<CGFloat>] {
+        let own = ownSpan
+        return [(0, own.lowerBound), (own.upperBound, width)].filter { $0.1 - $0.0 > 0.01 }.map { $0.0...$0.1 }
+    }
 
     /// What the lane's source times are placed by.
     var timed: TimelineClip { iteration ?? clip }
@@ -21,7 +39,7 @@ struct ClipLaneGeometry {
     /// The lanes' geometry for the clip's speed.
     var forSpeed: ClipLaneGeometry {
         var geometry = self
-        if clip.loop != nil { geometry.iteration = clip.shownIteration }
+        if clip.loop != nil { geometry.iteration = (trimmed ?? clip).shownIteration }
         return geometry
     }
 
@@ -270,7 +288,8 @@ struct PanelRuler: View {
                 MarkerPennant.draw(in: &context, atX: x, minY: 0, height: size.height)
             }
             ClipSpanMarks.drawNextFrame(in: &context, x: geometry.width, width: geometry.nextFrameWidth, minY: 0, height: size.height)
-            ClipSpanMarks.drawBrackets(in: &context, from: 0, to: geometry.width, height: size.height)
+            ClipSpanMarks.drawUnderTransitions(in: &context, geometry.underTransitions, minY: 0, height: size.height)
+            ClipSpanMarks.drawBrackets(in: &context, from: geometry.ownSpan.lowerBound, to: geometry.ownSpan.upperBound, height: size.height)
         }
         .frame(width: geometry.laneWidth, height: Self.height)
         .contentShape(Rectangle())
@@ -278,7 +297,7 @@ struct PanelRuler: View {
             DragGesture(minimumDistance: 0)
                 .onChanged { value in onSeek(geometry.timelineTime(atX: value.location.x)) }
         )
-        .help("Drag to move the playhead. The brackets hold the clip; the shaded frame after it is the next clip's first.")
+        .help("Drag to move the playhead. The brackets hold the clip; the shaded frame after it is the next clip's first\(geometry.underTransitions.isEmpty ? "" : ", and the tinted frames play only under a transition").")
     }
 }
 

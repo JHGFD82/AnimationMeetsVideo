@@ -13,6 +13,9 @@ enum ClipSpanMarks {
 
     static let shade = Color.white.opacity(0.13)
     static let edge = Design.textSecondary
+    /// Over what plays only under a transition joining the clip to the one
+    /// beside it, in the transitions' tone.
+    static let underTransition = Design.accent.opacity(0.16)
     /// Over what is outside the clip, where nothing plays.
     static let outside = Color.black.opacity(0.32)
 
@@ -40,6 +43,15 @@ enum ClipSpanMarks {
         }
     }
 
+    /// What of `height` down, from `minY`, plays only under transitions.
+    static func drawUnderTransitions(in context: inout GraphicsContext, _ parts: [ClosedRange<CGFloat>], minY: CGFloat, height: CGFloat) {
+        for part in parts {
+            context.fill(
+                Path(CGRect(x: part.lowerBound, y: minY, width: part.upperBound - part.lowerBound, height: height)), with: .color(underTransition)
+            )
+        }
+    }
+
     /// The next clip's frame, from `x` across, `width` wide (negative to
     /// the left, in the graph of a clip played backwards).
     static func drawNextFrame(in context: inout GraphicsContext, x: CGFloat, width: CGFloat, minY: CGFloat, height: CGFloat) {
@@ -47,9 +59,10 @@ enum ClipSpanMarks {
     }
 }
 
-/// The next clip's frame down the effects panel's lanes, in the lanes' own
-/// coordinates, inside a `LaneWindow`: under the rows, so a keyframe on it
-/// is drawn over the shade.
+/// The next clip's frame down the effects panel's lanes, and what the clip
+/// plays only under transitions, in the lanes' own coordinates, inside a
+/// `LaneWindow`: under the rows, so a keyframe there is drawn over the
+/// shade.
 struct NextFrameShade: View {
     let geometry: ClipLaneGeometry
 
@@ -60,6 +73,13 @@ struct NextFrameShade: View {
             .overlay(alignment: .leading) { Rectangle().fill(ClipSpanMarks.edge).frame(width: 1) }
             .padding(.leading, geometry.width)
             .frame(width: geometry.laneWidth, alignment: .leading)
+            .background(alignment: .leading) {
+                ForEach(geometry.underTransitions, id: \.lowerBound) { part in
+                    Rectangle().fill(ClipSpanMarks.underTransition)
+                        .frame(width: part.upperBound - part.lowerBound)
+                        .offset(x: part.lowerBound)
+                }
+            }
             .decorative()
     }
 }
@@ -85,6 +105,15 @@ extension ParameterTimeAxis {
 }
 
 extension KeyframeGraphLayout {
+    /// Where the parts of the clip that play only under transitions are
+    /// across.
+    func underTransitions(_ axis: ParameterTimeAxis) -> [ClosedRange<CGFloat>] {
+        axis.underTransitions.map { part in
+            let a = x(part.lowerBound), b = x(part.upperBound)
+            return min(a, b)...max(a, b)
+        }
+    }
+
     /// Where the frame after a clip is across: its edge at the clip's end,
     /// and its width, negative when it lies to the left.
     func nextFrame(_ frame: (edge: Double, far: Double), isReversed: Bool) -> (x: CGFloat, width: CGFloat) {

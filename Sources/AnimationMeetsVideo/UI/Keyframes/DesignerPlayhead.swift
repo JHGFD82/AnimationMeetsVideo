@@ -14,7 +14,9 @@ extension KeyframeGraphHUDs {
     /// What of the timeline the open designer works on; nil with none open.
     private func designedStretch() -> PlayheadHold? {
         guard let key = designerKey, let timeline = project.timeline(id: key.timelineID),
-              let clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip
+              // The graph shows what the clip plays under transitions too.
+              let clip = designsOnPicture
+                ? project.clipAndLayer(key.clipID, in: key.timelineID)?.clip : project.playedClip(id: key.clipID, in: key.timelineID)
         else { return nil }
         let frame = timeline.frameDuration
         let start = timeline.snappedToFrame(clip.startOffset), end = timeline.snappedToFrame(clip.endOffset)

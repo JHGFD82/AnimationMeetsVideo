@@ -199,9 +199,10 @@ struct KeyframeDesigner: View {
 
 extension KeyframeGraphHUDs {
     /// The clip's source time at the parked playhead, where a method's
-    /// settings are read and set: held inside the clip, unless the designer
-    /// goes past its ends.
+    /// settings are read and set: held inside what the clip plays, unless
+    /// the designer goes past its ends.
     func settingsTime(in clip: TimelineClip, of timeline: Timeline) -> CMTime {
+        let clip = project.playedClip(id: clip.id, in: timeline.id) ?? clip
         let time = clip.shownSourceTime(atTimelineTime: timeline.snappedToFrame(playhead), frame: timeline.frameDuration)
         return goesPastClip ? time : CMTimeMinimum(CMTimeMaximum(time, clip.trimStart), clip.trimEnd)
     }

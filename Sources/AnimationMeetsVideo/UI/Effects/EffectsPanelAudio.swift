@@ -44,7 +44,7 @@ extension EffectsPanel {
             width: Design.SheetWidth.graph
         ) {
             if let found, let timeline {
-                let source = ClipLaneGeometry(clip: found.clip, timeline: timeline, width: 100)
+                let source = ClipLaneGeometry(clip: project.playedClip(id: item.clipID, in: timelineID) ?? found.clip, timeline: timeline, width: 100)
                     .clampedSource(atTimeline: timeline.snappedToFrame(playheadTime))
                 equalizerGraph(found.effect, of: found.clip, at: source, dimmed: !found.effect.enabled, onExpand: nil)
                     .frame(minHeight: 320)

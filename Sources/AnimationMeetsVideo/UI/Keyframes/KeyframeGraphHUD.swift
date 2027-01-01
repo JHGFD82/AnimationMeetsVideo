@@ -91,7 +91,8 @@ final class KeyframeGraphHUDs {
             clip = axis.clip
         case .designer(let key):
             timelineID = key.timelineID
-            clip = project.clipAndLayer(key.clipID, in: key.timelineID)?.clip
+            clip = designsOnPicture
+                ? project.clipAndLayer(key.clipID, in: key.timelineID)?.clip : project.playedClip(id: key.clipID, in: key.timelineID)
         }
         guard let timeline = project.timeline(id: timelineID) else { return nil }
         return (GraphLoopBar.limits(clip: clip, timeline: timeline), timeline)

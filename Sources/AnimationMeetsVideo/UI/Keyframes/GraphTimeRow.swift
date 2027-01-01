@@ -125,7 +125,8 @@ struct GraphTimeRow: View {
         plotted.clip(to: Path(CGRect(x: plot.minX, y: 0, width: plot.width, height: size.height)))
         let next = layout.nextFrame(nextFrame, isReversed: axis.clip?.isReversed == true)
         ClipSpanMarks.drawNextFrame(in: &plotted, x: next.x, width: next.width, minY: 0, height: size.height)
-        ClipSpanMarks.drawBrackets(in: &plotted, from: layout.x(axis.span.lowerBound), to: layout.x(axis.span.upperBound), height: size.height)
+        ClipSpanMarks.drawUnderTransitions(in: &plotted, layout.underTransitions(axis), minY: 0, height: size.height)
+        ClipSpanMarks.drawBrackets(in: &plotted, from: layout.x(axis.ownSpan.lowerBound), to: layout.x(axis.ownSpan.upperBound), height: size.height)
     }
 
     /// The labelled step for `seconds` across `width` points: the shortest
@@ -164,7 +165,7 @@ struct GraphClipRow: View {
     }
 
     private var ends: ClosedRange<CGFloat>? {
-        let (a, b) = (layout.x(axis.span.lowerBound), layout.x(axis.span.upperBound)), plot = layout.plot
+        let (a, b) = (layout.x(axis.ownSpan.lowerBound), layout.x(axis.ownSpan.upperBound)), plot = layout.plot
         let from = min(a, b).clamped(between: plot.minX, and: plot.maxX), to = max(a, b).clamped(between: plot.minX, and: plot.maxX)
         return to > from ? from...to : nil
     }

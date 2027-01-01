@@ -473,7 +473,9 @@ quitting with changes asks the shared quitting question
 
 Keyframes can be outside the clip, left there by a trim or a paste, or
 set there so that a move is under way as the clip starts or goes on past
-its end. They never play, but the value runs to them and from them.
+its end. They never play, but the value runs to them and from them. Here
+the clip is all it plays: under a transition joining it to another, also
+what it plays before or after its trim, which the graph shows tinted.
 
 - **Scrolling and zooming** reach as far as the keyframes do, here and in
   the graph editors (`ParameterTimeAxis.shownSpan(holding:reach:in:)`).

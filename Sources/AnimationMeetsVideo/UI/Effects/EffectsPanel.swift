@@ -263,8 +263,13 @@ struct EffectsPanel: View {
         GeometryReader { proxy in
             let laneWidth = max(80, proxy.size.width - lanes.labelWidth - 2 * lanes.inset)
             // The clip, with room after it for the next clip's first frame.
-            let clipWidth = ClipLaneGeometry.clipWidth(of: clip, in: timeline, window: laneWidth)
-            let geometry = ClipLaneGeometry(clip: clip, timeline: timeline, width: clipWidth * lanes.zoom)
+            // With what it plays under transitions, but for a designer on
+            // the picture, whose playhead stays on the clip itself.
+            let played = onlyEffect == nil ? project.playedClip(id: clip.id, in: timelineID) ?? clip : clip
+            let clipWidth = ClipLaneGeometry.clipWidth(of: played, in: timeline, window: laneWidth)
+            let geometry = ClipLaneGeometry(
+                clip: played, timeline: timeline, width: clipWidth * lanes.zoom, trimmed: played == clip ? nil : clip
+            )
             // One frame at its widest is as close as the lanes zoom.
             let fitPixelsPerSecond = clipWidth / CGFloat(geometry.duration)
             let fit = LaneFit(
@@ -376,7 +381,7 @@ struct EffectsPanel: View {
 
     /// The ruler over the lanes, with the stack's title at its left.
     private func rulerRow(_ c: RowContext) -> some View {
-        let clip = c.clip, timeline = c.timeline, geometry = c.geometry
+        let timeline = c.timeline, geometry = c.geometry
         return HStack(spacing: 0) {
             Text("Stack")
                 .font(Design.Typeface.micro)
@@ -395,7 +400,7 @@ struct EffectsPanel: View {
                 .padding(.horizontal, lanes.inset)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Effect lanes ruler")
-                .accessibilityValue("Playhead \(timeline.snappedToFrame(playhead.time).compactTimecode(frameRate: timeline.frameRate))\(timeline.snappedToFrame(playhead.time) == clip.endOffset ? ", on the frame after the clip" : ""), zoom \(Int((lanes.zoom * 100).rounded())) percent")
+                .accessibilityValue("Playhead \(timeline.snappedToFrame(playhead.time).compactTimecode(frameRate: timeline.frameRate))\(timeline.snappedToFrame(playhead.time) == geometry.clip.endOffset ? ", on the frame after the clip" : ""), zoom \(Int((lanes.zoom * 100).rounded())) percent")
                 .accessibilityAdjustableAction { direction in
                     let step = Timeline.frameDuration(for: timeline.frameRate)
                     let now = timeline.snappedToFrame(playhead.time)

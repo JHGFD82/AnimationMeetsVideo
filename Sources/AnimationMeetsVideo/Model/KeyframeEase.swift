@@ -263,12 +263,21 @@ struct ParameterTimeAxis {
     /// The clip holding the parameter; nil for a layer's.
     var clip: TimelineClip?
     /// Where its keyframes can play, in seconds of its own time: the clip's
-    /// trimmed range, or the timeline.
+    /// trimmed range and what it plays past it under transitions
+    /// (`EditingProject.playedClip`), or the timeline.
     var span: ClosedRange<Double>
     let frameDuration: CMTime
     /// The looped clip whose speed it is: `clip` is then one of its
     /// iterations, since speed keyframes repeat in every one.
     var looped: TimelineClip?
+    /// The clip's trimmed range alone, where `span` is longer.
+    var trimmed: ClosedRange<Double>?
+    var ownSpan: ClosedRange<Double> { trimmed ?? span }
+    /// The parts of `span` that play only under a transition.
+    var underTransitions: [ClosedRange<Double>] {
+        let own = ownSpan
+        return [(span.lowerBound, own.lowerBound), (own.upperBound, span.upperBound)].filter { $0.1 - $0.0 > 1e-6 }.map { $0.0...$0.1 }
+    }
 
     /// The timescale plain seconds are turned into times on.
     static let timescale: CMTimeScale = 240_000
@@ -376,15 +385,22 @@ extension EditingProject {
             return ParameterTimeAxis(clip: nil, span: 0...max(timeline.duration.seconds, last, 1), frameDuration: frame)
         case .clipVolume(let clipID), .clipPan(let clipID), .anchorPoint(let clipID), .speed(let clipID),
              .control(_, let clipID, _, _), .textVariation(_, let clipID, _), .textRun(_, _, let clipID, _):
-            guard var clip = clipAndLayer(clipID, in: key.timelineID)?.clip else { return nil }
+            guard let (own, layer) = clipAndLayer(clipID, in: key.timelineID) else { return nil }
+            var clip = own
             var looped: TimelineClip?
             if case .speed = key.parameter, clip.loop != nil {
                 looped = clip
                 clip = clip.shownIteration
+            } else {
+                clip = playedClip(own, among: layer.clips)
             }
-            let start = clip.trimStart.seconds, end = clip.trimEnd.seconds
+            func range(of clip: TimelineClip) -> ClosedRange<Double> {
+                let start = clip.trimStart.seconds, end = clip.trimEnd.seconds
+                return min(start, end)...max(start, end, min(start, end) + 1e-3)
+            }
+            let isLonger = looped == nil && clip != own
             return ParameterTimeAxis(
-                clip: clip, span: min(start, end)...max(start, end, min(start, end) + 1e-3), frameDuration: frame, looped: looped
+                clip: clip, span: range(of: clip), frameDuration: frame, looped: looped, trimmed: isLonger ? range(of: own) : nil
             )
         }
     }

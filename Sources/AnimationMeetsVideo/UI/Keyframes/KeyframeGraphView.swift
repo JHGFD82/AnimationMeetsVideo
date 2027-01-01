@@ -353,6 +353,7 @@ struct KeyframeGraphView: View {
         return Curves(
             value: c.value, offset: c.offset, layout: layout, shown: shown, separateScales: viewport.separateScales,
             parameter: key.parameter, span: c.axis.span, isOfClip: c.axis.clip != nil,
+            ownSpan: c.axis.ownSpan, underTransitions: layout.underTransitions(c.axis),
             nextFrame: c.axis.nextFrame.map { layout.nextFrame($0, isReversed: c.axis.clip?.isReversed == true) }.map { [$0.x, $0.width] },
             timecodes: timecodes
         )
@@ -361,7 +362,7 @@ struct KeyframeGraphView: View {
             if let result = c.result {
                 Curves(
                     value: result, offset: c.offset, layout: layout, shown: shown, separateScales: viewport.separateScales,
-                    parameter: key.parameter, span: c.axis.span, isOfClip: false, nextFrame: nil, timecodes: [], isBehind: true
+                    parameter: key.parameter, span: c.axis.span, isOfClip: false, ownSpan: c.axis.span, underTransitions: [], nextFrame: nil, timecodes: [], isBehind: true
                 )
                 .equatable()
                 .allowsHitTesting(false)
@@ -1460,6 +1461,10 @@ extension KeyframeGraphView {
         /// The clip's ends, in the parameter's time.
         let span: ClosedRange<Double>
         let isOfClip: Bool
+        /// Its ends without what it plays only under transitions, and where
+        /// that is across.
+        let ownSpan: ClosedRange<Double>
+        let underTransitions: [ClosedRange<CGFloat>]
         /// Where the frame after the clip starts across, and its width
         /// (`KeyframeGraphLayout.nextFrame`).
         let nextFrame: [CGFloat]?
@@ -1512,13 +1517,18 @@ extension KeyframeGraphView {
                 if isOfClip {
                     ClipSpanMarks.drawOutside(in: &layer, from: layout.x(span.lowerBound), to: layout.x(span.upperBound), area: plot)
                 }
+                if !underTransitions.isEmpty {
+                    var plotted = layer
+                    plotted.clip(to: Path(plot))
+                    ClipSpanMarks.drawUnderTransitions(in: &plotted, underTransitions, minY: plot.minY, height: plot.height)
+                }
                 if let nextFrame {
                     var plotted = layer
                     plotted.clip(to: Path(plot))
                     ClipSpanMarks.drawNextFrame(in: &plotted, x: nextFrame[0], width: nextFrame[1], minY: plot.minY, height: plot.height)
                 }
                 // The clip's ends, where its keyframes stop playing.
-                for edge in [span.lowerBound, span.upperBound] where layout.times.contains(edge) {
+                for edge in Set([span.lowerBound, span.upperBound, ownSpan.lowerBound, ownSpan.upperBound]) where layout.times.contains(edge) {
                     layer.fill(Path(CGRect(x: layout.x(edge) - 0.5, y: plot.minY, width: 1, height: plot.height)), with: .color(.white.opacity(0.18)))
                 }
             }
