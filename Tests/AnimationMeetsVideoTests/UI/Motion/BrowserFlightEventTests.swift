@@ -19,8 +19,13 @@ struct BrowserFlightEventTests {
             frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
         ))
         let editor = try await MovingEditor(project, hearsScrolledTaps: false)
-        try await waitUntil("the clip's strip") { editor.views(FilmstripMouseView.MouseView.self).contains { editor.place(of: $0).width > 20 } }
-        let strip = try #require(editor.views(FilmstripMouseView.MouseView.self).first { editor.place(of: $0).width > 20 })
+        // Its two scenes, which take the whole clip's place once found, and
+        // with it what was picked.
+        func strips() -> [FilmstripMouseView.MouseView] {
+            editor.views(FilmstripMouseView.MouseView.self).filter { editor.place(of: $0).width > 20 }
+        }
+        try await waitUntil("the clip's scenes") { strips().count == 2 }
+        let strip = try #require(strips().first)
         let place = editor.place(of: strip)
         try await editor.events.click(at: CGPoint(x: place.midX, y: place.midY))
         try await editor.events.settle(300)
