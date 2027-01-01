@@ -1,7 +1,8 @@
 # Interface motion
 
-Status: **the stage is built**, tested but not yet seen on screen. Each
-move below says whether it is built.
+Status: **the stage is built**, and tested in the whole editor with real
+clicks, but nobody has watched it on a screen yet: its timing and feel are
+still to be judged. Each move below says whether it is built.
 
 Short moves that show what a change did to the window: which way a tab
 went, which clip a timeline was opened from, where a clip added from the
@@ -105,3 +106,8 @@ out of its designer, on Done or Cancel.
 `SNAPSHOT_DIR` set, the moves' suites also write pictures of them partway,
 drawn by `CARenderer` (`LayerPictures`), since `CALayer.render(in:)`
 leaves out turns in depth.
+
+Each move has a suite that starts it in the whole editor with real clicks
+or keys (`MovingEditor`, with `UI_EVENTS=1`). CI's Macs have Reduce
+Motion on, so the harness turns the stage's moves on itself: a test of a
+move that doesn't is a test without it.
