@@ -36,6 +36,18 @@ final class MotionStage {
     /// Whether a move can be shown now.
     var isReady: Bool { view?.window != nil && allowsMoves() }
 
+    /// The whole window, in SwiftUI's global space.
+    var window: CGRect { CGRect(origin: .zero, size: view?.window?.contentView?.bounds.size ?? .zero) }
+
+    /// Where `other` shows in the window, in the same space; nil when none
+    /// of it does, or it is in another window.
+    func shownFrame(of other: NSView) -> CGRect? {
+        guard let window = view?.window, other.window === window, let content = window.contentView else { return nil }
+        // `visibleRect` alone goes past a view that doesn't clip.
+        let shown = content.convert(other.visibleRect.intersection(other.bounds), from: other).intersection(content.bounds)
+        return shown.width >= 1 && shown.height >= 1 ? Self.flipped(shown, in: content) : nil
+    }
+
     /// The part of the window in `rect` (in SwiftUI's global space) as it is
     /// now, without the moves over it; nil where none of it is in the window.
     func picture(of rect: CGRect) -> StagePicture? {
@@ -75,6 +87,12 @@ final class MotionStage {
     /// turn comes after the run loop was about to wait, which is when it
     /// updates; a block on the main queue can come before.
     static func afterUpdate(_ work: @escaping @MainActor () -> Void) { after(0, work) }
+
+    /// The same after that many updates, for a change SwiftUI goes on
+    /// settling once it has shown it.
+    static func afterUpdates(_ count: Int, _ work: @escaping @MainActor () -> Void) {
+        afterUpdate { count > 1 ? afterUpdates(count - 1, work) : work() }
+    }
 
     private static func after(_ seconds: TimeInterval, _ work: @escaping @MainActor () -> Void) {
         let timer = Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated { work() } }

@@ -88,6 +88,17 @@ struct MotionStageTests {
         first.end()
     }
 
+    @Test func aViewIsFoundWhereItShows() throws {
+        let harness = harness()
+        let content = try #require(harness.window.contentView)
+        #expect(harness.stage.window == CGRect(x: 0, y: 0, width: 200, height: 100))
+        // Half of it past the right edge; `NSHostingView` counts from the top.
+        let inside = NSView(frame: CGRect(x: 180, y: 10, width: 40, height: 20))
+        content.addSubview(inside)
+        #expect(harness.stage.shownFrame(of: inside) == CGRect(x: 180, y: 10, width: 20, height: 20))
+        #expect(harness.stage.shownFrame(of: NSView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))) == nil)
+    }
+
     /// A change made before asking is drawn by the time it runs.
     @Test func whatWasChangedIsShownAfterTheUpdate() async throws {
         @MainActor @Observable final class Model { var isGreen = false }
