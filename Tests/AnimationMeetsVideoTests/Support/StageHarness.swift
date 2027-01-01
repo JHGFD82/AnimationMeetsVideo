@@ -90,7 +90,9 @@ enum LayerPictures {
         buffer.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        let provider = try #require(CGDataProvider(data: Data(bytes) as CFData))
+        // A renderer draws into a texture from the bottom up.
+        let rows = stride(from: bytes.count - width * 4, through: 0, by: -width * 4).map { bytes[$0..<$0 + width * 4] }
+        let provider = try #require(CGDataProvider(data: Data(rows.joined()) as CFData))
         return CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
