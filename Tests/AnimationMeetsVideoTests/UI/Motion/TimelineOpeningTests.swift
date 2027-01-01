@@ -10,7 +10,7 @@ import Testing
 struct TimelineOpeningTests {
     /// A timeline of one color, or, gone into, another.
     @MainActor @Observable
-    private final class Window {
+    final class Window {
         var isInside = false
         @ObservationIgnored let zoom = TimelineOpening()
     }
