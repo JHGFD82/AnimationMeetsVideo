@@ -91,7 +91,7 @@ struct BrowserPanel: View {
     @AppStorage(Preferences.browserSkimAudio) private var skimAudio = true
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
 
-    /// Shows what is added flying to its clip.
+    /// Where moves of the browser, and from it, are shown.
     @Environment(\.motionStage) private var motionStage
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
     /// The designers of the timeline beside the browser.
