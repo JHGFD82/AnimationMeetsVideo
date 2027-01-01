@@ -103,6 +103,7 @@ extension EffectsPanel {
             }
             Divider()
         }
+        lineSnapItems(effect, in: clip)
         Button("Duplicate") { duplicate(effect, in: clip) }
         Button("Copy") { copy(effect, from: clip) }
         if effect.missing == nil {
@@ -113,9 +114,20 @@ extension EffectsPanel {
         Button("Delete", role: .destructive) { delete(effect, from: clip) }
     }
 
-    /// Combine into Mask and Separate, in an effect's menu.
+    /// Combine into Mask, Combine All Masks and Separate, in an effect's menu.
     @ViewBuilder
     func maskItems(_ effect: Effect, actedOn: [Effect], in clip: TimelineClip) -> some View {
+        let picked = actedOn.map(\.id), all = clip.effects.stackMasks.map(\.id)
+        if effect.kind.cutsPicture, effect.missing == nil, effect.kind != .combinedMask || picked.count > 1 {
+            Button("Combine into Mask") { combine(picked, in: clip) }
+                .disabled(!project.canCombineIntoMask(picked, onClip: clip.id, in: timelineID))
+                .help("Make the picked keys and masks one Combined Mask, whose parts can add, subtract and intersect, to work on in the Mask Designer. A Combined Mask picked with them takes them in.")
+        }
+        if effect.kind.cutsPicture, onlyEffect == nil, all.count > 1, Set(all) != Set(picked) {
+            Button("Combine All Masks") { combine(all, in: clip) }
+                .disabled(!project.canCombineIntoMask(all, onClip: clip.id, in: timelineID))
+                .help("Make every key and mask on this clip one Combined Mask, to work on in the Mask Designer")
+        }
         if effect.kind == .combinedMask {
             Button("Separate") {
                 project.separateMask(effect.id, onClip: clip.id, in: timelineID)
@@ -128,15 +140,31 @@ extension EffectsPanel {
                         ? "" : ". Masks in a stack only cut what is left, so what Add or Difference kept can go"
                 )
             )
-        } else if effect.kind.canBeMaskPart {
-            let ids = actedOn.map(\.id)
-            Button("Combine into Mask") {
-                guard let made = project.combineIntoMask(ids, onClip: clip.id, in: timelineID) else { return }
-                state.select(effect: made)
-            }
-            .disabled(!project.canCombineIntoMask(ids, onClip: clip.id, in: timelineID))
-            .help("Make the picked keys and masks, next to each other in the stack, one mask whose parts can add, subtract and intersect")
         }
+    }
+
+    private func combine(_ ids: [UUID], in clip: TimelineClip) {
+        guard let made = project.gatherMasks(ids, onClip: clip.id, in: timelineID) else { return }
+        state.select(effect: made.mask)
+        if let told = made.told { RefusalNotice.shared.tell(told) }
+    }
+}
+
+extension MaskGathering {
+    /// What of it needs a look, in words; nil when the picture is as it was
+    /// and nothing was left out.
+    var told: String? {
+        func list(_ names: [String]) -> String {
+            // Several can have one name.
+            var seen = Set<String>()
+            return names.filter { seen.insert($0).inserted }.map { "\u{201C}\($0)\u{201D}" }.formatted(.list(type: .and))
+        }
+        var said: [String] = []
+        if !passed.isEmpty { said.append("\(list(passed)) \(Set(passed).count == 1 ? "was" : "were") between the masks, so the picture may have changed: check it, or undo.") }
+        if !readers.isEmpty { said.append("\(list(readers)) read the picture before one of the masks, and now \(Set(readers).count == 1 ? "reads" : "read") it before all of them: check it, or undo.") }
+        if sharesSettings { said.append("The Combined Mask\u{2019}s own settings now work on all of its parts.") }
+        if !left.isEmpty { said.append("\(list(left)) stayed apart, since its parts add or its settings differ.") }
+        return said.isEmpty ? nil : said.joined(separator: " ")
     }
 }
 
@@ -158,10 +186,13 @@ struct MaskPartsHeader<Items: View>: View {
                     .controlSize(.small)
                     .help("Draw, combine and step through this mask frame by frame, with the viewer beside it")
             }
-            Menu("Add Part", content: items)
-                .fixedSize()
-                .controlSize(.small)
-                .help("Add a mask, key or matte that joins the others")
+            // The designer has its own ways to, over the list.
+            if onDesign != nil {
+                Menu("Add Part", content: items)
+                    .fixedSize()
+                    .controlSize(.small)
+                    .help("Add a mask, key or matte that joins the others")
+            }
         }
         .padding(.leading, EffectsPanelMetrics.controlIndent)
         .padding(.trailing, 8)

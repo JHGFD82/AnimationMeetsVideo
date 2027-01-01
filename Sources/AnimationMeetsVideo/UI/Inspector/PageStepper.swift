@@ -19,6 +19,7 @@ struct PageStepper: View {
                     .foregroundStyle(Design.textPrimary)
             }
         }
+        .help("Which of the PDF\u{2019}s pages the clip shows")
         .accessibilityLabel("Page")
         .accessibilityValue("\(shown) of \(count)")
     }

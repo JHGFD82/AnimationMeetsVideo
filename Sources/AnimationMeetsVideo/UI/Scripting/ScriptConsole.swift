@@ -150,6 +150,7 @@ struct ScriptConsole: View {
                 if runner.isRunning {
                     ProgressView().controlSize(.small)
                     Button("Stop", action: runner.stop)
+                        .help("Stop the line that is running (\u{2318}.)")
                         .keyboardShortcut(".", modifiers: .command)
                 } else {
                     Button("Clear") {

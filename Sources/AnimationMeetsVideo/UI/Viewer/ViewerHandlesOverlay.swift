@@ -540,7 +540,7 @@ struct ViewerHandlesOverlay: View {
             }
             .frame(width: side, height: side)
             .clipped()
-            Text(loupe.isFiner ? "Finer, with \u{2325}" : "Hold \u{2325} for finer control")
+            Text(loupe.optionCenters ? "Hold \u{2325} to scale from the center" : loupe.isFiner ? "Finer, with \u{2325}" : "Hold \u{2325} for finer control")
                 .font(Design.Typeface.micro)
                 .foregroundStyle(Design.textSecondary)
                 .frame(width: side, height: Self.hintHeight)
@@ -704,7 +704,10 @@ struct ViewerHandlesOverlay: View {
             projectState.onRefused(.drivenKeyframes(DrivenKeyframesEdit(
                 timelineID: source.timelineID, clipID: clip.id, effectID: keyframingID,
                 controlName: project.name(of: .control(effectID: effectID, controlID: controlID), in: clip),
-                methodName: clip.effect(id: keyframingID)?.kind.name ?? "Keyframing"
+                methodName: clip.effect(id: keyframingID)?.kind.name ?? "Keyframing",
+                offersBase: clip.effect(id: keyframingID)?.showsBase(
+                    width: clip.number(of: .control(effectID: effectID, controlID: controlID))?.value.values.count ?? 1
+                ) ?? false
             )))
         }
         return true
@@ -845,7 +848,7 @@ struct ViewerHandlesOverlay: View {
     /// loupe.
     private func openLoupe() {
         guard book.isPressed, !book.isDead, !book.began, let id = book.handle else { return }
-        book.fine = FineDrag(at: book.startView, finer: NSEvent.modifierFlags.contains(.option))
+        book.fine = FineDrag(at: book.startView, finer: slows(NSEvent.modifierFlags, id))
         begin(id)
         // A scale in the loupe goes on past the screen's edge too.
         if Self.takesPointer(id) { takePointer(at: book.startView) }
@@ -859,7 +862,10 @@ struct ViewerHandlesOverlay: View {
         book.began = true
         book.didDrag = true
         let flags = NSEvent.modifierFlags
-        book.drag = HandleDrag(handle: id, start: mapping.toFrame(book.startView), shift: flags.contains(.shift), option: flags.contains(.option))
+        var drag = HandleDrag(handle: id, start: mapping.toFrame(book.startView), shift: flags.contains(.shift))
+        drag.fine = book.fine != nil
+        drag.hold(option: flags.contains(.option), for: optionUse(of: id))
+        book.drag = drag
         let extra = snapping ? source.patternTargets(for: id, context, at: time) : ([], [])
         book.snap = snapping ? SnapDrag(
             targets: ViewerSnapTargets.gather(
@@ -876,18 +882,30 @@ struct ViewerHandlesOverlay: View {
         book.watchModifiers { flags in modifiersChanged(flags) }
     }
 
+    /// What Option does to the handle dragged.
+    private func optionUse(of id: HandleID) -> HandleOption {
+        guard let set = book.set, let context = book.shown else { return .finer }
+        return set.optionUse(of: id, context)
+    }
+
+    /// Whether Option slows the loupe further; for a scale from the middle
+    /// it is held for that.
+    private func slows(_ flags: NSEvent.ModifierFlags, _ id: HandleID) -> Bool {
+        flags.contains(.option) && optionUse(of: id) != .fromCenter
+    }
+
     private func move(to location: CGPoint) {
         guard var drag = book.drag, let context = book.shown, let set = book.set else { return }
         let flags = NSEvent.modifierFlags
         // In the loupe, Option slows the pointer further, from here on;
         // the handle set sees the drag as fine instead.
-        book.fine?.setFiner(flags.contains(.option), pointer: location)
+        book.fine?.setFiner(slows(flags, drag.handle), pointer: location)
         let effective = book.fine?.effective(location) ?? location
         let pivot = set.pivot(of: drag.handle, context)
         drag.move(to: mapping.toFrame(effective), about: pivot, holdingWithin: context.pixels(TransformHandles.leverMinimum))
         drag.shift = flags.contains(.shift)
-        drag.option = book.fine == nil && flags.contains(.option)
         drag.fine = book.fine != nil
+        drag.hold(option: flags.contains(.option), for: optionUse(of: drag.handle))
         book.snap?.setCommand(flags.contains(.command))
         book.drag = drag
         book.pointer = location
@@ -896,17 +914,12 @@ struct ViewerHandlesOverlay: View {
 
     private func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
         guard book.began, var drag = book.drag else { return }
-        let shift = flags.contains(.shift), option = flags.contains(.option)
+        let was = drag, wasFiner = book.fine?.isFiner
         let lifts = book.snap?.setCommand(flags.contains(.command)) ?? false
-        if var fine = book.fine {
-            guard shift != drag.shift || option != fine.isFiner else { return }
-            fine.setFiner(option, pointer: book.pointer)
-            book.fine = fine
-        } else {
-            guard shift != drag.shift || option != drag.option || lifts else { return }
-            drag.option = option
-        }
-        drag.shift = shift
+        book.fine?.setFiner(slows(flags, drag.handle), pointer: book.pointer)
+        drag.shift = flags.contains(.shift)
+        drag.hold(option: flags.contains(.option), for: optionUse(of: drag.handle))
+        guard drag != was || book.fine?.isFiner != wasFiner || lifts else { return }
         book.drag = drag
         step()
     }
@@ -924,7 +937,7 @@ struct ViewerHandlesOverlay: View {
             ?? set.keyTargets(context).first(where: { $0.handle == drag.handle }).map { "\($0.name) \($0.value)" }
             ?? TransformHandles.Part(drag.handle).map { TransformHandles.text(of: $0, TransformHandles.reading(context)) }
             ?? ""
-        let loupe = book.fine.map { ViewerCanvasState.Loupe(center: drag.now, isFiner: $0.isFiner) }
+        let loupe = book.fine.map { ViewerCanvasState.Loupe(center: drag.now, isFiner: $0.isFiner, optionCenters: optionUse(of: drag.handle) == .fromCenter) }
         source.state.drag = ViewerCanvasState.Drag(
             handle: drag.handle, clipID: start.id, clip: edited, readout: readout, pointer: book.pointer, marks: marks, loupe: loupe
         )

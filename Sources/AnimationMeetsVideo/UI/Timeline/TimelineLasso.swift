@@ -42,6 +42,9 @@ struct LassoMonitor: EventMonitoring {
         private func follow(_ event: NSEvent, at point: CGPoint) {
             let local = location(of: event)
             switch event.type {
+            case .leftMouseDown where WindowInputBlock.isCovered(self, at: event.locationInWindow),
+                 .rightMouseDown where WindowInputBlock.isCovered(self, at: event.locationInWindow):
+                following = false
             case .rightMouseDown:
                 if bounds.contains(local) { onSecondaryDown?(point) }
             case .leftMouseDown where event.modifierFlags.contains(.control):
@@ -610,7 +613,8 @@ extension TimelineView {
     }
 
     /// Puts the clips in a timeline of their own, which takes their place
-    /// as one clip, selected.
+    /// as one clip, selected, and has its name edited in the browser
+    /// (`TimelineNaming`).
     func nest(_ ids: Set<UUID>) {
         var nested: (timelineID: UUID, layerID: UUID, clipID: UUID)?
         host.dispatch(.editProject { project in
@@ -625,6 +629,7 @@ extension TimelineView {
             pickedSections.clear()
             host.dispatch(.selectClip(layer: nested.layerID, clip: clip))
         }
+        timelineNaming?.toName = nested.timelineID
     }
 }
 

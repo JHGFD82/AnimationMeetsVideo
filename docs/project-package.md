@@ -362,8 +362,10 @@ Requirements for the file:
   a video's sound has been detached, `soundMuted` (`true`) only while a
   clip's sound is muted, and `transitionIn` / `transitionOut`
   (`{"kind": "crossDissolve", "duration": "1s"}`) only when the clip has
-  one. A clip of shapes or text copied or split from another has `copyOf`,
-  the ID of the first, which may be gone since. A looped clip's `loop` (`{"start": "0s", "length": "10/24s"}`) is
+  one. A piece of a clip of shapes or text cut in two has `splitFrom`,
+  the ID of the whole, which may be gone since. Older versions wrote
+  `copyOf` there, for copies too; it is still read, and only pieces that
+  meet where they were cut are taken for pieces. A looped clip's `loop` (`{"start": "0s", "length": "10/24s"}`) is
   the part of its source it repeats, in source time, which its trims run
   on past; it is absent for any other clip, and a length of zero is read
   as none (see [clip-loop.md](clip-loop.md#saving-and-scripts)). A version
@@ -380,7 +382,9 @@ Requirements for the file:
   (copies are always made; see [rendering.md](rendering.md#prores-clip-copies-implemented)), and its
   `canvasMargin` only when it isn't 0.5. A cross zoom also has `zoomMotion`
   (`"inAndOut"`, `"forward"` or `"back"`), and `fringing` and `bulge` from
-  0 to 1; see [transitions.md](transitions.md). A transition's `audioCrossfade`
+  0 to 1, and any transition the numbers set to something else than their
+  default in `settings`, by name (`{"seed": 42}`); see
+  [transitions.md](transitions.md#settings). A transition's `audioCrossfade`
   (`"sCurve"`, `"equalPower"` or `"linear"`) is written only when it
   chooses its own, and the project's `jointAudioCrossfade` only when it
   isn't `"sCurve"`. The project's `beatFrameThreshold` (0 to 1, which

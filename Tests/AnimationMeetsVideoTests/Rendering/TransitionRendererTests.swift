@@ -72,6 +72,39 @@ struct RenderProbe {
         }
     }
 
+    /// The lines' fills: the clip on the other side of the cut, and a
+    /// gradient from the center out or across. With none set, and no blur
+    /// or bulge, nothing is changed.
+    @Test func speedLinesAreFilledAsSet() throws {
+        let bounds = probe.bounds
+        let red = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: bounds), blue = CIImage(color: CIColor(red: 0, green: 0, blue: 1)).cropped(to: bounds)
+        func edge(_ progress: Double, y: Double = 0.03, _ change: (inout TransitionOptions) -> Void) throws -> [[Int]] {
+            var options = TransitionKind.speedLines.defaultOptions
+            options.amount = 1
+            change(&options)
+            let frame = TransitionFrame(kind: .speedLines, options: options, progress: progress, entering: true)
+            let drawn = TransitionRenderer.draw(frame, from: red, to: blue, in: bounds)
+            return try stride(from: 0.02, to: 0.99, by: 0.02).map { try probe.pixel(drawn, x: $0, y: y) }
+        }
+        // Before the cut, blue lines over red; after it, red over blue.
+        for progress in [0.45, 0.55] {
+            let pixels = try edge(progress) { $0.fill = .otherPicture }
+            #expect(pixels.contains { $0[0] > 240 && $0[2] < 15 })
+            #expect(pixels.contains { $0[2] > 240 && $0[0] < 15 })
+        }
+        // Green rises across, from none at the left.
+        let across = try edge(0.45) { options in
+            options.fill = .gradient
+            options.gradientRun = .across
+            options.secondColor = TransitionColor(red: 0, green: 1, blue: 0)
+        }
+        #expect((across.prefix(12).map { $0[1] }.max() ?? 0) < 90)
+        #expect((across.suffix(12).map { $0[1] }.max() ?? 0) > 170)
+        // Blur mixes the lines with what is between them.
+        func between(_ pixels: [[Int]]) -> Int { pixels.count { (30...225).contains($0[0]) } }
+        #expect(try between(edge(0.45, y: 0.3) { $0.set(.blur, to: 1, on: .speedLines) }) > between(edge(0.45, y: 0.3) { _ in }))
+    }
+
     @Test func aDipGoesThroughItsColor() throws {
         let red = probe.solid(1, 0, 0), blue = probe.solid(0, 0, 1)
         #expect(probe.isNear(try probe.pixel(probe.draw(.dipToColor, 0.25, from: red, to: blue), x: 0.5, y: 0.5), [128, 0, 0]))

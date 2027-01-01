@@ -23,6 +23,8 @@ struct EditorToolbar: View {
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
     @Environment(TapeScrubber.self) private var tapeScrubber: TapeScrubber?
+    /// Whose picture the external display shows while it is open.
+    @Environment(SceneSplitter.self) private var splitter: SceneSplitter?
     /// The editor window's undo, which the external display shares.
     @Environment(\.undoManager) private var undoManager
     /// The project's history, which edits on the external display are
@@ -77,6 +79,7 @@ struct EditorToolbar: View {
                             musicUses: musicUses,
                             renderer: renderer,
                             tapeScrubber: tapeScrubber,
+                            splitter: splitter,
                             analysis: analysis,
                             history: history,
                             undoManager: undoManager

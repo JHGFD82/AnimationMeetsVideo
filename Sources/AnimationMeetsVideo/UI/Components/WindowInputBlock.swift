@@ -65,10 +65,19 @@ final class WindowInputBlock {
     /// lets them through to the window it works over; a sheet doesn't.
     static let lookingEvents: NSEvent.EventTypeMask = [.scrollWheel, .magnify, .smartMagnify]
 
+    /// Whether an event at `location`, in the window's coordinates, is over
+    /// a popover drawn in the window (`WindowPopover`) that covers `view`, a
+    /// monitor of what is under it. Scrolling and pinching there are the
+    /// popover's too.
+    static func isCovered(_ view: EventMonitorView, at location: NSPoint) -> Bool {
+        guard let window = view.window, !view.isInWindowPopover else { return false }
+        return WindowPopoverGroundView.covers(location, in: window)
+    }
+
     /// Whether `event` is kept from `view`, a view of the event's window:
-    /// every pointer event under a sheet; under a card, the card's own
-    /// events, and all but `lookingEvents` elsewhere. For monitors that
-    /// only move or zoom a view.
+    /// every pointer event under a sheet or over a popover; under a card,
+    /// the card's own events, and all but `lookingEvents` elsewhere. For
+    /// monitors that only move or zoom a view.
     static func blocks(_ event: NSEvent, for view: NSView) -> Bool {
         blocks(event.type, at: event.locationInWindow, for: view)
     }
@@ -78,6 +87,7 @@ final class WindowInputBlock {
     static func blocks(_ type: NSEvent.EventType, at location: NSPoint, for view: NSView) -> Bool {
         guard let window = view.window else { return false }
         if window.attachedSheet != nil { return true }
+        if let monitor = view as? EventMonitorView, isCovered(monitor, at: location) { return true }
         guard let block = active[ObjectIdentifier(window)], !isInCard(view) else { return false }
         // The card's events are its own, though the view lies under it.
         if block.isOnCard(location) { return true }

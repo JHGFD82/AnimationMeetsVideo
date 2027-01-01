@@ -68,8 +68,12 @@ struct CellHandlesTests {
         #expect(cell(dragged(try handle(.side(0)), by: CGVector(dx: 30, dy: -10), set, context).clip, .grid).height == 220)
         let kept = cell(dragged(try handle(.corner(2)), by: CGVector(dx: 30, dy: 0), set, context) { $0.shift = true }.clip, .grid)
         #expect(kept.width > 300 && abs(kept.width / kept.height - 1.5) < 1e-3)
-        let fine = cell(dragged(try handle(.corner(2)), by: CGVector(dx: 11, dy: 0), set, context) { $0.option = true }.clip, .grid)
-        #expect(abs(fine.width - 302.2) < 1e-6 && fine.height == 200)
+        // Sized from its Center already, so Option neither slows it nor
+        // does anything else.
+        let same = cell(dragged(try handle(.corner(2)), by: CGVector(dx: 11, dy: 0), set, context) {
+            $0.hold(option: true, for: set.optionUse(of: $0.handle, context))
+        }.clip, .grid)
+        #expect(same.width == 322 && same.height == 200)
         // The inside moves the Center.
         #expect(set.area(at: CGPoint(x: 500, y: 300), context) == .move && set.area(at: CGPoint(x: 100, y: 300), context) == nil)
         var drag = HandleDrag(handle: .move, start: CGPoint(x: 500, y: 300), shift: true)

@@ -114,6 +114,7 @@ struct InspectorPanel: View {
                         .foregroundStyle(Design.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Beat Match…") { beatMatch.open(assetID: asset.id, in: project) }
+                        .help("Open the song in Beat Match to correct its tempo and beats")
                 }
             }
 
@@ -209,12 +210,14 @@ struct InspectorPanel: View {
                             project.detachAudio(of: [timelineClip.id], in: timelineID, layer: selection.layerID)
                         }
                         .frame(maxWidth: .infinity)
+                        .help("Put the clip\u{2019}s sound on a sound layer of its own, and mute the clip")
                     }
                     Button("Delete Clip", role: .destructive) {
                         project.deleteClip(selection.timelineClipID, in: timelineID, layer: selection.layerID)
                         onDeleteSelection()
                     }
                     .frame(maxWidth: .infinity)
+                    .help("Take the clip off the timeline, leaving a gap; its file stays in the project (\u{232B})")
                 }
             }
 
@@ -427,6 +430,7 @@ extension InspectorPanel {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
+                .help("How far down the layers this adjustment changes the picture")
             }
             if project.reachesNothing(timelineClip, on: layer, in: timeline) {
                 Text("The layer this adjustment reaches down to is above it, so it reaches nothing.")

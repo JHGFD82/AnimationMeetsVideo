@@ -235,6 +235,10 @@ extension ControlKind {
     static let innerRadius = ControlKind(builtIn: "innerRadius")
     // Path and Path Mask
     static let path = ControlKind(builtIn: "path")
+    /// Path Mask: the whole of it moved, sized and turned (`MaskPlacement`).
+    static let maskPosition = ControlKind(builtIn: "maskPosition")
+    static let maskScale = ControlKind(builtIn: "maskScale")
+    static let maskRotation = ControlKind(builtIn: "maskRotation")
     static let maskFeather = ControlKind(builtIn: "maskFeather")
     static let maskExpand = ControlKind(builtIn: "maskExpand")
     static let maskKeep = ControlKind(builtIn: "maskKeep")
@@ -517,7 +521,7 @@ enum BuiltInEffects {
         // pixels at its place in the stack.
         EffectDefinition(
             .pathMask, "Path Mask", .keying, "pencil.and.outline",
-            controls: [.path, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
+            controls: [.path, .maskPosition, .maskScale, .maskRotation, .maskFeather, .maskExpand, .maskKeep, .amount], dependsOnPixelSize: true
         ),
         // Cuts the picture to the subject of its footage: a clip's own, or
         // on an adjustment clip, the top clip of footage it reaches.
@@ -790,6 +794,10 @@ enum BuiltInEffects {
         ControlDefinition(.innerRadius, "Inner Radius", .star, defaults: [90], unit: " px", range: 0...50_000),
         // Path: its vertices, six numbers each (`FreePath`); none at first.
         ControlDefinition(path: .path, "Path", .path),
+        // Path Mask: the whole of it, about the middle of its path.
+        ControlDefinition(.maskPosition, "Position", .pathMask, defaults: [0, 0], unit: " px", componentNames: ["Δx", "Δy"]),
+        ControlDefinition(.maskScale, "Scale", .pathMask, defaults: [100, 100], unit: "%", componentNames: ["x", "y"]),
+        ControlDefinition(.maskRotation, "Rotation", .pathMask, defaults: [0], unit: "°"),
         // Path Mask: the edge softened across Feather, centered on it; the
         // path grown by Expand (shrunk when negative); which side is kept.
         ControlDefinition(.maskFeather, "Feather", .pathMask, defaults: [0], unit: " px", range: 0...10_000),

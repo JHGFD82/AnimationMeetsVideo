@@ -362,7 +362,9 @@ control with the keyboard keeps Space to press it.
   whether an outline is waiting, with actions Use Outline, Let Outline
   Go, Snap Mask to Lines and Find on Next Drawing. Snap Mask to Lines is
   the way to a trace without a drag, from a mask drawn with the pen's
-  keys; what is found is announced.
+  keys, and is an action of the pen and a button in the Tool Options and
+  the effects panel's menus too; what is found is announced, as is how
+  much of a mask was snapped.
 - **The brush** is an element named "Subject Mask Brush" over the
   picture, adjustable for its size (as [ and ]), with actions Brush Out
   and Brush In at Fix Point; the size slider beside the tools in the
@@ -371,6 +373,10 @@ control with the keyboard keeps Space to press it.
   (see [subject-mask.md](subject-mask.md#the-brush)).
 - **The chip** saying a Path or Path Mask waits for its path is read
   once as it appears; a refusal ("Select a clip to mask.") is read too.
+- **Show Matches** (the pen's Tool Options) has its drag on [ and ], and
+  on each point the actions Match with Previous Point and Match with Next
+  Point; the point's hint says where it comes from, and the words shown
+  where there are no matches are read.
 - **The tool picker** in the viewer's rail is labelled "Viewer Tool"
   with Arrow and Pen; beside it while the pen is picked, "New Path"
   (Shape or Mask) and the "Path Color" well with its color's name.
@@ -527,6 +533,11 @@ moment it is made.
   actions, since VoiceOver can't reach a menu on an element it ignores.
 - Icon-only buttons get an `accessibilityLabel`; toggles an
   `accessibilityValue` of on or off.
+- A control whose words don't say what it does gets `.help`, a sentence
+  that says it and its key if it has one: a symbol always, and a button,
+  switch or menu outside a sheet with a `SheetNote`. The help shows after
+  0.35 s (`ToolTipDelay`), not AppKit's 1.5 s, unless the person has set a
+  delay of their own.
 - Anything a drag can do needs a keyboard or menu path too, at least one
   step at a time.
 - Use `Design` text tones, not new greys, so contrast holds: 4.5:1 for

@@ -123,10 +123,10 @@ extension TraceTool {
         init?(from a: CGPoint, to b: CGPoint, _ aim: Aim) {
             let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
             guard rect.width >= 1, rect.height >= 1,
-                  let middle = aim.located.toPath(CGPoint(x: rect.midX, y: rect.midY)),
-                  let corner = aim.located.toPath(rect.origin),
-                  let right = aim.located.toPath(CGPoint(x: rect.maxX, y: rect.minY)),
-                  let below = aim.located.toPath(CGPoint(x: rect.minX, y: rect.maxY))
+                  let middle = aim.located.toMask(CGPoint(x: rect.midX, y: rect.midY)),
+                  let corner = aim.located.toMask(rect.origin),
+                  let right = aim.located.toMask(CGPoint(x: rect.maxX, y: rect.minY)),
+                  let below = aim.located.toMask(CGPoint(x: rect.minX, y: rect.maxY))
             else { return nil }
             func tenth(_ value: Double) -> Double { (value * 10).rounded() / 10 }
             center = CGPoint(x: tenth(middle.x), y: tenth(middle.y))
@@ -182,29 +182,19 @@ extension TraceTool {
 
     // MARK: Lasso
 
-    /// A freehand loop as a path of few points, kept within a pixel and a
-    /// half of the hand's own line; nil when it goes round nothing. In the
-    /// picture's pixels, as `drag` is.
-    static func path(lassoing drag: [CGPoint]) -> FreePath? {
-        let loop = evened(drag)
-        guard loop.count >= 12 else { return nil }
-        let path = OutlineFitting.fitted(loop, tolerance: 1.5)
-        return path.vertices.count >= 3 ? path : nil
-    }
+    /// How far from the hand's own line a lasso's path may be, in pixels:
+    /// more is smoother, with fewer points.
+    static let smoothings: ClosedRange<Double> = 0.5...12
+    static let defaultSmoothing = 1.5
 
-    /// A closed loop's points a pixel apart, however far apart the
-    /// pointer's were.
-    private static func evened(_ drag: [CGPoint]) -> [CGPoint] {
-        guard let first = drag.first else { return [] }
-        var points: [CGPoint] = []
-        for (a, b) in zip(drag, drag.dropFirst() + [first]) {
-            let steps = Int(distance(a, b).rounded(.up))
-            for step in 0..<max(0, steps) {
-                let t = Double(step) / Double(steps)
-                points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
-            }
-        }
-        return points
+    /// A freehand loop as a path of few points, kept within `smoothing` of
+    /// the hand's own line; nil when it goes round nothing. In the
+    /// picture's pixels, as `drag` is.
+    static func path(lassoing drag: [CGPoint], smoothing: Double = defaultSmoothing) -> FreePath? {
+        let loop = OutlineFitting.evened(drag)
+        guard loop.count >= 12 else { return nil }
+        let path = OutlineFitting.fitted(loop, tolerance: smoothing)
+        return path.vertices.count >= 3 ? path : nil
     }
 }
 

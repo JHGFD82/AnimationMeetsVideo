@@ -97,6 +97,27 @@ private final class Harness {
         #expect(splitter.markerSeconds == 5)
     }
 
+    /// Space plays from the pointer over the strip, and from the marker with
+    /// the pointer elsewhere; the marker ends where play did.
+    @Test func playStartsWhereThePointerIs() throws {
+        let harness = Harness(cuts: [2, 5])
+        let splitter = harness.splitter
+        defer { splitter.skim.end() }
+        harness.open(from: 0, to: 10)
+        splitter.hover(atSeconds: 4)
+        splitter.togglePlay()
+        #expect(splitter.skim.isPlaying)
+        #expect(splitter.markerSeconds == 4 && splitter.skimming == nil)
+        splitter.togglePlay()
+        #expect(!splitter.skim.isPlaying)
+        // Paused with the pointer still there, it goes on from there.
+        #expect(splitter.markerSeconds == 4)
+        splitter.hover(atSeconds: nil)
+        splitter.placeMarker(atSeconds: 7)
+        splitter.togglePlay()
+        #expect(splitter.markerSeconds == 7)
+    }
+
     @Test func removingTheVideoEndsItsSkim() {
         let harness = Harness(cuts: [2, 5])
         defer { harness.splitter.skim.end() }

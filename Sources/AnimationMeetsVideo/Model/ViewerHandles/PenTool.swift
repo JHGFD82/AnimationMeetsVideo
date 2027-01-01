@@ -482,7 +482,14 @@ enum PenTool {
         guard mode == .mask, let selected, project.hasEffectStack(selected.clip), !setting.locked.contains(selected.clip.id) else {
             return .failure(.nothingToMask)
         }
-        if let effectID = setting.selectedEffectID, let effect = selected.clip.effect(id: effectID),
+        // In the Mask Designer, what isn't a part of its mask counts as its
+        // mask picked, as for the other shapes drawn (`TraceTool.aim`).
+        var picked = setting.selectedEffectID.flatMap { selected.clip.effect(id: $0) }
+        if let designed = setting.designedMask, designed.clipID == selected.clip.id, let mask = selected.clip.effect(id: designed.maskID),
+           picked?.id != mask.id, picked?.part?.mask != mask.id {
+            picked = mask
+        }
+        if let effect = picked,
            let mask = effect.kind == .combinedMask ? effect.id : effect.part?.mask,
            let added = project.addMaskPart(.pathMask, join, to: mask, within: effect.part?.within, ofClip: selected.clip.id, in: setting.timelineID) {
             return .success(Started(
@@ -562,15 +569,14 @@ enum PenTool {
             picked = last
             name = "Carry On Path"
         case .remove(let index):
-            control.mapPath { $0.remove(index) }
+            // While it is drawn, a point is one of every keyframe's.
+            guard control.removePoints([index], at: time, everywhere: isDrawing(begun.state, in: begun.project, setting)) else { return nil }
             path.remove(index)
             picked = path.vertices.isEmpty ? nil : min(index, path.vertices.count - 1)
             if case .points(let from)? = state.added, index < from { state.added = .points(from: from - 1) }
             name = "Remove Point"
         case .insert(let segment, let t):
-            var at: Int?
-            control.mapPath { at = $0.split(segment: segment, at: t) ?? at }
-            picked = at
+            picked = control.addPoint(onSegment: segment, at: t, time: time)
             name = "Add Point"
         case .convert(let index):
             guard path.vertices.indices.contains(index) else { return nil }
@@ -609,6 +615,7 @@ enum PenTool {
         let target = begun.target
         project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in
             if let index = effect.controls.firstIndex(where: { $0.id == control.id }) { effect.controls[index] = control }
+            effect.settlePath(from: located.middle, at: time)
         }
         if stroke.action != .place, let context = context(target, in: begun.project, setting) {
             project.editClip(target.clipID, in: setting.timelineID) { $0 = context.carryingHandles($0, target.effectID) }
@@ -687,7 +694,7 @@ enum PenTool {
     /// effect it made (with its clip and layer) or the points it added to
     /// a path already there. Nil while nothing is being drawn.
     static func cancel(_ state: PenState, in project: EditingProject, _ setting: Setting) -> Outcome? {
-        guard isDrawing(state, in: project, setting), let target = state.target else { return nil }
+        guard isDrawing(state, in: project, setting), let target = state.target, let located = locate(target, in: project, setting) else { return nil }
         var project = project
         var state = state
         switch state.added {
@@ -703,11 +710,9 @@ enum PenTool {
             state.target = nil
         case .points(let from)?:
             project.editEffect(target.effectID, ofClip: target.clipID, in: setting.timelineID) { effect in
-                effect.changeControl(.path) { control in
-                    control.mapPath { path in
-                        if path.vertices.count > from { path.vertices.removeSubrange(from...) }
-                    }
-                }
+                let count = located.path.vertices.count
+                guard count > from else { return }
+                effect.changeControl(.path) { $0.removePoints(Set(from..<count), at: located.sourceTime, everywhere: true) }
             }
             state.ended = true
         case nil:

@@ -51,6 +51,48 @@ import Testing
         return try probe.pixel(map, x: 0.5, y: 0.5)[1]
     }
 
+    /// Speed lines filled with a video show it playing from where it is set
+    /// to start, at its own speed, its last frame held; not over the middle.
+    @Test func speedLinesAreFilledWithTheVideoAsItPlays() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "amv-lines-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "fill.mov")
+        try await writeMovie(to: url, segments: [(luma: 40, frames: 12), (luma: 220, frames: 12)])
+        var (project, id) = try project(mapping: url)
+        let root = project.rootTimelineID
+        let placed = try #require(project.timeline(id: root)?.layers.flatMap(\.clips).first)
+        var options = TransitionKind.speedLines.defaultOptions
+        options.fill = .footage
+        options.matte = .clip(id)
+        options.amount = 1
+        options.set(.footageStart, to: 0.25, on: .speedLines)
+        let lines = ClipTransition(kind: .speedLines, duration: CMTime(value: 1, timescale: 1), options: options)
+        project.editClip(placed.id, in: root) { $0.transitionIn = lines }
+        #expect(project.uses(of: .media(id), within: nil).contains { $0.matteOf == .leading })
+
+        let mattes = await MatteMaps.shared.load(for: project)
+        #expect(project.unreadMatte(in: root, mattes: mattes) == nil)
+        let footage = try #require(mattes.footage[FillFootage(asset: id, start: 0.25)])
+        #expect(footage.rate == 24)
+        // From a quarter second in to the end of the one second there is.
+        #expect((18...20).contains(footage.frames.count))
+        let white = CIImage(color: .red).cropped(to: probe.bounds)
+        func brightest(at seconds: Double, by mattes: MatteMapSet) throws -> (corner: Int, middle: [Int]) {
+            let frame = TransitionFrame(kind: .speedLines, options: options, progress: 0.5, entering: true, seconds: seconds)
+            let drawn = TransitionRenderer.draw(frame, from: white, to: white, in: probe.bounds, mattes: mattes)
+            // Between lines the picture shows, which has no green.
+            let edge = try stride(from: 0.02, to: 0.98, by: 0.03).map { try probe.pixel(drawn, x: $0, y: 0.03)[1] }
+            return (edge.max() ?? 0, try probe.pixel(drawn, x: 0.5, y: 0.5))
+        }
+        let early = try brightest(at: 0.1, by: mattes), late = try brightest(at: 0.5, by: mattes), after = try brightest(at: 5, by: mattes)
+        #expect((10..<80).contains(early.corner), "\(early)")
+        #expect(late.corner > 180, "\(late)")
+        #expect(after.corner == late.corner)
+        // Black, the color it has, for a video that can't be read.
+        #expect(try brightest(at: 0.5, by: MatteMapSet()).corner < 5)
+    }
+
     @Test func aNewerVersionOfAMapLeavesTheOneLoadedBeforeAsItWas() async throws {
         let files = try await movies()
         defer { try? FileManager.default.removeItem(at: files.folder) }

@@ -24,6 +24,7 @@ struct ClickToneControls: View {
                 Slider(value: $frequency, in: BeatClickPlayer.frequencyRange, step: 10) { editing in
                     if !editing { onPreview() }
                 }
+                .help("How high the tick sounds; downbeats play an octave higher")
                 .accessibilityLabel("Tick pitch")
                 .accessibilityValue("\(Int(frequency)) hertz")
                 reading("\(Int(frequency)) Hz")
@@ -39,6 +40,7 @@ struct ClickToneControls: View {
                 Slider(value: $volume, in: 0...1) { editing in
                     if !editing { onPreview() }
                 }
+                .help("How loud the tick is beside the timeline\u{2019}s sound")
                 .accessibilityLabel("Tick volume")
                 .accessibilityValue("\(Int((volume * 100).rounded())) percent")
                 reading("\(Int((volume * 100).rounded()))%")

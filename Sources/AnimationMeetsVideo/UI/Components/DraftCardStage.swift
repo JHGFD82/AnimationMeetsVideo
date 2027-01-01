@@ -47,6 +47,9 @@ struct DraftCardStage: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
         }
+        // A card closed leaves the editor to work in at once: its dim takes
+        // clicks until it has faded, which now and then it never did.
+        .allowsHitTesting(card != nil)
         .animation(Design.Motion.respecting(Design.Motion.panel), value: card.map(ObjectIdentifier.init))
     }
 

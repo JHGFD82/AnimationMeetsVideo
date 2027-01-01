@@ -30,6 +30,7 @@ struct ViewOptionsPopover: View {
             if !areaLayout.isOnePicture {
                 SheetSection("Zoom") {
                     Slider(value: $zoomFraction, in: 0...1)
+                        .help("How much of the timeline is in view")
                         .accessibilityLabel("Zoom")
                         .accessibilityValue("\(Int((zoomFraction * 100).rounded())) percent")
                     Button("Fit to Window", action: onFit)
@@ -65,6 +66,7 @@ struct ViewOptionsPopover: View {
                         .help("The bar under the ruler for drawing the stretch that playback repeats")
                     Toggle("Sections row", isOn: $areaLayout.showsSections)
                         .toggleStyle(.checkbox)
+                        .help("The row above the layers for naming stretches of the timeline")
                 }
                 ForEach(areaLayout.present) { kind in
                     HStack(spacing: Design.Space.step) {
@@ -73,6 +75,7 @@ struct ViewOptionsPopover: View {
                             set: { areaLayout.setShown(kind, $0) }
                         ))
                         .toggleStyle(.checkbox)
+                        .help("Show the \(kind.name.lowercased()) layers; hidden, they still play")
                         .frame(width: 72, alignment: .leading)
                         // Layer height: the same as pinching vertically
                         // over the area.
@@ -124,8 +127,10 @@ struct ViewOptionsPopover: View {
                             Text(layer.name).tag(UUID?.some(layer.id))
                         }
                     }
+                    .help("The layer whose beats are marked down the timeline, for clips to snap to")
                     Toggle("Tick on beats", isOn: $clickOnBeats)
                         .disabled(beatLayerID == nil)
+                        .help("Hear a tick on each of those beats while playing")
                     if clickOnBeats {
                         ClickToneControls(frequency: $clickFrequency, volume: $clickVolume, onPreview: onPreviewClick)
                     }

@@ -344,6 +344,10 @@ struct TimelineTrackOverlay: View {
                 )
             }
             TimelineSkimLine(playback: parent.playback, viewport: viewport, height: height)
+            TimelinePageBuilder(
+                ahead: parent.pageAhead, playback: parent.playback, timeline: parent.timeline,
+                viewport: parent.followsPlayhead && !viewport.isFitted ? viewport : nil
+            )
         }
         .frame(width: viewport.width, height: height, alignment: .topLeading)
         .rubberBandStretch(model.zoomBand)

@@ -70,6 +70,7 @@ struct TimelinesList: View {
     @Environment(BrowserSkim.self) private var skim: BrowserSkim?
     /// Find All's panel; absent where there is no editor (previews, tests).
     @Environment(UsesFinder.self) private var finder: UsesFinder?
+    @Environment(TimelineNaming.self) private var naming: TimelineNaming?
     /// Deleting timelines others use, waiting to be agreed to.
     @State private var pendingRemoval: RemovalRequest?
     /// The parts of timelines a drag that they take is over.
@@ -181,6 +182,12 @@ struct TimelinesList: View {
             picked.remember(viewMemory?.browser.timelineRanges ?? [:])
             keepRanges()
         }
+        // Clips were just put in it: the list may only now be showing.
+        .onChange(of: naming?.toName, initial: true) { _, made in
+            guard let made else { return }
+            naming?.toName = nil
+            name(made)
+        }
         .onChange(of: collapsed) { _, collapsed in
             viewMemory?.updateBrowser { $0.collapsedTimelines = collapsed }
         }
@@ -204,6 +211,28 @@ struct TimelinesList: View {
             state: [AnyHashable(picked.revision), AnyHashable(all), AnyHashable(collapsed), AnyHashable(layout)]
         ))
         .removalConfirmation($pendingRemoval, finder: finder)
+    }
+
+    /// Picks a timeline, shows it and starts editing its name.
+    private func name(_ id: UUID) {
+        guard project.timeline(id: id) != nil else { return }
+        // Whatever it is nested in has to be open for its row to show.
+        let rows = Self.rows(of: Self.nodes(of: project, sort: sort), collapsed: [])
+        if let index = rows.firstIndex(where: { $0.timelineID == id }) {
+            var depth = rows[index].depth
+            for row in rows[..<index].reversed() where row.depth < depth {
+                collapsed.remove(row.timelineID)
+                depth = row.depth
+            }
+        }
+        picked.click(id, restoring: layout == .filmstrips)
+        cursor = id
+        // On the next turn, for a list that has only now appeared: in one
+        // not in the window yet, the field wouldn't get the focus.
+        Task {
+            pendingScroll = id
+            renamingID = id
+        }
     }
 
     /// Deletes the selected timelines; false when only the main one is.

@@ -96,6 +96,40 @@ struct ClipsTabEventTests {
         splitter.close()
     }
 
+    /// A click on a scene closes the splitter; one on an episode's name
+    /// leaves it open, to go on with that episode.
+    @Test func aClickOnASceneClosesTheSplitter() async throws {
+        var (project, clip) = project()
+        project.editScenesFollowingClips(ofAsset: clip.id, track: nil) { $0.addCut(at: CMTime(value: 2, timescale: 1)) }
+        let analysis = AssetAnalysis()
+        let track = ChangeScoreTrack(timescale: 24, times: (0..<96).map(Int64.init), scores: Array(repeating: 2, count: 96))
+        analysis.reset(tracks: [clip.id: track], sources: AnalysisSources(scores: [clip.id: FileStamp(byteCount: 100, modified: 1)]))
+        let picks = Picks(), splitter = SceneSplitter()
+        splitter.sceneTracks = { analysis.tracks }
+        splitter.update(project: project)
+        let harness = try await harness(project, picks: picks, hearsScrolledTaps: true, splitter: splitter, analysis: analysis)
+        defer { splitter.close() }
+        splitter.openForPreview(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.duration))
+        let strip = try stripFrame(in: harness)
+
+        // The file's name is over its first scene.
+        var name = CGPoint(x: strip.minX + 30, y: strip.minY - 4)
+        while picks.value.items.count != 2, name.y > strip.minY - 60 {
+            try await harness.click(at: name)
+            try await harness.settle(pastDoubleClick)
+            if picks.value.items.count != 2 { splitter.openForPreview(SceneSplitter.Focus(assetID: clip.id, start: .zero, end: clip.duration)) }
+            name.y -= 6
+        }
+        #expect(picks.value.items.count == 2)
+        #expect(splitter.isOpen)
+
+        // The strip is AppKit's, and hears its own presses.
+        harness.hearScrolledTaps(false)
+        try await harness.click(at: CGPoint(x: strip.minX + 30, y: strip.midY))
+        #expect(picks.value.items.count == 1)
+        #expect(!splitter.isOpen)
+    }
+
     /// A scene picked in the splitter is picked in the browser, and so are
     /// both halves once it is split there.
     @Test func whatIsPickedInTheSplitterIsPickedInTheBrowser() async throws {

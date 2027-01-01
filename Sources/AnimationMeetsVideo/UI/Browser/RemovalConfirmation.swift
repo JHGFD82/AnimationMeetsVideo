@@ -43,7 +43,7 @@ struct RemovalRequest: Identifiable {
         )
     }
 
-    /// The question for deleting a shape with its copies. Every shape is on
+    /// The question for deleting a shape. Every shape is on
     /// a timeline, so there always is one; nil for a shape gone meanwhile.
     static func deleting(_ shape: PlacedShape, in project: EditingProject, perform: @escaping () -> Void) -> RemovalRequest? {
         let uses = project.uses(of: .shape(shape.family))
@@ -81,7 +81,7 @@ struct RemovalRequest: Identifiable {
 }
 
 extension UsesFinder.Query {
-    /// What Find All looks for from a shape: it and its copies.
+    /// What Find All looks for from a shape: it, or its pieces.
     static func of(_ shape: PlacedShape) -> UsesFinder.Query {
         UsesFinder.Query(item: .shape(shape.family), range: nil, name: shape.name)
     }

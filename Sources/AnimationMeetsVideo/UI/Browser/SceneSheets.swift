@@ -63,6 +63,7 @@ struct SensitivitySheet: View {
                         .foregroundStyle(Design.textTertiary)
                         .accessibilityHidden(true)
                     Slider(value: $draft, in: 0...1)
+                        .help("How large a change between two frames counts as a cut: higher finds more cuts")
                         .accessibilityLabel("Sensitivity")
                         .accessibilityValue("\(Int((draft * 100).rounded())) percent, \(preview.count) scene\(preview.count == 1 ? "" : "s")")
                         .accessibilityHint("Higher finds more cuts")
@@ -117,6 +118,7 @@ struct SensitivitySheet: View {
                     project.editScenesFollowingClips(ofAsset: target.assetID, track: track) { $0.sensitivity = nil }
                     dismiss()
                 }
+                .help("Find this file\u{2019}s cuts at the project\u{2019}s sensitivity again")
                 Spacer()
             }
             Button("Cancel", role: .cancel) { dismiss() }

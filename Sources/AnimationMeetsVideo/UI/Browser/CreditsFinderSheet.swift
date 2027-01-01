@@ -122,6 +122,7 @@ struct CreditsFinderSheet: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(marks.isEmpty)
+                .help("Mark the stretch found in each file ticked")
             }
         }
         .task {
@@ -171,7 +172,9 @@ struct CreditsFinderSheet: View {
             .padding(.horizontal, -Design.Space.tight)
             HStack(spacing: Design.Space.step) {
                 Button("Tick All") { ticked = Set(order) }
+                    .help("Mark every file listed")
                 Button("Untick All") { ticked = [] }
+                    .help("Mark none of them, to tick only a few")
                 Text("Shift- or Command-click rows to tick several together.")
                     .font(Design.Typeface.micro)
                     .foregroundStyle(Design.textTertiary)

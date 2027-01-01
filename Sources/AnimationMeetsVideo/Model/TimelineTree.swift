@@ -109,7 +109,7 @@ extension EditingProject {
             let newID = UUID()
             layerIDs[copy.layers[l].id] = newID
             copy.layers[l].id = newID
-            copy.layers[l].clips = copy.layers[l].clips.map { $0.duplicated(keepingJoins: true) }
+            copy.layers[l].clips = copy.layers[l].clips.duplicated(keepingJoins: true)
             copy.layers[l].audioEffects = copy.layers[l].audioEffects.map { $0.duplicated() }
         }
         var before = timelines[index]

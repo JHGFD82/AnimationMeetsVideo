@@ -255,6 +255,7 @@ extension EffectsPanel {
             Button("Rename") { renamingEffectID = effect.id }
         }
         convertToPathItem(effect, in: clip)
+        lineSnapItems(effect, in: clip)
         maskItems(effect, actedOn: actedOn, in: clip)
         if effect.kind.cutsPicture, effect.missing == nil {
             Button("Restore Lines") { restoreLines(cutBy: effect, in: clip) }
@@ -317,6 +318,53 @@ extension EffectsPanel {
         }
     }
 
+    /// Snap Mask to Lines, for a Path Mask, wherever it is listed, and the
+    /// same at each keyframe of one that has several.
+    @ViewBuilder
+    func lineSnapItems(_ effect: Effect, in clip: TimelineClip) -> some View {
+        if effect.kind == .pathMask, effect.missing == nil {
+            let isDriven = effect.control(.path).map { project.keyframingEffect(driving: .control(effectID: effect.id, controlID: $0.id), in: clip) != nil } ?? true
+            Button("Snap Mask to Lines") { snapToLines(effect, in: clip, .shown) }
+                .disabled(isDriven || state.lineSnap.isWorking)
+                .help("Clean up the mask: move its outline onto the drawn lines near it, in this clip or the layers below. What has no line near it stays as you drew it.")
+            if let path = effect.control(.path), path.isAnimated, path.number.keyframes.count > 1 {
+                Button("Snap All Keyframes to Lines") { snapToLines(effect, in: clip, .everyKeyframe) }
+                    .disabled(isDriven || state.lineSnap.isWorking)
+                    .help("Do that at each of its \(path.number.keyframes.count) keyframes, on the drawing there")
+            }
+        }
+    }
+
+    private func snapToLines(_ effect: Effect, in clip: TimelineClip, _ extent: LineSnapModel.Extent) {
+        state.lineSnap.snap(
+            .init(effectID: effect.id, clipID: clip.id, timelineID: timelineID, time: playhead.time, extent: extent),
+            in: $project, copies: renderer?.viewerCopies.index
+        ) { history?.nameNextStep("Snap Mask to Lines") }
+    }
+
+    /// Keyframe Designer… for a Path Mask's Path, which has no graph of its
+    /// own: it opens on the mask's Scale, with its Position and Rotation
+    /// beside it (docs/mask-path-keyframes.md).
+    @ViewBuilder
+    func pathDesignerItem(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> some View {
+        if let design = designPath(control, of: effect, in: clip) {
+            Button("Keyframe Designer…", action: design)
+                .help("Move, size or turn the whole mask from a sound, the beats, a wiggle, a wave and more")
+        }
+    }
+
+    private func designPath(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> (() -> Void)? {
+        guard graphs != nil, onlyEffect == nil, control.kind.isPath, effect.kind == .pathMask, project.hasEffectStack(clip) else { return nil }
+        return {
+            // One deleted, or a mask from before it had any, gets it back.
+            let scale = effect.control(.maskScale) ?? EffectControl(kind: .maskScale)
+            if effect.control(.maskScale) == nil {
+                editEffect(effect.id, in: clip) { if $0.control(.maskScale) == nil { $0.controls.append(scale) } }
+            }
+            openDesigner(on: .control(effectID: effect.id, controlID: scale.id), of: clip)
+        }
+    }
+
     /// The designers this effect is worked on in: a Text effect's or a
     /// Text Behavior's Text Designer…. Not in a designer.
     @ViewBuilder
@@ -344,6 +392,7 @@ extension EffectsPanel {
     /// What a double-click on a control's name does: the Keyframe Designer
     /// on it, as its menu's item. Not inside another designer.
     func designOnDoubleClick(_ control: EffectControl, of effect: Effect, in clip: TimelineClip) -> (() -> Void)? {
+        if control.kind.isPath { return designPath(control, of: effect, in: clip) }
         guard graphs != nil, onlyEffect == nil, control.isDrivable, !effect.kind.isKeyframing, project.hasEffectStack(clip) else { return nil }
         return { openDesigner(on: .control(effectID: effect.id, controlID: control.id), of: clip) }
     }

@@ -29,10 +29,12 @@ import Testing
         )
     }
 
-    private func dragged(_ part: Part, by delta: CGVector, shift: Bool = false, _ effect: Effect, _ picked: Set<Int>) throws -> [CGPoint] {
+    private func dragged(_ part: Part, by delta: CGVector, shift: Bool = false, option: Bool = false, fine: Bool = false, _ effect: Effect, _ picked: Set<Int>) throws -> [CGPoint] {
         let context = self.context(effect, picked: picked), set = PathPointBoxHandles(effectID: effect.id)
         let handle = try #require(set.handles(context).first { $0.id == part.handle })
         var drag = HandleDrag(handle: handle.id, start: handle.place, shift: shift)
+        drag.fine = fine
+        drag.hold(option: option, for: set.optionUse(of: handle.id, context))
         drag.move(
             to: CGPoint(x: handle.place.x + delta.dx, y: handle.place.y + delta.dy), about: set.pivot(of: handle.id, context), holdingWithin: 1
         )
@@ -59,6 +61,37 @@ import Testing
         // The points not picked stay.
         let right = try dragged(.corner(.bottomRight), by: CGVector(dx: 0, dy: 100), square(CGPoint(x: 30, y: 0)), [1, 2])
         #expect(right == [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), CGPoint(x: 100, y: 200), CGPoint(x: 0, y: 100)])
+    }
+
+    /// Option scales about the middle, at the pointer's own pace, in the
+    /// loupe too.
+    @Test(arguments: [false, true]) func withOptionACornerScalesFromTheMiddle(inLoupe: Bool) throws {
+        let all: Set<Int> = [0, 1, 2, 3]
+        let points = try dragged(.corner(.bottomRight), by: CGVector(dx: 25, dy: 50), option: true, fine: inLoupe, square(), all)
+        #expect(points == [CGPoint(x: -25, y: -50), CGPoint(x: 125, y: -50), CGPoint(x: 125, y: 150), CGPoint(x: -25, y: 150)])
+        let even = try dragged(.corner(.topLeft), by: CGVector(dx: -50, dy: 0), shift: true, option: true, fine: inLoupe, square(), all)
+        #expect(even == [CGPoint(x: -50, y: -50), CGPoint(x: 150, y: -50), CGPoint(x: 150, y: 150), CGPoint(x: -50, y: 150)])
+        // Without it the loupe, which slows the pointer itself, slows no
+        // more.
+        let plain = try dragged(.corner(.bottomRight), by: CGVector(dx: 100, dy: 50), fine: inLoupe, square(), all)
+        #expect(plain == [CGPoint(x: 0, y: 0), CGPoint(x: 200, y: 0), CGPoint(x: 200, y: 150), CGPoint(x: 0, y: 150)])
+    }
+
+    /// Only where a size already grows from its center does Option do
+    /// nothing; elsewhere it goes finer.
+    @Test func optionSlowsNoScale() throws {
+        func use(_ kind: EffectKind, _ handle: HandleID) throws -> HandleOption {
+            let context = self.context(Effect(kind: kind), picked: [])
+            let sets: [any ViewerHandleSet] = [ShapeHandles(effectID: context.selectedEffectID!), DeclaredHandles(effectID: context.selectedEffectID!)]
+            let set = try #require(sets.first { $0.handles(context).contains { $0.id == handle } }, "\(kind) \(handle)")
+            return set.optionUse(of: handle, context)
+        }
+        #expect(try use(.rectangle, ShapeHandles.Part.size.handle) == .nothing)
+        #expect(try use(.rectangle, ShapeHandles.Part.width.handle) == .nothing)
+        #expect(try use(.rectangle, ShapeHandles.Part.center.handle) == .finer)
+        // A Box Mask's Width, and its Angle.
+        #expect(try use(EffectKind(package: "rectangleMask"), DeclaredHandles.handle(0)) == .nothing)
+        #expect(try use(EffectKind(package: "rectangleMask"), DeclaredHandles.handle(2)) == .finer)
     }
 
     @Test func theHandleOnTopTurnsThem() throws {

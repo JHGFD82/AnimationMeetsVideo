@@ -23,7 +23,8 @@ struct FreePath: Equatable, Sendable {
         var outTangent = CGVector.zero
         /// Which point of its control it is, whatever its place in the path:
         /// only in a path with a point held by a Join
-        /// (`EffectControl.pointIDs`).
+        /// (`EffectControl.pointIDs`), or whose keyframes have points of
+        /// their own (`PathPoints`).
         var id: UUID?
 
         init(_ point: CGPoint, in inTangent: CGVector = .zero, out outTangent: CGVector = .zero, id: UUID? = nil) {
@@ -464,10 +465,11 @@ extension CGPoint {
 
 extension EffectControl {
     /// The path a path control holds at source time `time`. Between two
-    /// keyframes with as many vertices every number blends; with
-    /// different numbers the earlier holds until the next.
+    /// keyframes every number blends, each point to the one it is on the next
+    /// or its counterpart there (docs/mask-path-keyframes.md).
     func freePath(at time: CMTime) -> FreePath {
-        named(FreePath(values: pathValues(at: time), closed: closed))
+        let value = pathValue(at: time)
+        return pointIDs.isEmpty ? FreePath(value, closed: closed) : named(FreePath(values: value.values, closed: closed))
     }
 
     /// `path`, one of its own, with its points' IDs, when it has any and as
@@ -479,41 +481,48 @@ extension EffectControl {
         return path
     }
 
-    /// A path control's numbers at `time`, by `FreePath.blend`'s rule.
-    func pathValues(at time: CMTime) -> [Double] {
-        switch number.readings(at: [time])[0] {
-        case .blend(let next, let progress):
-            let keyframes = number.keyframes
-            return FreePath.blend(keyframes[next - 1].value.values, keyframes[next].value.values, fraction: progress)
-        case let reading:
-            return number.value(of: reading).values
+    /// A path control's value at `time`. Two keyframes with different numbers
+    /// of points and nothing to match them by, as only one held to a
+    /// pattern's layout has, hold instead, by `FreePath.blend`'s rule.
+    private func pathValue(at time: CMTime) -> ComponentValue {
+        let reading = number.readings(at: [time])[0]
+        if case .blend(let next, let progress) = reading {
+            let before = number.keyframes[next - 1].value, after = number.keyframes[next].value
+            if before.points == nil, after.points == nil {
+                return ComponentValue(values: FreePath.blend(before.values, after.values, fraction: progress))
+            }
         }
+        return number.value(of: reading)
     }
 
-    /// Sets the path at `time` (a keyframe when animated), and whether it
-    /// is closed. Adding or removing a point goes through `mapPath`, which
-    /// keeps every keyframe's count the same.
-    mutating func setPath(_ path: FreePath, at time: CMTime) {
-        guard kind.isPath else { return }
-        number.set(ComponentValue(values: path.values), at: time)
-        closed = path.closed
-        followPoints(of: path)
-    }
-
-    /// Changes the path of every keyframe, and the single value, alike:
-    /// for adding or removing a point, which acts on every keyframe so
-    /// they keep one count and blend everywhere.
+    /// Changes the path of every keyframe, and the single value, alike. A
+    /// point it adds is the same one at each. For what goes by a point's
+    /// number, which may be another's at another keyframe, there is
+    /// `mapPath(points:at:_:)`.
     mutating func mapPath(_ change: (inout FreePath) -> Void) {
         guard kind.isPath else { return }
         var closedAfter = closed
         var changed: FreePath?
+        var added: [UUID] = []
         let before = self
         number.mapValues { value in
-            var path = before.named(FreePath(values: value.values, closed: before.closed))
+            let own = FreePath(value, closed: before.closed)
+            // Named by its keyframes' own lists, or by the control's one.
+            let hasOwn = before.pointIDs.isEmpty && own.isNamed
+            var path = before.pointIDs.isEmpty ? own : before.named(own)
             change(&path)
             closedAfter = path.closed
+            if hasOwn {
+                var count = 0
+                for index in path.vertices.indices where path.vertices[index].id == nil {
+                    if count == added.count { added.append(UUID()) }
+                    path.vertices[index].id = added[count]
+                    count += 1
+                }
+                return ComponentValue(path: path)
+            }
             if changed == nil || path.vertices.contains(where: { $0.id != nil }) { changed = path }
-            return ComponentValue(values: path.values)
+            return ComponentValue(values: path.values, points: value.points.map { _ in PathPoints(closed: path.closed) })
         }
         closed = closedAfter
         if let changed { followPoints(of: changed) }

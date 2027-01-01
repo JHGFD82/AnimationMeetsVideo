@@ -119,7 +119,10 @@ struct ProjectFile: Codable {
         var color: String? = nil
         /// In its source time; absent while it has none.
         var markers: [MarkerEntry]? = nil
-        /// The clip one of shapes was first copied from; absent for others.
+        /// The clip a piece of shapes was cut from; absent for others.
+        var splitFrom: UUID? = nil
+        /// What older versions wrote in its place, for copies as well as for
+        /// pieces. Only read, to tell the pieces (`linkingPieces`).
         var copyOf: UUID? = nil
     }
 
@@ -315,7 +318,10 @@ struct ProjectFile: Codable {
     /// after them are written only for kinds that offer them: `color` is
     /// `[r, g, b]` from 0 to 1, `center` `[x, y]` as fractions of the frame
     /// from its top left, `matte` `"noise"` or the ID of a clip whose frame
-    /// is the map. Kinds saved before a wipe's or slide's direction was a
+    /// is the map, or fills the lines. `fill` is a `TransitionFill` name,
+    /// `secondColor` what a gradient goes to and `gradient` a `GradientRun`
+    /// name, each absent at its default. `settings` holds the numbers set to something else than
+    /// their default, by name (`TransitionNumber`). Kinds saved before a wipe's or slide's direction was a
     /// setting (`"wipeLeft"`, `"slideRight"`) are read with that direction.
     /// `audioCrossfade` is an `AudioCrossfade` name, absent when the
     /// transition follows the project's.
@@ -335,6 +341,10 @@ struct ProjectFile: Codable {
         var zoomMotion: String?
         var fringing: Double?
         var bulge: Double?
+        var fill: String?
+        var secondColor: [Double]?
+        var gradient: String?
+        var settings: [String: Double]?
         var audioCrossfade: String?
 
         init(_ transition: ClipTransition) {
@@ -344,6 +354,8 @@ struct ProjectFile: Codable {
             lead = transition.lead == .zero ? nil : TimeEntry(transition.lead)
             audioCrossfade = transition.audioCrossfade?.rawValue
             let options = transition.options
+            let numbers = transition.kind.numbers.compactMap { number in options.numbers[number].map { (number.rawValue, $0) } }
+            settings = numbers.isEmpty ? nil : Dictionary(uniqueKeysWithValues: numbers)
             for setting in transition.kind.settings {
                 switch setting {
                 case .direction: direction = options.direction.rawValue
@@ -361,6 +373,15 @@ struct ProjectFile: Codable {
                     case .noise: matte = "noise"
                     case .clip(let id): matte = id.uuidString
                     }
+                // Each part only when it is set.
+                case .fill:
+                    let standard = TransitionOptions()
+                    if options.fill != standard.fill { fill = options.fill.rawValue }
+                    if options.secondColor != standard.secondColor {
+                        secondColor = [options.secondColor.red, options.secondColor.green, options.secondColor.blue]
+                    }
+                    if options.gradientRun != standard.gradientRun { gradient = options.gradientRun.rawValue }
+                    if case .clip(let id) = options.matte { matte = id.uuidString }
                 }
             }
         }
@@ -389,8 +410,18 @@ struct ProjectFile: Codable {
             if offered.contains(.zoomMotion), let value = zoomMotion.flatMap(ZoomMotion.init(rawValue:)) { options.zoomMotion = value }
             if offered.contains(.fringing), let fringing { options.fringing = fringing }
             if offered.contains(.bulge), let bulge { options.bulge = bulge }
-            if offered.contains(.matte), let matte {
+            if offered.contains(.fill) {
+                if let value = fill.flatMap(TransitionFill.init(rawValue:)) { options.fill = value }
+                if let value = secondColor, value.count == 3 {
+                    options.secondColor = TransitionColor(red: value[0], green: value[1], blue: value[2])
+                }
+                if let value = gradient.flatMap(GradientRun.init(rawValue:)) { options.gradientRun = value }
+            }
+            if offered.contains(.matte) || offered.contains(.fill), let matte {
                 options.matte = UUID(uuidString: matte).map(MatteSource.clip) ?? .noise
+            }
+            for number in saved.kind.numbers {
+                if let value = settings?[number.rawValue] { options.set(number, to: value, on: saved.kind) }
             }
             return ClipTransition(
                 kind: saved.kind,
@@ -438,6 +469,10 @@ struct ProjectFile: Codable {
         var generatedBy: UUID?
         /// `true` for a hold keyframe; absent otherwise.
         var hold: Bool?
+        /// Paths only: which each of its points is (`PathPoints`), empty when
+        /// they are matched to the keyframe before by shape; absent when they
+        /// go by number.
+        var points: [UUID]?
 
         init<V>(_ keyframe: Keyframe<V>, value: Value) {
             time = TimeEntry(keyframe.time)
@@ -650,7 +685,11 @@ struct ProjectFile: Codable {
                 value = .text(control.choice ?? control.kind.defaultChoice ?? "")
             } else if control.kind.isPath {
                 if control.number.isAnimated {
-                    keyframes = control.number.keyframes.map { KeyframeEntry($0, value: ControlValueEntry(path: $0.value)) }
+                    keyframes = control.number.keyframes.map { keyframe in
+                        var entry = KeyframeEntry(keyframe, value: ControlValueEntry(path: keyframe.value))
+                        entry.points = keyframe.value.points?.ids
+                        return entry
+                    }
                 } else {
                     value = ControlValueEntry(path: control.number.value)
                 }
@@ -687,6 +726,9 @@ struct ProjectFile: Codable {
                 return control
             }
             control.number = number(default: control.number.value)
+            // One saved when a path with another number of points was jumped
+            // to goes on doing so.
+            if kind.isPath { control.holdJumps(turning: effect == .pathMask || effect == .subjectMask) }
             if kind.takesGradient {
                 // A gradient's numbers, or a color's four: whichever its
                 // paint says, else a new control's.
@@ -707,7 +749,15 @@ struct ProjectFile: Codable {
 
         /// Its numbers, keyframed or not, or `fallback` when it has none.
         func number(default fallback: ComponentValue) -> AnimatedValue<ComponentValue> {
-            let frames = (keyframes ?? []).compactMap { entry in entry.value.components.map(entry.keyframe) }
+            let frames = (keyframes ?? []).compactMap { entry -> Keyframe<ComponentValue>? in
+                guard var value = entry.value.components else { return nil }
+                if let ids = entry.points {
+                    // As many as it has points, each its own; else by shape.
+                    let fits = ids.count * FreePath.numbersPerVertex == value.values.count && Set(ids).count == ids.count
+                    value.points = PathPoints(ids: fits ? ids : [], closed: closed == true)
+                }
+                return entry.keyframe(value)
+            }
             return AnimatedValue(value?.components ?? frames.first?.value ?? fallback, keyframes: frames)
         }
     }
@@ -1999,11 +2049,11 @@ extension ProjectFile {
         ]))
 
         static let ease = JSONShape.object(object([.required("influence", .number), .required("speed", .number)]))
-        static func keyframe(_ value: JSONShape) -> JSONShape {
+        static func keyframe(_ value: JSONShape, extra: [O.Field] = []) -> JSONShape {
             .object(object([
                 .required("time", .time), .required("value", value),
                 .optional("easeIn", ease), .optional("easeOut", ease), .optional("generatedBy", .uuid), .optional("hold", .bool),
-            ]))
+            ] + extra))
         }
         /// A Keyframing effect's setup; only an Expression's has `reads`,
         /// and only Strobe Keys' a `pattern`.
@@ -2050,7 +2100,8 @@ extension ProjectFile {
             if kind.isChoice {
                 fields.append(.required("value", value))
             } else {
-                fields += [.optional("value", value), .optional("keyframes", .array(keyframe(value)))]
+                let extra: [O.Field] = kind.isPath ? [.optional("points", .array(.uuid))] : []
+                fields += [.optional("value", value), .optional("keyframes", .array(keyframe(value, extra: extra)))]
             }
             if kind.isLinkable { fields.append(.optional("linked", .bool)) }
             if kind == .cornerRadius { fields.append(.optional("squircle", .bool)) }
@@ -2168,6 +2219,10 @@ extension ProjectFile {
             .optional("amount", .number), .optional("matte", .string),
             .optional("zoomMotion", .choice(ZoomMotion.allCases.map(\.rawValue), noun: "zoom motion")),
             .optional("fringing", .number), .optional("bulge", .number),
+            .optional("fill", .choice(TransitionFill.allCases.map(\.rawValue), noun: "transition fill")),
+            .optional("secondColor", .numbers(count: 3)),
+            .optional("gradient", .choice(GradientRun.allCases.map(\.rawValue), noun: "gradient run")),
+            .optional("settings", .object(object(TransitionNumber.allCases.map { .optional($0.rawValue, .number) }))),
             .optional("audioCrossfade", .choice(AudioCrossfade.allCases.map(\.rawValue), noun: "audio crossfade")),
         ]))
         let music = JSONShape.object(object([
@@ -2199,7 +2254,7 @@ extension ProjectFile {
             .optional("music", music),
             .optional("followsMusic", .bool),
             .optional("color", .color), .optional("markers", MarkerEntry.shape),
-            .optional("copyOf", .uuid),
+            .optional("copyOf", .uuid), .optional("splitFrom", .uuid),
             .optional("time", .object(object([
                 .optional("speed", property(.number)),
                 .optional("frameBlending", .choice(["blend", "opticalFlow"], noun: "frame blending")),

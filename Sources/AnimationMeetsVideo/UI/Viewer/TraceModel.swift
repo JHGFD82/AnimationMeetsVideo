@@ -28,7 +28,7 @@ final class TraceModel {
     }
 
     /// What the rail asks of the canvas, which has the project.
-    enum Request: Equatable { case take, takeAndGoOn, next, snap }
+    enum Request: Equatable { case take, takeAndGoOn, next }
 
     var proposal: Proposal?
     /// The line under the drag so far.
@@ -40,13 +40,15 @@ final class TraceModel {
     @ObservationIgnored var copies: () -> ViewerCopyIndex? = { nil }
     @ObservationIgnored private var picture: MaskPicture?
     /// The lines of the last few moments asked for.
-    @ObservationIgnored private var lines: [(time: CMTime, width: Double, trace: InkTrace)] = []
+    @ObservationIgnored private var lines: [(time: CMTime, tuning: InkTrace.Tuning, trace: InkTrace)] = []
+    /// The picture last read, which another sensitivity reads again.
+    @ObservationIgnored private var read: (time: CMTime, image: SubjectPicture)?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var waiting: (drag: [CGPoint], time: CMTime, reach: Double)?
     /// How far the drag's line has been followed, gone on from as it
-    /// grows: for the lines of one moment, at one width.
-    @ObservationIgnored private var followed: (time: CMTime, width: Double, state: InkTrace.Following)?
+    /// grows: for the lines of one moment, tuned one way.
+    @ObservationIgnored private var followed: (time: CMTime, tuning: InkTrace.Tuning, state: InkTrace.Following)?
     /// Bumped by `drop`, so what an older drag finds is let go.
     @ObservationIgnored private var generation = 0
 
@@ -59,6 +61,7 @@ final class TraceModel {
         if let picture, picture.matches(next) { return }
         picture = next
         lines = []
+        read = nil
         followed = nil
     }
 
@@ -69,17 +72,20 @@ final class TraceModel {
     }
 
     private func trace(at time: CMTime) async -> InkTrace? {
-        let width = Self.lineWidth
-        if let known = lines.first(where: { $0.time == time && $0.width == width }) { return known.trace }
-        guard let picture, let image = await picture.image(at: time) else { return nil }
+        let tuning = Self.tuning
+        if let known = lines.first(where: { $0.time == time && $0.tuning == tuning }) { return known.trace }
+        guard let picture else { return nil }
+        if let read, read.time == time { return await keep(read.image, at: time, of: picture) }
+        guard let image = await picture.image(at: time) else { return nil }
         return await keep(image, at: time, of: picture)
     }
 
     private func keep(_ image: SubjectPicture, at time: CMTime, of source: MaskPicture) async -> InkTrace {
-        let width = Self.lineWidth
-        let made = await Task.detached(priority: .userInitiated) { InkTrace(image, lineWidth: width) }.value
-        if source === picture, !lines.contains(where: { $0.time == time && $0.width == width }) {
-            lines.append((time, width, made))
+        let tuning = Self.tuning
+        if source === picture { read = (time, image) }
+        let made = await Task.detached(priority: .userInitiated) { InkTrace(image, tuning: tuning) }.value
+        if source === picture, !lines.contains(where: { $0.time == time && $0.tuning == tuning }) {
+            lines.append((time, tuning, made))
             if lines.count > 3 { lines.removeFirst() }
         }
         return made
@@ -89,12 +95,46 @@ final class TraceModel {
     /// `heading` (`InkTrace.reach(at:heading:most:)`), by the lines of
     /// `time` once they have been read; `most` before then.
     func reach(at point: CGPoint, heading: CGVector?, at time: CMTime, most: Double) -> Double {
-        let width = Self.lineWidth
-        guard let known = lines.first(where: { $0.time == time && $0.width == width }) else { return most }
+        let tuning = Self.tuning
+        guard let known = lines.first(where: { $0.time == time && $0.tuning == tuning }) else { return most }
         return known.trace.reach(at: point, heading: heading, most: most)
     }
 
-    static var lineWidth: Double { UserDefaults.standard.object(forKey: Preferences.traceLineWidth) as? Double ?? InkTrace.defaultLineWidth }
+    /// Where a click at `point` would put its point, once the lines of
+    /// `time` have been read.
+    func landing(of point: CGPoint, at time: CMTime, snap: Double) -> CGPoint? {
+        let tuning = Self.tuning
+        return lines.first { $0.time == time && $0.tuning == tuning }?.trace.fixed(near: point, reach: snap)
+    }
+
+    static var tuning: InkTrace.Tuning {
+        let kept = UserDefaults.standard
+        return InkTrace.Tuning(
+            lineWidth: kept.object(forKey: Preferences.traceLineWidth) as? Double ?? InkTrace.defaultLineWidth,
+            sensitivity: kept.object(forKey: Preferences.traceSensitivity) as? Double ?? InkTrace.defaultSensitivity
+        )
+    }
+
+    // MARK: Showing the lines
+
+    /// Shown over the picture until turned off again.
+    var showsLines = false
+    /// The sensitivity is being dragged, which shows them meanwhile.
+    var isTuning = false
+    /// The lines of a moment as a picture of the picture's size: what
+    /// counts as one, opaque, and nothing else.
+    private(set) var shownLines: (time: CMTime, image: CGImage)?
+
+    /// Finds the lines at `time` as they count now, to be shown.
+    func showLines(_ aim: TraceTool.Aim, timelineID: UUID, at time: CMTime) async {
+        turn(to: aim, timelineID: timelineID)
+        guard let trace = await trace(at: time) else { return }
+        let image = await Task.detached(priority: .userInitiated) { trace.linesImage() }.value
+        guard !Task.isCancelled, showsLines || isTuning, let image else { return }
+        shownLines = (time, image)
+    }
+
+    func hideLines() { if shownLines != nil { shownLines = nil } }
 
     // MARK: Undo
 
@@ -238,11 +278,14 @@ final class TraceModel {
 
     /// A click at `point`: begins an outline, fixes a point on it, closes
     /// it along the line by the first point (within `closing`) or straight
-    /// by a double-click (`onLoop`), and with an outline shown, begun on
-    /// it and ended there by a double-click, corrects the stretch between:
+    /// by a double-click (`onLoop`). A point goes where it is clicked, or
+    /// onto a line within `snap` of there: the reach is for the way
+    /// between clicks, which is loose, and a click isn't. And with an
+    /// outline shown, begun on it and ended there by a double-click, it
+    /// corrects the stretch between:
     /// clicks between, however near it, are points of the correction.
     func click(
-        _ kind: Click, at point: CGPoint, aim: TraceTool.Aim, timelineID: UUID, at time: CMTime, reach: Double, closing: Double,
+        _ kind: Click, at point: CGPoint, aim: TraceTool.Aim, timelineID: UUID, at time: CMTime, reach: Double, snap: Double, closing: Double,
         onLoop: @escaping (FreePath, CMTime?) -> Void, onNothing: @escaping (String) -> Void
     ) {
         turn(to: aim, timelineID: timelineID)
@@ -250,12 +293,12 @@ final class TraceModel {
         clicks = Task { [weak self] in
             await before?.value
             guard let self, self.generation == mine, let trace = await self.trace(at: time) else { return }
-            await self.handle(kind, at: point, on: trace, time: time, reach: reach, closing: closing, onLoop: onLoop, onNothing: onNothing)
+            await self.handle(kind, at: point, on: trace, time: time, reach: reach, snap: snap, closing: closing, onLoop: onLoop, onNothing: onNothing)
         }
     }
 
     private func handle(
-        _ kind: Click, at point: CGPoint, on trace: InkTrace, time: CMTime, reach: Double, closing: Double,
+        _ kind: Click, at point: CGPoint, on trace: InkTrace, time: CMTime, reach: Double, snap: Double, closing: Double,
         onLoop: @escaping (FreePath, CMTime?) -> Void, onNothing: @escaping (String) -> Void
     ) async {
         let mine = generation
@@ -263,7 +306,7 @@ final class TraceModel {
         func onShown(_ at: CGPoint) -> Bool { shown.flatMap { TraceTool.nearest(at, on: $0.outline) }.map { $0.distance <= reach } ?? false }
         guard var now = clicking, now.time == time else {
             remember(at: time)
-            clicking = Clicking(time: time, points: [trace.fixed(near: point, reach: reach)], corrects: onShown(point))
+            clicking = Clicking(time: time, points: [trace.fixed(near: point, reach: snap)], corrects: onShown(point))
             live = []
             return
         }
@@ -271,7 +314,7 @@ final class TraceModel {
         let first = now.points[0], moved = now.moved
         // A loop closes by its first point once it has gone somewhere.
         let closes = kind == .single && !now.ways.isEmpty && !now.corrects && TraceTool.distance(point, first) <= closing
-        let target = closes ? first : trace.fixed(near: point, reach: reach)
+        let target = closes ? first : trace.fixed(near: point, reach: snap)
         if kind == .double {
             // The first click put the point: a correction ends there, and
             // a loop goes straight back.
@@ -383,8 +426,8 @@ final class TraceModel {
             while let self, self.generation == mine, let next = self.waiting {
                 self.waiting = nil
                 guard let trace = await self.trace(at: next.time), let from = next.drag.first else { break }
-                let width = trace.lineWidth
-                let known = self.followed.flatMap { $0.time == next.time && $0.width == width && $0.state.reach == next.reach ? $0.state : nil }
+                let tuning = trace.tuning
+                let known = self.followed.flatMap { $0.time == next.time && $0.tuning == tuning && $0.state.reach == next.reach ? $0.state : nil }
                 let state = known ?? InkTrace.Following(reach: next.reach)
                 let moved = Array(next.drag.dropFirst())
                 let (found, kept) = await Task.detached(priority: .userInitiated) { () -> ([SIMD2<Int32>]?, InkTrace.Following) in
@@ -392,7 +435,7 @@ final class TraceModel {
                     return (trace.way(from: from, by: moved, continuing: &state), state)
                 }.value
                 guard self.generation == mine, self.clicking?.points.last == from else { break }
-                self.followed = (next.time, width, kept)
+                self.followed = (next.time, tuning, kept)
                 self.live = found.map(Self.points) ?? []
             }
             if let self, self.generation == mine { self.following = nil }
@@ -417,24 +460,6 @@ final class TraceModel {
                 if !self.past.isEmpty { self.remember(at: proposal.time) }
                 onLoop(path)
             }
-        }
-    }
-
-    /// `outline`, the mask's own, moved onto the lines near it: the way to
-    /// a trace without clicks, from a mask drawn with the pen's keys.
-    func snap(
-        _ outline: [CGPoint], aim: TraceTool.Aim, timelineID: UUID, at time: CMTime, reach: Double,
-        onLoop: @escaping (FreePath) -> Void, onNothing: @escaping (String) -> Void
-    ) {
-        turn(to: aim, timelineID: timelineID)
-        run {
-            guard let trace = await self.trace(at: time) else { return { onNothing("The picture here can't be read.") } }
-            let edge = Self.edge
-            let path = await Task.detached(priority: .userInitiated) {
-                trace.loop(along: outline, reach: reach).flatMap { OutlineFitting.path(around: trace.area(of: $0, edge: edge)) }
-            }.value
-            guard let path else { return { onNothing("No outline was found there.") } }
-            return { onLoop(path) }
         }
     }
 

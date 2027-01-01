@@ -117,6 +117,25 @@ private func ntscFrames(_ count: Int64) -> CMTime {
         #expect(keys[3].hasSuffix(" noise inAndOut 0.2500,0.0000 2"))
     }
 
+    /// Likewise what fills speed lines, and with footage how far into it a
+    /// frame is.
+    @Test func theKeyNamesWhatFillsSpeedLines() {
+        let video = MatteSource.clip(Self.matteID)
+        let changes: [(inout TransitionOptions) -> Void] = [
+            { _ in }, { $0.fill = .gradient }, { $0.fill = .gradient; $0.gradientRun = .across }, { $0.fill = .gradient; $0.secondColor = .black },
+            { $0.fill = .otherPicture }, { $0.fill = .footage; $0.matte = video }, { $0.fill = .footage; $0.matte = video; $0.set(.footageStart, to: 2, on: .speedLines) },
+            { $0.set(.blur, to: 0.5, on: .speedLines) },
+        ]
+        func key(_ options: TransitionOptions, seconds: Double) -> String {
+            TransitionFrame(kind: .speedLines, options: options, progress: 0.5, entering: true, seconds: seconds).key
+        }
+        let keys = changes.map { key(Self.options($0), seconds: 0) }
+        #expect(Set(keys).count == keys.count)
+        #expect(keys[0].hasSuffix(" noise"))
+        #expect(key(Self.options(changes[5]), seconds: 0.5) != keys[5])
+        #expect(key(Self.options(changes[1]), seconds: 0.5) == keys[1])
+    }
+
     private static func options(_ change: (inout TransitionOptions) -> Void) -> TransitionOptions {
         var options = TransitionOptions()
         change(&options)

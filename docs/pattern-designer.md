@@ -721,16 +721,16 @@ from their center, so there is no "from center" modifier.
 
 | Handle | Drag | Shift | Option |
 | --- | --- | --- | --- |
-| Cell corner | Width and Height | Keeps the proportions; on a Size layout, nothing | Finer |
-| Cell edge | Width or Height | — | Finer |
+| Cell corner | Width and Height | Keeps the proportions; on a Size layout, nothing | Nothing |
+| Cell edge | Width or Height | — | Nothing |
 | Cell Stagger, Lean | The one value | Round values: 0, 25, 50% or 0°, 15°, 30°, 45° | Finer |
 | Offset, Contents | Position | Along an axis or a stride, whichever is nearer the drag | Finer |
 | Scale corner, either move | Scale | Frees the proportions | Nothing |
 | Rotation ring, either move | Rotation | Steps of 15° | Nothing |
-| Solid corner, edge | Size | Keeps the proportions | Finer |
+| Solid corner, edge | Size | Keeps the proportions | Nothing |
 
-Option does nothing on Scale and Rotation, as on a clip's own handles
-([viewer-handles.md](viewer-handles.md)).
+Option does nothing on a size, Scale or Rotation, as on a clip's own
+handles ([viewer-handles.md](viewer-handles.md)).
 
 Offset scales and turns about the center of the home instance's cell,
 Contents about the center of the bounds.
@@ -1900,7 +1900,9 @@ Tiles are worked out and tested on every layout (`PatternGeometry.tile`,
   what it caught on, and are worked out as the clip is drawn
   (`[Effect].joined`), after its keyframes and the rest of its stack,
   whole pieces first. In the file they are `points` and `joins` on a Path
-  control and `holds` on a Position, absent without any.
+  control and `holds` on a Position, absent without any. A path whose
+  keyframes have points of their own takes no Joins
+  ([mask-path-keyframes.md](mask-path-keyframes.md)).
 - **What a Join holds.** A point: at a turning point, on a mirror line, on
   two that cross, or at the image of another point of its path, and
   between two such points the curve too. A piece: one of the corners,

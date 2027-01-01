@@ -109,7 +109,11 @@ wide in each.
   double-click still opens), Return, or **Rename Timeline** in its menu
   renames it: the name
   becomes a bordered field over it, Return or clicking away keeps the new
-  name, Escape puts the old one back. Its menu also has **Open**,
+  name, Escape puts the old one back. A timeline just made of clips by
+  **Put in New Timeline** is named the same way at once: the browser goes
+  to this tab, selects it and opens its name with all of it selected, so
+  typing replaces "Nested 1" (`TimelineNaming`). The timeline worked in
+  stays open. Its menu also has **Open**,
   **Open in New Window** (a second editor on that timeline, sharing the
   project with its window: the same undo, so ⌘Z in either undoes the last
   edit made in either, and it closes when the project's window does; its
@@ -191,18 +195,24 @@ The first four (`ShapeAssetType`) have a tile for every clip of them on the
 project's timelines and in its patterns, drawn as it is (`ShapeAssets`,
 `EditingProject.placedShapes(activeIn:)`). Text designed together with a
 shape is a shape.
-A shape is there as long as a clip of it is. Its copies, pasted, dragged or
-split off (`TimelineClip.copyOf`), are listed as one with it however they
-are changed since, by the original while there is one; only text that says
-something else is apart.
+A shape is there as long as its clip is. **Every copy is a shape of its
+own**, however it was made (pasted, duplicated, dragged, put in a pattern, or
+copied with its layer or timeline), with a tile of its own, and nothing ties
+it to what it was copied from: changing or deleting one never changes the
+other. Footage and patterns are the other way round: each is listed once,
+and its clips all play it. What a shape is cut into with the blade are
+pieces of the one shape (`TimelineClip.splitFrom`), listed once until text
+in one says something else.
 
 - **Double-clicked**, it opens in its designer (Shape, Text or Waveform),
   on the timeline it is on, which is shown first. While a pattern is
   designed a double-click does nothing.
 - **Add a Copy at the Playhead** in its menu, or Return once it is picked,
-  puts a copy at the playhead of the timeline in front, or in the pattern
+  puts a copy at the playhead of the timeline in front, as long as the
+  original where there is room (five seconds at most), or in the pattern
   being designed for all of its length: the way to bring a shape into a
-  pattern.
+  pattern. The copy is selected, and when it starts with the original on
+  the same timeline, which it then hides, a note says so.
 - **Dragged** onto the timeline's video area, a copy goes where it lands,
   as long as the original: on the layer under the pointer, or a new one
   past the layers; dropped on a clip, on a new layer over it. In a pattern
@@ -210,24 +220,13 @@ something else is apart.
   files land by the same targets (`LayerMediaDropDelegate`,
   `NewLayerDropRow`). The tiles' drag is AppKit's (`ShapeDragSource`), as
   the strips' is.
-- A copy **in a pattern** follows the shape it came from
-  (`EditingProject.followShapes`, run by every edit in `ProjectState`):
-  what is changed in the shape, in any of its designers or by hand,
-  changes in the pattern too, in the same undo step. The copy keeps what
-  was changed in the pattern itself, and where it was put; text whose words
-  were changed there is a text of its own. The original leads, or once it is
-  deleted a copy of it that isn't in a pattern. Changing the copy leaves the
-  shape, and a shape drawn in a pattern leads no other, so that a duplicated
-  pattern can be varied.
-- A copy on another timeline is its own: changing one leaves the other.
-- **Duplicate** in its menu makes another shape like it, with a tile of its
-  own (`EditingProject.duplicateShapes`). A shape is always on a timeline,
-  so the duplicate goes there too, on a new layer right over it for as long
-  as it lasts; nothing else moves. Stills and sounds have Duplicate as well:
-  the same file listed twice, each with its own name, info and keywords
+- There is no Duplicate beside it: that made the same thing. (Copies in
+  patterns once followed the shape they came from, and copies were listed
+  and deleted as one with it.) Stills and sounds have **Duplicate**: the
+  same file listed twice, each with its own name, info and keywords
   (`duplicateMedia`).
 - Its picture is skimmed as a clip is (see "Skimming").
-- **Find All** and **Delete** in its menu are for it and its copies (see
+- **Find All** and **Delete** in its menu are for it alone (see
   "Finding uses" and "Removing"); Delete also deletes the one picked.
   While a pattern is designed there is no Delete.
 - They are hidden while a keyword filter is on, since keywords are
@@ -330,7 +329,7 @@ Pro, so a long clip takes more rows rather than a wider panel.
   heading; the clips listed whole between headings fill rows of their
   own. Titles are cut short to that width. Left and Right go through
   clips in reading order, and Up and Down to the nearest clip in the row
-  above or below. Show in Assets scrolls to the
+  above or below. Show in Assets goes to the
   row holding the clip (`ClipsTabModel.lineID`). At other steps each
   clip's filmstrip is a row of its own, wrapping as above.
 - **Scenes** have no title line: a scene's number sits in a faded tab in
@@ -567,13 +566,33 @@ brings the app forward (`InactiveMouse`).
 - **Show in Assets** in a timeline clip's right-click menu (or
   **Shift-F** with the clip selected, as Final Cut's Reveal in Browser)
   switches the browser to its Assets tab, picks the footage the clip plays
-  and scrolls to it: the whole clip or scene when the timeline clip plays
+  and points it out: the whole clip or scene when the timeline clip plays
   all of it (to within half a frame), a range of it when only part, and
   every scene from first to last when it plays across several
   (`ClipsTab.reveal` and `ClipsTabInteraction.revealSelection`, through
   the `revealInBrowser` notification). A pattern finished in the Pattern
   Designer that the timeline doesn't use yet is shown likewise, among the
   patterns.
+- **The file's name stays in sight**: while anything under a file's name
+  shows (its scenes, or a whole clip's filmstrip), the name is kept at the
+  top of the list, until the next file's pushes it off, and works as it
+  does in its place (`ClipsTabModel.sections`, pinned headers of the
+  list's stack). An opening's or ending's is kept likewise; a series' and a
+  season's heading scrolls away. What the arrow keys, or playing, scroll
+  up to goes under the name, not behind it (`ClipsTabPlace.target`).
+- **Pointing a clip out**: what Show in Assets went to, a scene picked in
+  the scene splitter, a freeze frame just made and a pattern just finished
+  wiggle once (`PointedOut`). The list doesn't scroll there, which would draw
+  every clip on the way: it goes there in one step, the clip in the middle
+  of the view, and stays put when the clip is in view already
+  (`ClipsTabPlace.shows`). The wiggle takes about a second: a picture of
+  the thumbnail grows to four times its size over the whole window, turning
+  quickly from side to side, and goes back into place. It is kept within
+  the window, and grows less only where that has no room. It is Core
+  Animation's, on a layer over the window (`WiggleView.lifted`), which
+  takes no clicks, and the picture is taken again for the first half
+  second while its frames may still be read. With Reduce Motion on, the
+  thumbnail's rim lights up instead.
 
 ## Dragging
 
@@ -718,10 +737,9 @@ or effect is left pointing at nothing (`removeMedia`,
   timelines it embedded stay. One deleted while open in an editor leaves
   that editor on the main timeline. **Delete Pattern** does the same for a
   pattern.
-- **Delete Shape** (or Text, Waveform, Drawing) deletes the clips of a shape
-  and of its copies on every timeline and in every pattern
-  (`deleteShapes`). A shape is there because a timeline has it, so this
-  always asks.
+- **Delete Shape** (or Text, Waveform, Drawing) deletes the shape's clip, or
+  every piece it was cut into (`deleteShapes`); its copies stay. A shape is
+  there because a timeline has it, so this always asks.
 
 What nothing uses goes at once. When the timelines use any of it, a
 question comes first (`RemovalRequest`): it says how many times it is

@@ -322,19 +322,19 @@ fade in between 6 and 16 points a frame rather than appearing at once,
 and lines on whole seconds are a little stronger than the rest.
 
 A cut goes on a frame, so a beat that falls between two frames can't be
-cut on exactly. For each such beat a faint wash in the beat colour runs
-from the beat to the frame it goes on (see [Snapping](#snapping)), and
-that frame's line is drawn in the beat colour: it shows which way, and by
-how much, a cut snapped to the beat sits off it, so one can choose that frame or the one on the
-beat's other side. A beat within a thousandth of a frame of one has no
+cut on exactly. The beat's line through the areas so stands on the frame
+the beat goes on (see [Snapping](#snapping)), where the cut goes, and a
+faint wash in the beat colour runs from it to the beat itself: it shows
+which way, and by how much, a cut snapped to the beat sits off it, so one
+can choose that frame or the one on the beat's other side. A beat within a thousandth of a frame of one has no
 wash. Only the beats drawn at the zoom get one.
 
 In the ruler, such a beat's tick is a triangle rather than a line
-(`BeatMarkerOverlay.tickShape`): upright on the beat, its slope running
-down to a point on the ruler's foot at the frame it goes on. It leans the
-way a cut snapped to the beat goes, so whether that frame is before or after
-the beat reads at a glance, at any zoom where the two are a point or more
-apart. A beat on a frame, or nearer one than that, keeps its straight
+(`BeatMarkerOverlay.tickShape`): upright on the frame it goes on, its
+tall side in line with the beat's line below, and its slope running down
+to a point on the ruler's foot at the beat. The tall side is where to cut;
+the point only says where the sound is, and is seen at any zoom where the
+two are a point or more apart. A beat on a frame, or nearer one than that, keeps its straight
 tick.
 
 ## Playhead
@@ -389,6 +389,13 @@ just inside the left edge again (and starting playback with the playhead
 out of view brings it into view). The player reports the playhead
 reaching the right edge with a boundary time observer, and seeks with
 its time-jumped notification, so following needs no per-frame check. The view options can turn this off.
+The rows build only the clips in view, so turning a page would build a
+whole view of them at once, and the picture stood still for as long as
+that took. So the next page's are built while playing goes toward it, a
+few every tenth of a second, over the first 70 % of the time left
+(`TimelinePageAhead`), and the turn finds them there. Those too narrow
+for a block of their own are drawn together, and aren't built ahead.
+`PageTurnProbe` measures it.
 Moving the playhead from the keyboard scrolls it to the middle when it
 lands out of view.
 
@@ -669,9 +676,9 @@ adjusts it as the playhead.
 Each clip shown has its **render bar** along its bottom edge while some
 of it is still to be rendered, as on the timeline
 ([rendering.md](rendering.md#render-cache-implemented)): on the row of clips, in the
-Motion Designer on its footage, and in the Keyframe Designer, which has no
-row of clips, along the bottom of the graph's time row, between the
-clip's brackets (`ClipRenderBar`). The Pattern Designer's timeline is the
+Motion Designer on its footage, and in the Keyframe Designer on its clip,
+in a row over the graph that is placed by the graph's own time
+(`GraphClipRow`). The Pattern Designer's timeline is the
 editor's, with its bars. Beat Match works on a song, which isn't
 rendered.
 
@@ -1023,7 +1030,7 @@ The rules for where a clip may go are in `ClipPlacement.swift`:
   timeline (or, with one of its transitions selected, just that
   transition); its layer stays. Clicking a layer's name area selects the
   layer, and Delete then removes it with all its clips. Both can be
-  undone.
+  undone, and a layer that goes with more than one clip says how many.
 - Trimming the start keeps the clip's end fixed. A trim can't reveal media
   before the source's start or after its end, can't cross a neighbor, and
   can't make a clip shorter than one frame (a twentieth of a second for
@@ -1311,7 +1318,7 @@ clip and the reach of its joints, and drawn there by groups that share
 those clips, one above the layer for its frames before the cut and one
 below for the frames under its neighbor's transition.
 
-There are 25 kinds of picture in five groups (dissolves, wipes, moves,
+There are 31 kinds of picture in five groups (dissolves, wipes, moves,
 3D, stylized), and three of sound (Audio) for clips with no picture;
 what each does, its settings (set in the inspector under the
 transition's length) and how it is drawn are in

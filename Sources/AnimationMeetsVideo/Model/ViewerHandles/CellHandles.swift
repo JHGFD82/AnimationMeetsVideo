@@ -219,6 +219,14 @@ struct CellHandles: ViewerHandleSet {
         )
     }
 
+    /// A cell sizes from its Center already.
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption {
+        switch Part(handle) {
+        case .corner, .side: .nothing
+        default: .finer
+        }
+    }
+
     /// The pointer's movement, a tenth of it with Option, and the step values
     /// then land on.
     private static func pace(_ drag: HandleDrag, _ delta: CGVector) -> (CGVector, step: Double) {

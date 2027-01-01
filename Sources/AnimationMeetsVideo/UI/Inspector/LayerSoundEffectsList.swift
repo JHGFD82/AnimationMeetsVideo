@@ -64,6 +64,7 @@ struct LayerSoundEffectsList: View {
             ))
             .toggleStyle(.checkbox)
             .opacity(effect.isNoOp ? 0.6 : 1)
+            .help(effect.enabled ? "Turn off \(effect.displayName), keeping its settings" : "Turn on \(effect.displayName)")
             Spacer(minLength: 0)
             RowMenu(name: effect.displayName, help: "Move, reset or delete \(effect.displayName)") {
                 Button("Move Up") { project.moveEffect(effect.id, ofLayer: layer.id, in: timelineID, toIndex: index - 1) }

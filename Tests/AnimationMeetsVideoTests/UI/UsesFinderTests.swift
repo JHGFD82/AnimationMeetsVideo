@@ -69,7 +69,7 @@ import Testing
     }
 
     /// A shape is there because a timeline has it, so deleting one always
-    /// asks, with Find All listing it and its copies.
+    /// asks, with Find All listing it and not its copy.
     @Test func deletingAShapeAsks() throws {
         var project = EditingProject.empty
         let main = project.rootTimelineID
@@ -79,12 +79,12 @@ import Testing
         let shape = try #require(project.placedShapes(activeIn: main).first)
         let request = try #require(RemovalRequest.deleting(shape, in: project, perform: {}))
         #expect(request.title == "Delete “\(shape.name)”?")
-        #expect(request.message == "It is used 2 times, in Main. Deleting it also deletes those 2 clips. You can undo this.")
+        #expect(request.message == "It is used once, in Main. Deleting it also deletes that clip. You can undo this.")
 
         let finder = UsesFinder()
         finder.update(project: project)
         finder.showWithoutPanel(request.queries)
-        #expect(finder.rows.count == 2)
+        #expect(finder.rows.count == 1)
         project.deleteShapes(shape.family)
         finder.update(project: project)
         #expect(finder.queries.isEmpty)

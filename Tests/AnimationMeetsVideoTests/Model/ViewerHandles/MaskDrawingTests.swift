@@ -226,6 +226,14 @@ import Testing
         #expect(TraceTool.path(lassoing: [CGPoint(x: 1, y: 1), CGPoint(x: 3, y: 3)]) == nil)
     }
 
+    @Test func aSmootherLassoHasFewerPoints() throws {
+        // A hand that shakes.
+        let drag = InkFigure.outline().enumerated().map { i, point in CGPoint(x: point.x + (i % 7 < 3 ? 2.5 : -2.5), y: point.y) }
+        let close = try #require(TraceTool.path(lassoing: drag, smoothing: 1)), loose = try #require(TraceTool.path(lassoing: drag, smoothing: 6))
+        #expect(loose.vertices.count < close.vertices.count)
+        #expect(InkFigure.matte(loose).overlap(with: InkFigure.matte(InkFigure.outline())) > 0.95)
+    }
+
     /// The pen's new mask is a part of the Combined Mask picked.
     @Test func thePenAddsAPart() throws {
         var rig = try Rig()

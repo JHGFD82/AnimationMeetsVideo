@@ -193,6 +193,17 @@ enum ClipsTabModel {
             return false
         }
 
+        /// Whether the line names what is under it, up to the next that
+        /// does: a video's or an opening's name over its scenes, or a whole
+        /// clip's over its filmstrip. It stays at the top of the list while
+        /// that shows.
+        var isLabel: Bool {
+            switch self {
+            case .heading, .credits, .title: true
+            default: false
+            }
+        }
+
         /// Openings or Endings: when it is closed, a file after it isn't
         /// under it.
         var isCreditsGroup: Bool {
@@ -221,6 +232,35 @@ enum ClipsTabModel {
             default: false
             }
         }
+    }
+
+    /// Lines kept together: a file's name or an opening's, and what is
+    /// listed under it. A line under no such name is in one without.
+    struct Section: Identifiable, Equatable {
+        struct ID: Hashable {
+            var first: LineID
+        }
+
+        var label: Line?
+        var lines: [Line] = []
+
+        var id: ID { ID(first: (label ?? lines.first)?.id ?? .title(.asset(UUID()))) }
+    }
+
+    /// `lines` in their sections. A series' or season's heading ends the
+    /// one before, and stands in none.
+    static func sections(of lines: [Line]) -> [Section] {
+        var sections: [Section] = []
+        for line in lines {
+            if line.isLabel {
+                sections.append(Section(label: line))
+            } else if line.isGroup || sections.isEmpty {
+                sections.append(Section(lines: [line]))
+            } else {
+                sections[sections.count - 1].lines.append(line)
+            }
+        }
+        return sections
     }
 
     /// The line showing `item`'s title, to scroll to: its title line, or

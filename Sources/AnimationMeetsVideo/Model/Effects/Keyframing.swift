@@ -728,7 +728,8 @@ extension EditingProject {
                         else { continue }
                         return DrivenKeyframesEdit(
                             timelineID: timelines[t].id, clipID: clip.id, effectID: effect.id,
-                            controlName: name(of: target, in: clip), methodName: effect.kind.name
+                            controlName: name(of: target, in: clip), methodName: effect.kind.name,
+                            offersBase: effect.showsBase(width: number.value.values.count)
                         )
                     }
                 }
@@ -845,6 +846,8 @@ struct DrivenKeyframesEdit: Equatable, Sendable {
     var controlName: String
     /// The method driving it: "Audio Keys".
     var methodName: String
+    /// Whether what it starts from can be edited instead (`Effect.showsBase`).
+    var offersBase = true
 }
 
 extension TimelineClip {

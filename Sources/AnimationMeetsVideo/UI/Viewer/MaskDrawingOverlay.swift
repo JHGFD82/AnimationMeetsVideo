@@ -13,6 +13,7 @@ struct MaskDrawingOverlay: View {
     let showsOtherPicture: Bool
 
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
+    @AppStorage(Preferences.lassoSmoothing) private var smoothing = TraceTool.defaultSmoothing
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
     /// The drag so far, in view points: a marquee's two corners, or a
@@ -59,11 +60,7 @@ struct MaskDrawingOverlay: View {
         .frame(width: mapping.wellSize.width, height: mapping.wellSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .allowsHitTesting(live)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { moved($0) }
-                .onEnded { ended($0) }
-        )
+        .viewerPress(onChanged: { moved($0) }, onEnded: { ended($0) }, onCancelled: { dropDrag() })
         .hoverCursor(.crosshair)
         .focusable(live)
         .focusEffectDisabled()
@@ -121,7 +118,7 @@ struct MaskDrawingOverlay: View {
             isFocused = true
             let pressed = ClickKeys.current
             startedWithShift = pressed.contains(.shift)
-            join = MaskDrawing.joining(shift: startedWithShift, option: pressed.contains(.option), picked: source.state.maskJoin)
+            join = MaskDrawing.joining(shift: startedWithShift, option: pressed.contains(.option), picked: source.maskJoin)
             if case .failure(let refusal) = TraceTool.aim(in: project, setting, adding: join) {
                 refuse(refusal)
                 isDead = true
@@ -149,13 +146,20 @@ struct MaskDrawingOverlay: View {
         guard !dead, drawn.count > 1, let a = drawn.first, let b = drawn.last else { return }
         guard case .success(let aim) = TraceTool.aim(in: project, setting, adding: join) else { return }
         if isLasso {
-            guard let path = TraceTool.path(lassoing: drawn.compactMap { aim.toPicture(mapping.toFrame($0)) }) else { return }
+            guard let path = TraceTool.path(lassoing: drawn.compactMap { aim.toPicture(mapping.toFrame($0)) }, smoothing: smoothing) else { return }
             keep(TraceTool.project(of: aim, tracing: path, timelineID: source.timelineID), aim)
         } else {
             // A click isn't a marquee.
             guard abs(a.x - b.x) >= 3, abs(a.y - b.y) >= 3 else { return }
             add(from: mapping.toFrame(a), to: mapping.toFrame(b), aim)
         }
+    }
+
+    /// The press went without ending: nothing is drawn.
+    private func dropDrag() {
+        drag = []
+        isDead = false
+        source.state.isMaskPressed = false
     }
 
     private func add(from a: CGPoint, to b: CGPoint, _ aim: TraceTool.Aim) {
@@ -171,13 +175,14 @@ struct MaskDrawingOverlay: View {
             source.state.select?(TimelineSelection(timelineID: source.timelineID, layerID: made.layerID, timelineClipID: made.clipID))
         }
         source.effectsState.select(effect: aim.target.effectID)
+        source.state.redrawing = nil
         AccessibilityNotification.Announcement("Mask drawn").post()
     }
 
     /// Half the frame, in its middle: a marquee without a drag.
     private func addInMiddle() {
         guard let frame = project.timeline(id: source.timelineID)?.frameSize else { return }
-        switch TraceTool.aim(in: project, setting, adding: source.state.maskJoin) {
+        switch TraceTool.aim(in: project, setting, adding: source.maskJoin) {
         case .failure(let refusal): refuse(refusal)
         case .success(let aim):
             add(from: CGPoint(x: frame.width / 4, y: frame.height / 4), to: CGPoint(x: frame.width * 3 / 4, y: frame.height * 3 / 4), aim)

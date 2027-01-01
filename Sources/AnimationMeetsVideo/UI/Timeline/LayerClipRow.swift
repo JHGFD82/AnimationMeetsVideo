@@ -46,6 +46,8 @@ struct LayerClipRow: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Scrolls the area while media from the browser is held at its edge.
     @Environment(TimelineAutoScroll.self) private var autoScroll: TimelineAutoScroll?
+    /// How much of the page turned to next, playing, is built.
+    @Environment(TimelinePageAhead.self) private var pageAhead: TimelinePageAhead?
     let layer: TimelineLayer
     /// The layer's name as the timeline shows it, for VoiceOver.
     let name: String
@@ -380,8 +382,11 @@ struct LayerClipRow: View {
         view.maxY + cullMargin >= 0 && view.minY - cullMargin <= height
     }
 
-    /// The clips drawn: those in view, sideways and up and down, and
-    /// wherever they are, those being
+    /// What is built of the page playing turns to next.
+    private var ahead: TimelinePageAhead.Built? { pageAhead?.past(visibleX, pixelsPerSecond: pixelsPerSecond) }
+
+    /// The clips drawn: those in view, sideways and up and down, those the
+    /// next page will show, as far as it is built, and wherever they are, those being
     /// moved (dragged, pushed aside, following a slip), the one pressed
     /// for a drag handed to its neighbour, whose gesture still feeds it,
     /// the open joint's and the selected one, which the keyboard and
@@ -392,8 +397,10 @@ struct LayerClipRow: View {
         let rowShows = voiceOver || isNearView ?? startsNearView
         let browser = browserPushed
         let selected = selection?.layerID == layer.id ? selection?.timelineClipID : nil
+        var built = visibleX
+        if let ahead { built = built.lowerBound...max(built.upperBound, ahead.limit - Self.cullMargin) }
         return layer.clips.filter { clip in
-            (rowShows && Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: visibleX)) || clip.id == liftedClipID || clip.id == edgeRelay.pressedClipID || clip.id == expandedJoint || clip.id == selected
+            (rowShows && Self.isVisible(clip, pixelsPerSecond: pixelsPerSecond, in: built)) || clip.id == liftedClipID || clip.id == edgeRelay.pressedClipID || clip.id == expandedJoint || clip.id == selected
                 || pushed[clip.id] != nil || browser[clip.id] != nil
                 || (groupMove != nil && groupSelected.contains(clip.id))
                 || followerShift?.moves(clip) == true
@@ -558,6 +565,14 @@ struct LayerClipRow: View {
         )
     }
 
+    /// The view a clip's block is cut to: this one, or for a clip that only
+    /// the page after it shows, that, so that turning to it draws nothing
+    /// again.
+    private func view(for clip: TimelineClip) -> ClosedRange<CGFloat> {
+        guard let ahead, CGFloat(clip.startOffset.seconds) * pixelsPerSecond > visibleX.upperBound else { return visibleX }
+        return ahead.page
+    }
+
     /// What a clip's block draws from, which decides whether it is drawn
     /// again (`ClipBlockView.==`).
     private func blockModel(for clip: TimelineClip) -> ClipBlockModel {
@@ -584,7 +599,7 @@ struct LayerClipRow: View {
             selectedTransition: isSelected ? selection?.transitionEdge : nil,
             pixelsPerSecond: pixelsPerSecond,
             height: height,
-            visibleX: Self.cut(of: clip, pixelsPerSecond: pixelsPerSecond, by: visibleX),
+            visibleX: Self.cut(of: clip, pixelsPerSecond: pixelsPerSecond, by: view(for: clip)),
             tool: tool,
             cuts: tool != .trim ? ClipCuts() : ClipCuts(
                 leading: project.neighbour(of: clip, at: .leading, among: layer.clips) != nil,

@@ -132,6 +132,9 @@ final class SceneSplitter {
         return rate
     }
 
+    /// Whether there is a picture of the footage to show.
+    var isShowingPicture: Bool { isOpen && skim.isActive }
+
     private var isPlaying: Bool { skim.isPlaying && skim.target?.item == Self.skimItem }
 
     /// The marker in seconds into the stretch; while playing, where play
@@ -387,13 +390,15 @@ final class SceneSplitter {
         showMarker(audible: true)
     }
 
-    /// Plays from the marker, which rides along; pausing leaves it where
-    /// play reached.
+    /// Plays from the frame shown: where the pointer is over the strip, or
+    /// else the marker. The marker goes there and rides along; pausing
+    /// leaves it where play reached.
     func togglePlay() {
         if isPlaying {
             stopPlaying()
             return
         }
+        if let skimming { marker = snapped(time(atSeconds: skimming)) }
         skimming = nil
         showMarker(audible: false)
         skim.togglePlay()
@@ -564,7 +569,7 @@ final class SceneSplitter {
     /// While it is open and no text field has the keyboard: ← and →
     /// step the marker a frame (ten with Shift), ↑ and ↓ take it to the
     /// previous or next cut, Return picks the scene it is in (Shift and
-    /// Command as clicks do), Space plays, S splits, M merges, = and - zoom,
+    /// Command as clicks do), Space plays from the pointer or the marker, S splits, M merges, = and - zoom,
     /// \ fits, as on the timeline, and Escape closes. The editor's own
     /// keys wait meanwhile (`keys`, which the popover claims).
     private func watchKeys() {

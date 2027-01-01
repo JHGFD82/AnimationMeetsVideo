@@ -97,6 +97,7 @@ struct BrowserPanel: View {
     /// The designers of the timeline beside the browser.
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
     @Environment(\.projectHistory) private var history
+    @Environment(TimelineNaming.self) private var naming: TimelineNaming?
     @Environment(NewObjects.self) private var newObjects: NewObjects?
     /// The clip a new object goes beside: the one selected in the timeline.
     private var clipForNewObjects: UUID? { selection.flatMap { $0.timelineID == activeTimelineID ? $0.timelineClipID : nil } }
@@ -150,6 +151,12 @@ struct BrowserPanel: View {
             guard let piece = note.object as? MediaPiece, project.mediaClip(id: piece.assetID) != nil else { return }
             tab = .clips
             revealing = piece
+        }
+        // The list, once it shows, takes it from there. A pattern's designer
+        // has no Timelines tab, and what is put in one there keeps its name.
+        .onChange(of: naming?.toName) { _, made in
+            guard made != nil else { return }
+            if offeredTabs.contains(.timelines) { tab = .timelines } else { naming?.toName = nil }
         }
         // Without this a new pattern was nowhere to be seen once finished.
         .onChange(of: patternDesign?.toReveal, initial: true) { _, finished in
@@ -232,6 +239,7 @@ struct BrowserPanel: View {
             Text("Import footage and music, or drag files here from the Finder.")
         } actions: {
             Button("Import Media…", action: importMedia)
+                .help("Choose video, pictures, music or PDFs to add to the project")
                 .buttonStyle(.borderedProminent)
                 .tint(Design.accentFill)
         }
@@ -286,6 +294,7 @@ struct BrowserPanel: View {
                     Text("All")
                 }
                 .labelsHidden()
+                .help("How much of a clip each thumbnail stands for: fewer seconds show more of it and take longer to draw")
                 .accessibilityValue(interval.title)
             }
             Picker("Thumbnail size", selection: $thumbnailSize) {
@@ -294,6 +303,7 @@ struct BrowserPanel: View {
                 }
             }
             .pickerStyle(.segmented)
+            .help("How large the browser draws its thumbnails")
             VStack(alignment: .leading, spacing: Design.Space.tight) {
                 Toggle("Skimming", isOn: $skimming)
                     .help("Show the frame under the pointer in the viewer as it moves over a clip; off, click to show a frame")
@@ -341,7 +351,8 @@ struct BrowserPanel: View {
     }
 
     /// Puts a copy of a shape the project has at the playhead of the active
-    /// timeline, where a new one would go, and selects it.
+    /// timeline, where a new one would go, and selects it. Right over the
+    /// original the two look like one, so that is said.
     private func addCopy(of shape: PlacedShape) {
         guard let created = project.addCopy(
             ofShapes: shape.clipID, in: shape.timelineID, to: activeTimelineID, from: playhead?.actionTime ?? .zero, beside: clipForNewObjects, onLayer: newObjects?.currentLayerID,
@@ -351,6 +362,9 @@ struct BrowserPanel: View {
         }
         selection = TimelineSelection(timelineID: activeTimelineID, layerID: created.layerID, timelineClipID: created.clipID)
         newObjects?.show(created)
+        if project.isRightOver(created.clipID, shape.clipID, in: activeTimelineID) {
+            RefusalNotice.shared.report("The copy of \(shape.name) is right on top of the original. The copy is the one selected.")
+        }
     }
 
     /// Opens a shape in its designer. A designer opens on the timeline shown,

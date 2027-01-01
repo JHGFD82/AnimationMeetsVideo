@@ -40,6 +40,13 @@ struct ViewerControlsTests {
         #expect(width(controls(tool), .smallest) < 120)
     }
 
+    /// The Tool Options are beside every tool that has any, whatever the
+    /// width, and not beside the arrow.
+    @Test func theOptionsAreBesideTheTools() {
+        #expect(!ViewerToolSettings.has(.arrow))
+        for tool in ViewerTool.allCases where tool != .arrow && tool != .tape { #expect(ViewerToolSettings.has(tool)) }
+    }
+
     @Test(arguments: [ViewerTool.arrow, .brush, .trace])
     func theRailIsAsTallAtAnyWidth(tool: ViewerTool) {
         let host = NSHostingController(rootView: controls(tool))

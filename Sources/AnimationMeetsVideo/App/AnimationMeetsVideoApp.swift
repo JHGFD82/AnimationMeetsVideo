@@ -49,6 +49,7 @@ struct AnimationMeetsVideoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        ToolTipDelay.install()
         // Behind another app, nothing hovers, scrolls or takes a click.
         InactiveMouse.install()
         BeatLibrary.current = BeatLibrary()

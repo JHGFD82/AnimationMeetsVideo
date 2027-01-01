@@ -83,6 +83,7 @@ struct TimelineEditorSurface<Library: View>: View {
     /// The timelines nested clips play, as pictures along those clips and
     /// in the trim preview.
     @State private var nestedPreviews = NestedTimelinePreviews()
+    @State private var timelineNaming = TimelineNaming()
     /// What the last step of a held drag draws, to tell the next from it.
     @State private var lastHeld = LastHeld()
     /// The browser's, which follow the project from here.
@@ -315,6 +316,7 @@ struct TimelineEditorSurface<Library: View>: View {
     private var designing: ViewerDesigning {
         ViewerDesigning(
             mask: graphs.maskDesign.map { PenTool.DesignedMask(clipID: $0.clipID, maskID: $0.maskID) },
+            brushesMask: graphs.maskDesign.map { $0.part(effectsState.selectedEffectID, in: project, timelineID: timelineID)?.kind == .subjectMask } ?? false,
             needsHandles: graphs.effectDesign.map { $0.kind != .color } ?? false, picksShapes: graphs.effectDesign?.kind == .shape,
             pattern: patternSession == nil ? nil : patternDesign
         )
@@ -492,6 +494,7 @@ struct TimelineEditorSurface<Library: View>: View {
         .environment(activePanel)
         .environment(newObjects)
         .environment(nestedPreviews)
+        .environment(timelineNaming)
         .environment(\.stillReimport, stillReimport)
         .background(ActivePanelMonitor(active: activePanel))
         .background {

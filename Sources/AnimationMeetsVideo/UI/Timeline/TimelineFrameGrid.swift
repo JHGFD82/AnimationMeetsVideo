@@ -10,10 +10,10 @@ import SwiftUI
 /// A beat that falls between two frames can't be cut on exactly: a cut
 /// goes on a frame. For each such beat a faint wash in the beat's colour
 /// runs from the beat to the frame it goes on (the project's
-/// `BeatFraming`, which snapping follows too), and that frame's line is
-/// drawn in the beat's colour, so it shows which way, and how far, a cut
-/// lined up on the beat would sit. Like the beat lines, the grid starts
-/// under the ruler and is drawn under them.
+/// `BeatFraming`, which snapping follows too), where the beat's own line is
+/// (`BeatMarkerOverlay`), so it shows which way, and how far, a cut lined up
+/// on the beat sits from it. Like the beat lines, the grid starts under the
+/// ruler and is drawn under them.
 ///
 /// See docs/timeline.md, "Frame grid".
 struct FrameGridOverlay: View {
@@ -88,17 +88,14 @@ struct FrameGridOverlay: View {
         let drawn = BeatMarkerOverlay.drawnMarkers(markers, pixelsPerSecond: viewport.pixelsPerSecond)
         let first = drawn.lowerBound(of: visible.lowerBound - frameSeconds) { $0.time.seconds }
         let last = drawn.lowerBound(of: visible.upperBound + frameSeconds) { $0.time.seconds }
-        var washes = Path(), targets = Path()
+        var washes = Path()
         for marker in drawn[first..<max(first, last)] {
             let beat = marker.time.seconds
             guard let frame = Self.frame(ofBeatAt: beat, frameSeconds: frameSeconds, framing: framing) else { continue }
             let beatX = viewport.x(atSeconds: beat)
             let frameX = viewport.x(atSeconds: frame)
             washes.addRect(CGRect(x: min(beatX, frameX), y: rulerHeight, width: abs(beatX - frameX), height: height - rulerHeight))
-            targets.move(to: CGPoint(x: frameX, y: rulerHeight))
-            targets.addLine(to: CGPoint(x: frameX, y: height))
         }
         context.fill(washes, with: .color(Design.beat.opacity(0.09 * strength)))
-        context.stroke(targets, with: .color(Design.beat.opacity(0.28 * strength)), lineWidth: 1)
     }
 }

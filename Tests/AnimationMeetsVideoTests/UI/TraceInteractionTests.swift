@@ -96,6 +96,48 @@ struct TraceInteractionTests {
         }
     }
 
+    /// A click beside a line puts its point where it is clicked, not on the
+    /// line within reach; one all but on the line goes onto it.
+    @Test func aClickStaysWhereItIsMade() async throws {
+        let rig = try await Rig(), harness = rig.harness(), trace = rig.canvas.trace
+        try await harness.settle(400)
+        // The figure's right side, and 12 pixels in from it: well within
+        // the reach.
+        let on = InkFigure.outline(center: InkFixture.centers[0])[0], beside = CGPoint(x: on.x - 12, y: on.y)
+        try await click(beside, rig, harness)
+        let point = try #require(trace.clicking?.points.first)
+        #expect(TraceTool.distance(CGPoint(x: point.x + 0.5, y: point.y + 0.5), beside) < 1.5, "\(point) for \(beside)")
+        trace.cancelClicking()
+        // Four points on screen are under three pixels here.
+        try await click(CGPoint(x: on.x - 3, y: on.y), rig, harness)
+        let snapped = try #require(trace.clicking?.points.first)
+        // Onto the line's near side, half its width from its middle.
+        #expect(snapped.x > (on.x - 3).rounded(.down) && abs(snapped.x + 0.5 - on.x) < 2, "\(snapped) for \(on)")
+    }
+
+    /// Show Lines Found colors what counts as a line, over the picture,
+    /// and follows the sensitivity.
+    @Test func theLinesFoundAreShown() async throws {
+        let key = Preferences.traceSensitivity, kept = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(kept, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        let rig = try await Rig(), harness = rig.harness(), trace = rig.canvas.trace
+        try await harness.settle(300)
+        #expect(trace.shownLines == nil)
+        trace.showsLines = true
+        try await waitUntil("the lines") { trace.shownLines != nil }
+        let first = try #require(trace.shownLines?.image)
+        #expect(first.width == InkFigure.width)
+        if SnapshotSupport.isEnabled, let content = harness.window.contentView {
+            try await harness.settle(200)
+            try SnapshotSupport.capture(content, "trace-lines")
+        }
+        UserDefaults.standard.set(1.0, forKey: key)
+        try await waitUntil("the fainter lines") { trace.shownLines.map { $0.image !== first } ?? false }
+        trace.showsLines = false
+        try await waitUntil("no lines") { trace.shownLines == nil }
+    }
+
     /// The pointer moved, with no button down, to each of `points`.
     private func move(_ points: some Sequence<CGPoint>, _ rig: Rig, _ harness: EventHarness) async throws {
         for point in points {
@@ -146,7 +188,7 @@ struct TraceInteractionTests {
 
     /// Undo from the Edit menu, which goes along the chain to what takes it.
     private func undoFromMenu(_ harness: EventHarness) async throws {
-        #expect(harness.window.contentView?.tryToPerform(Selector(("undo:")), with: nil) == true)
+        #expect(harness.window.contentView?.tryToPerform(#selector(TraceUndoResponder.undo(_:)), with: nil) == true)
         try await harness.settle(150)
     }
 
@@ -378,7 +420,7 @@ struct TraceInteractionTests {
             try await undoFromMenu(harness)
             #expect(rig.control == nil)
             #expect(rig.canvas.trace.clicking == back)
-            let item = NSMenuItem(title: "", action: Selector(("undo:")), keyEquivalent: "")
+            let item = NSMenuItem(title: "", action: #selector(TraceUndoResponder.undo(_:)), keyEquivalent: "")
             let responder = try #require(TraceUndoResponder.inChain(of: harness.window))
             #expect(responder.validateMenuItem(item))
             #expect(item.title == "Undo Trace Click")

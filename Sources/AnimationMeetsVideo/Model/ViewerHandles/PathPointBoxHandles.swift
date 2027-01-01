@@ -4,8 +4,8 @@ import Foundation
 
 /// The box round the points picked together on a path (see
 /// docs/shape-designer.md, "Points"): a corner dragged scales them about
-/// the corner across from it, with Shift alike both ways, and the handle
-/// over the top turns them about their middle, with Shift by 15°. The box
+/// the corner across from it, with Shift alike both ways and with Option
+/// about their middle, and the handle over the top turns them about their middle, with Shift by 15°. The box
 /// is upright in the frame, a little out from the points so that a press on
 /// one of them is still that point's. Shown beside `PathHandles`, whose
 /// points they are.
@@ -96,17 +96,23 @@ struct PathPointBoxHandles: ViewerHandleSet {
         return PathHandles.driver(of: located, in: context.clip)
     }
 
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption {
+        Part(handle) == .turn ? .finer : .fromCenter
+    }
+
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
         guard let part = Part(drag.handle), let picked = picked(context) else { return nil }
-        let finer = drag.option || drag.fine ? 0.1 : 1.0
         switch part {
         case .corner(let point):
-            let corner = point.point(in: picked.bounds), across = Self.opposite(point).point(in: picked.bounds)
+            // From the middle the corner has half as far to it, so it stays
+            // under the pointer either way.
+            let corner = point.point(in: picked.bounds)
+            let across = (drag.option ? .center : Self.opposite(point)).point(in: picked.bounds)
             func factor(_ size: CGFloat, _ moved: CGFloat) -> Double {
                 guard abs(size) >= 1 else { return 1 }
                 return Double((size + moved) / size)
             }
-            var x = factor(corner.x - across.x, drag.delta.dx * finer), y = factor(corner.y - across.y, drag.delta.dy * finer)
+            var x = factor(corner.x - across.x, drag.delta.dx), y = factor(corner.y - across.y, drag.delta.dy)
             if drag.shift {
                 // Alike both ways, by the one that went further.
                 let both = abs(x - 1) >= abs(y - 1) ? x : y
@@ -116,7 +122,7 @@ struct PathPointBoxHandles: ViewerHandleSet {
             guard x != 1 || y != 1 else { return nil }
             return scale(picked, x: x, y: y, about: across, context)
         case .turn:
-            var degrees = drag.swept * 180 / .pi * finer
+            var degrees = drag.swept * 180 / .pi * (drag.option ? 0.1 : 1)
             if drag.shift { degrees = (degrees / 15).rounded() * 15 }
             guard degrees != 0 else { return nil }
             return turn(picked, by: degrees, context)

@@ -19,6 +19,8 @@ struct LinkedAudioLane: View {
     let onDetachAudio: ((UUID) -> Void)?
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// How much of the page turned to next, playing, is built.
+    @Environment(TimelinePageAhead.self) private var pageAhead: TimelinePageAhead?
     /// Where the pointer is over the lane, kept as a place in the view, as
     /// a row's is (`SliverActions`).
     @State private var pointer = SliverActions()
@@ -40,11 +42,13 @@ struct LinkedAudioLane: View {
     /// which goes through them one by one, every one has its block.
     private var parted: (blocks: [Block], slivers: [Block]) {
         var blocks: [Block] = [], slivers: [Block] = []
+        let ahead = pageAhead?.past(visibleX, pixelsPerSecond: pixelsPerSecond)
         for clip in layer.clips {
             let x = clip.startOffset.seconds * pixelsPerSecond
             let clipWidth = max(2, clip.placedDuration.seconds * pixelsPerSecond)
-            let drawnMinX = max(x, visibleX.lowerBound - 4)
-            let drawnMaxX = min(x + clipWidth, visibleX.upperBound + 4)
+            let view = ahead.flatMap { x > visibleX.upperBound && x <= $0.limit ? $0.page : nil } ?? visibleX
+            let drawnMinX = max(x, view.lowerBound - 4)
+            let drawnMaxX = min(x + clipWidth, view.upperBound + 4)
             guard drawnMaxX > drawnMinX, project.hasLinkedAudio(clip) else { continue }
             let block = Block(clip: clip, x: x, drawnX: drawnMinX, width: drawnMaxX - drawnMinX)
             // By the clip's whole width, so a wide one half out of view

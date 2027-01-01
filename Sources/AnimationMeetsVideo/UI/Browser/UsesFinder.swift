@@ -69,7 +69,9 @@ final class UsesFinder {
         return Row(
             use: use, itemName: query.name, timelineName: timeline.name,
             layerName: project.displayName(of: layer, in: timeline), effectName: effect?.displayName,
-            transitionName: use.matteOf == nil ? nil : TransitionKind.matteWipe.name,
+            transitionName: use.matteOf.flatMap { edge in
+                layer.clips.first(id: use.clipID)?.transitions.first { $0.edge == edge }?.transition.kind.name
+            },
             start: code(use.start), end: code(use.end), duration: code(use.duration)
         )
     }

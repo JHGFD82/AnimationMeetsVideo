@@ -17,6 +17,11 @@ final class ViewerCanvasState {
     /// What the pen keeps between presses: Shape or Mask, the path it
     /// works on, and what its draw added (see docs/pen-tool.md).
     var pen = PenState()
+    /// Whether the pen shows where a path's points go from the keyframe
+    /// before (Show Matches), and the points paired by hand there, which
+    /// pairing another leaves be.
+    var showsMatches = false
+    @ObservationIgnored var matchPins: (effectID: UUID, time: CMTime, points: Set<UUID>)?
     /// A press of the pen is under way, which a pinch or a scroll leaves
     /// alone, as it does a handle's drag.
     var isPenPressed = false
@@ -32,6 +37,9 @@ final class ViewerCanvasState {
         didSet { trace.copies = copies }
     }
     var isTracePressed = false
+    /// Snap Mask to Lines asked for by a tool's options, for the canvas to
+    /// do (`LineSnapRequests`).
+    var snapRequest: LineSnapModel.Extent?
     /// How a mask drawn (Trace, Marquee, Lasso, the pen) joins the one
     /// picked, set beside the tools: nil replaces its shape. Shift and
     /// Option as a drag begins say otherwise for that one.
@@ -46,6 +54,14 @@ final class ViewerCanvasState {
     var drawnShape = EffectKind.rectangle
     /// The same for a drag of the Shape tool.
     var isShapePressed = false
+    /// A press of any tool, or a drag of a handle, is under way. Not by its
+    /// flag alone: one left up by a press that never ended would keep
+    /// scrolling and pinching off for good.
+    var isPressed: Bool {
+        (drag != nil || isPenPressed || isBrushPressed || isTracePressed || isMaskPressed || isShapePressed) && isButtonDown()
+    }
+    /// Whether the mouse's button is down, which a test says for itself.
+    @ObservationIgnored var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     /// What the brush's strokes do, picked with the ⊕ and ⊖ under the
     /// viewer: add to the subject unless told otherwise.
     var brushMode = SubjectBrush.Mode.add
@@ -114,7 +130,55 @@ final class ViewerCanvasState {
 
     /// What the surface's designers have its viewer do, which another
     /// canvas of its timeline does as well.
-    var designing = ViewerDesigning()
+    var designing = ViewerDesigning() {
+        didSet { if designing != oldValue { designingChanged(from: oldValue) } }
+    }
+    /// How a mask drawn joined the one picked, and what the pen made,
+    /// before the Mask Designer opened.
+    @ObservationIgnored private var beforeMaskDesigner: (join: MaskCombining?, pen: PenState.Mode)?
+    /// The path of the Mask Designer's mask that the next outline traced or
+    /// lassoed is the shape of, on the frame at `time` (Redraw). Not a
+    /// marquee, which can't keep the path's other shapes.
+    var redrawing: Redrawing?
+    /// Whether the tool picked can redraw a path.
+    var toolRedraws: Bool { tool == .trace || tool == .lasso }
+
+    struct Redrawing: Equatable {
+        var effectID: UUID
+        var time: CMTime
+    }
+
+    /// Whether `tool` does anything now. With the Mask Designer open, only
+    /// those that make a part of its mask or change one do: the brush is
+    /// for a Subject Mask, with one picked.
+    func offers(_ tool: ViewerTool) -> Bool {
+        guard designing.mask != nil else { return true }
+        return switch tool {
+        case .arrow, .pen, .trace, .marquee, .lasso: true
+        case .brush: designing.brushesMask
+        case .shape, .tape: false
+        }
+    }
+
+    /// In the Mask Designer the pen draws masks, and a shape drawn is a new
+    /// part unless told otherwise, not one that takes the place of the last.
+    /// Closed, they are as they were.
+    private func designingChanged(from old: ViewerDesigning) {
+        if designing.mask != nil, old.mask == nil {
+            beforeMaskDesigner = (maskJoin, pen.mode)
+            maskJoin = .add
+            pen.mode = .mask
+        } else if designing.mask == nil, old.mask != nil {
+            if let before = beforeMaskDesigner {
+                maskJoin = before.join
+                pen.mode = before.pen
+            }
+            beforeMaskDesigner = nil
+            redrawing = nil
+            returnToArrow()
+        }
+        if !offers(tool) { tool = .arrow }
+    }
 
     /// The surface showing `playhead` and `effects` is the one other
     /// canvases follow; `select` selects a clip in its timeline.
@@ -173,8 +237,10 @@ final class ViewerCanvasState {
         if pointSelection != next { pointSelection = next }
     }
 
-    /// Picks `tool`; the pen set to `mode` when given.
+    /// Picks `tool`, if it does anything now; the pen set to `mode` when
+    /// given.
     func pick(_ tool: ViewerTool, mode: PenState.Mode? = nil) {
+        guard offers(tool) else { return }
         if self.tool != tool { self.tool = tool }
         if let mode, pen.mode != mode { pen.mode = mode }
     }
@@ -243,6 +309,8 @@ final class ViewerCanvasState {
         var center: CGPoint
         /// Whether Option slows it further.
         var isFiner: Bool
+        /// Whether Option scales from the middle instead.
+        var optionCenters = false
     }
 }
 
@@ -252,6 +320,8 @@ struct ViewerDesigning: Equatable {
     /// The Mask Designer's mask, while it is open: what a shape drawn on
     /// its clip goes into.
     var mask: PenTool.DesignedMask?
+    /// Whether a Subject Mask in it is picked, which the brush paints.
+    var brushesMask = false
     /// Whether a designer that works by the handles is open, which shows
     /// them whatever Show Handles says.
     var needsHandles = false
@@ -264,7 +334,7 @@ struct ViewerDesigning: Equatable {
     var pattern: PatternDesignController?
 
     static func == (a: Self, b: Self) -> Bool {
-        a.mask == b.mask && a.needsHandles == b.needsHandles && a.picksShapes == b.picksShapes && a.pattern === b.pattern
+        a.mask == b.mask && a.brushesMask == b.brushesMask && a.needsHandles == b.needsHandles && a.picksShapes == b.picksShapes && a.pattern === b.pattern
     }
 }
 
@@ -280,6 +350,13 @@ struct ViewerHandlesSource {
     var designing = ViewerDesigning()
 
     var designedMask: PenTool.DesignedMask? { designing.mask }
+    /// How a mask drawn now joins the one picked: the way set beside the
+    /// tools, or in its place after Redraw.
+    @MainActor var maskJoin: MaskCombining? {
+        guard state.toolRedraws, let redrawing = state.redrawing, redrawing.effectID == effectsState.selectedEffectID, redrawing.time == playhead.time
+        else { return state.maskJoin }
+        return nil
+    }
     var needsHandles: Bool { designing.needsHandles }
     var picksShapes: Bool { designing.picksShapes }
     var design: PatternDesignController? { designing.pattern }

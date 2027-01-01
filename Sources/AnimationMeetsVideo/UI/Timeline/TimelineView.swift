@@ -103,6 +103,8 @@ struct TimelineView: View {
     /// The clip skimmed in the browser, which J, K and L play meanwhile.
     @Environment(BrowserSkim.self) var skim: BrowserSkim?
     @State var autoScroll = TimelineAutoScroll()
+    /// The next page's clips, built while playing goes toward it.
+    @State var pageAhead = TimelinePageAhead()
     /// Each area's up-and-down scrolling while a drag holds the pointer at
     /// its top or bottom (`EdgeAutoScroll`).
     @State var areaScrollers = Dictionary(uniqueKeysWithValues: LayerKind.allCases.map { ($0, EdgeAutoScroll()) })
@@ -164,6 +166,7 @@ struct TimelineView: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     @Environment(MotionDesignController.self) var motionDesign: MotionDesignController?
     @Environment(PatternDesignController.self) var patternDesign: PatternDesignController?
+    @Environment(TimelineNaming.self) var timelineNaming: TimelineNaming?
     @Environment(\.editorWindowID) var windowID
     @Environment(RenderScheduler.self) var renderer: RenderScheduler?
     /// The playhead that drags snap to, brought up to date at each redraw
@@ -539,6 +542,7 @@ struct TimelineView: View {
             Button("Cancel", role: .cancel) {}
         }
         .environment(autoScroll)
+        .environment(pageAhead)
         // Again whenever the timeline changes: the closures read its
         // length, through this view's copy of it.
         .onChange(of: timeline.version, initial: true) { _, _ in
@@ -833,9 +837,19 @@ struct TimelineView: View {
         host.dispatch(.selectClip(layer: created.layerID, clip: TimelineClip(id: created.clipID, source: .graphic, startOffset: start, trimStart: .zero, trimEnd: .zero)))
     }
 
+    /// Deletes a layer with its clips, saying how many went: some may be
+    /// far from what the timeline shows.
     func deleteLayer(_ id: UUID) {
+        let note = timeline.layer(id: id).flatMap { Self.noteOfDeleting($0, name: project.displayName(of: $0, in: timeline)) }
         if selectedLayerID == id { selectedLayerID = nil }
         host.dispatch(.deleteLayer(id))
+        if let note { RefusalNotice.shared.tell(note) }
+    }
+
+    /// What is said when `layer` goes with more than one clip.
+    static func noteOfDeleting(_ layer: TimelineLayer, name: String) -> String? {
+        guard layer.clips.count > 1 else { return nil }
+        return "\u{201C}\(name)\u{201D} was deleted with its \(layer.clips.count) clips. Undo brings them back."
     }
 
     /// Conform Timeline to Clip: the timeline takes the clip's frame size,

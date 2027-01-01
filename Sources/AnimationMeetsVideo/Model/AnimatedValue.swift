@@ -348,6 +348,12 @@ struct AnimatedValue<Value: Interpolatable>: Equatable, Sendable {
         for index in keyframes.indices { keyframes[index].value = transform(keyframes[index].value) }
     }
 
+    /// Changes each keyframe's value to what `transform` gives for it,
+    /// keeping their times and eases; the single value stays.
+    mutating func mapKeyframes(_ transform: (Keyframe<Value>) -> Value) {
+        for index in keyframes.indices { keyframes[index].value = transform(keyframes[index]) }
+    }
+
     /// Sorted, keeping the last of any keyframes that share a time.
     private static func normalized(_ keyframes: [Keyframe<Value>]) -> [Keyframe<Value>] {
         var result: [Keyframe<Value>] = []

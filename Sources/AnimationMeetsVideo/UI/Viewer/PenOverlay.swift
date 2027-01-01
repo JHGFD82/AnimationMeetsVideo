@@ -32,6 +32,7 @@ struct PenOverlay: View {
     @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
     @Environment(ProjectState.self) private var projectState: ProjectState?
     @Environment(\.projectHistory) private var history
+    @Environment(ActivePanel.self) private var activePanel: ActivePanel?
     @State private var book = PenPressBook()
     /// Where the pointer rests, in view points, for the next stretch's
     /// preview and the pointer's badge.
@@ -40,9 +41,22 @@ struct PenOverlay: View {
     @State private var commandDown = false
     /// A refusal's words, shown a moment in the well.
     @State private var notice: String?
+    /// The end of a match's line being dragged: whose, where it is in view
+    /// points, and the point of the keyframe before it would be let go on.
+    @State private var matchDrag: MatchDrag?
+    /// Whether the pointer is over the pen's canvas, asked as a key is
+    /// pressed: hovering is only told of as the pointer moves.
+    @State private var place = PointerPlace()
     @FocusState private var isFocused: Bool
 
+    private struct MatchDrag: Equatable {
+        var index: Int
+        var place: CGPoint
+        var target: Int?
+    }
+
     /// The keys the pen takes while it has the keyboard.
+    private var keys: Set<KeyEquivalent> { source.state.showsMatches ? Self.keys.union(["[", "]"]) : Self.keys }
     private static let keys: Set<KeyEquivalent> = [.return, .escape, .delete, .tab, .leftArrow, .rightArrow, .upArrow, .downArrow]
     private static let coordinates = "pen"
     /// How far the pointer moves before a press becomes a drag, in points.
@@ -66,20 +80,18 @@ struct PenOverlay: View {
         .contentShape(Rectangle())
         .coordinateSpace(name: Self.coordinates)
         .allowsHitTesting(live)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.coordinates))
-                .onChanged { pressChanged($0) }
-                .onEnded { pressEnded($0) }
-        )
+        .viewerPress(in: .named(Self.coordinates), onChanged: { pressChanged($0) }, onEnded: { _ in pressEnded() }, onCancelled: { pressEnded() })
         .onContinuousHover { phase in hover(phase) }
         .focusable(live)
         .focusEffectDisabled()
         .focused($isFocused)
-        .claimsKeys(Self.keys, while: $isFocused)
-        .onKeyPress(keys: Self.keys) { press in key(press) }
+        .claimsKeys(keys, while: $isFocused)
+        .onKeyPress(keys: keys) { press in key(press) }
         .background(KeyHoldMonitor(keyCode: 49, isActive: true, onDown: { spaceWentDown() }, onUp: { spaceCameUp() }))
         .background(FlagsMonitor { flags in flagsChanged(flags) })
         .background(KeyPressMonitor { selectAllKey($0) })
+        .background(PointerPlaceView(place: place))
+        .onAppear { source.effectsState.isPenOverPicture = { [place] in place.isPointerOver } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pen")
         .accessibilityHint(isDrawing
@@ -96,6 +108,7 @@ struct PenOverlay: View {
             }
             Button("Add Point") { addPointAfterPicked() }
             Button("Pick All Points") { pickAllPoints() }
+            if source.state.pen.mode == .mask { Button("Snap Mask to Lines") { source.state.snapRequest = .shown } }
         }
         .onChange(of: live) { _, isLive in
             if !isLive {
@@ -105,13 +118,15 @@ struct PenOverlay: View {
         }
         .task(id: picturesToMeasure) { await source.state.measure(picturesToMeasure, in: project) }
         .onDisappear {
+            if matchDrag != nil { source.state.isPenPressed = false }
             finishPress()
             source.state.snapMarks = []
+            source.effectsState.isPenOverPicture = { false }
             NSCursor.arrow.set()
         }
         // The chip saying a Path or Path Mask waits for its path is read
         // once as it appears.
-        .onChange(of: live ? waitingText(shown) : nil) { _, text in
+        .onChange(of: live ? waitingText(shown) ?? unmatchedText(shown) : nil) { _, text in
             if let text { AccessibilityNotification.Announcement(text).post() }
         }
     }
@@ -133,7 +148,7 @@ struct PenOverlay: View {
         PenTool.Setting(
             timelineID: source.timelineID, time: time, selection: source.selection,
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
-            locked: projectState?.lockedClipIDs ?? [], followed: source.design?.gauge.followedCell(of: source.timelineID),
+            locked: projectState?.lockedClipIDs ?? [], designedMask: source.designedMask, followed: source.design?.gauge.followedCell(of: source.timelineID),
             leastSeconds: source.state.newObjects?.leastSeconds ?? 0,
             currentLayerID: source.state.newObjects?.currentLayerID
         )
@@ -177,7 +192,7 @@ struct PenOverlay: View {
         let located = shown.located, path = located.path
         let color = PathDrawing.color(penColor)
         func view(_ point: CGPoint) -> CGPoint { mapping.toView(located.frame(point)) }
-        if !path.isEmpty {
+        func outline(_ path: FreePath) -> Path {
             var line = Path()
             line.move(to: view(path.vertices[0].point))
             for index in 0..<path.segmentCount {
@@ -189,8 +204,24 @@ struct PenOverlay: View {
                 }
             }
             if path.closed { line.closeSubpath() }
-            PathDrawing.line(line, color: color, in: &context)
+            return line
         }
+        if let matches = matches(located), !matches.before.isEmpty {
+            // The keyframe before, fainter, and a line to it from each point.
+            PathDrawing.preview(outline(matches.before), color: color.opacity(0.6), in: &context)
+            for (index, vertex) in matches.before.vertices.enumerated() {
+                PathDrawing.vertex(at: view(vertex.point), picked: matchDrag?.target == index, color: color, alpha: 0.55, in: &context)
+            }
+            for (index, match) in matches.matches.enumerated() {
+                let end = matchDrag?.index == index ? matchDrag?.place ?? view(match.place) : view(match.place)
+                var line = Path()
+                line.move(to: view(matches.path.vertices[index].point))
+                line.addLine(to: end)
+                PathDrawing.matchLine(line, color: color, in: &context)
+                PathDrawing.tangentEnd(at: end, color: color, in: &context)
+            }
+        }
+        if !path.isEmpty { PathDrawing.line(outline(path), color: color, in: &context) }
         // Fainter, as they aren't points of the path yet.
         for image in edgeImages(located) {
             let place = mapping.toView(image.place)
@@ -241,7 +272,7 @@ struct PenOverlay: View {
     /// refusal's words.
     @ViewBuilder
     private func chips(_ shown: (target: PenTarget, located: PathHandles.Located)?) -> some View {
-        if let text = notice ?? waitingText(shown) {
+        if let text = notice ?? waitingText(shown) ?? unmatchedText(shown) {
             Text(text)
                 .font(Design.Typeface.label)
                 .foregroundStyle(Design.textPrimary)
@@ -258,6 +289,71 @@ struct PenOverlay: View {
     private func waitingText(_ shown: (target: PenTarget, located: PathHandles.Located)?) -> String? {
         guard let shown, shown.located.path.isEmpty else { return nil }
         return shown.located.effect.kind == .pathMask ? "Click in the viewer to draw the mask" : "Click in the viewer to draw the path"
+    }
+
+    /// What the chip says while Show Matches has none to show.
+    private func unmatchedText(_ shown: (target: PenTarget, located: PathHandles.Located)?) -> String? {
+        guard source.state.showsMatches, let located = shown?.located, !located.path.isEmpty, !isDrawing, matches(located) == nil else { return nil }
+        return "Matches show on a path keyframe that has one before it"
+    }
+
+    // MARK: Matches
+
+    /// Where the path's points come from on the keyframe before, while they
+    /// are shown.
+    private func matches(_ located: PathHandles.Located) -> PathMatches? {
+        guard source.state.showsMatches, !isDrawing else { return nil }
+        return located.control.matches(at: located.sourceTime)
+    }
+
+    /// The match whose line's end is under `location`; not where one of the
+    /// path's own points or tangents is, which the pen takes.
+    private func matchEnd(at location: CGPoint) -> Int? {
+        guard let shown = current(), let matches = matches(shown.located) else { return nil }
+        if case .vertex = PenTool.hit(location, on: shown.located, picked: picked, tangents: false, toView: mapping.toView) { return nil }
+        return matches.match(at: location, reach: Self.matchReach) { mapping.toView(shown.located.frame($0)) }
+    }
+
+    private static let matchReach = 7.0
+
+    private func matchMoved(to location: CGPoint) {
+        guard let drag = matchDrag, let shown = current(), let matches = matches(shown.located) else { return }
+        func view(_ point: CGPoint) -> CGPoint { mapping.toView(shown.located.frame(point)) }
+        let target = matches.pointBefore(at: location, reach: 3 * Self.matchReach, toView: view)
+        let place = target.map { view(matches.before.vertices[$0].point) } ?? location
+        matchDrag = MatchDrag(index: drag.index, place: place, target: target)
+    }
+
+    /// Pairs point `index` with point `other` of the keyframe before, as one
+    /// undo step.
+    private func pair(_ index: Int, with other: Int) {
+        guard let shown = current() else { return }
+        let effectID = shown.target.effectID, time = shown.located.sourceTime
+        let held = source.state.matchPins
+        let pins = held.map { $0.effectID == effectID && $0.time == time ? $0.points : [] } ?? []
+        var paired: UUID?
+        applyHandleEdit { _, context in
+            var clip = context.clip
+            guard let e = clip.effects.index(of: effectID) else { return nil }
+            clip.effects[e].changeControl(.path) { paired = $0.pairPoint(index, with: other, at: time, keeping: pins) }
+            return paired == nil ? nil : HandleEdit(change: { $0 = clip }, readout: "Match Points", actionName: "Match Points")
+        }
+        if let paired { source.state.matchPins = (effectID, time, pins.union([paired])) }
+        source.state.picked = PathHandles.Part.vertex(index).handle
+    }
+
+    /// [ and ], and VoiceOver's: pairs point `index` with the one `step` on
+    /// from its match.
+    private func pair(_ index: Int, by step: Int) {
+        guard let shown = current(), let matches = matches(shown.located), let other = matches.neighbor(of: index, by: step) else { return }
+        pair(index, with: other)
+        AccessibilityNotification.Announcement("Point \(index + 1) comes from point \(other + 1)").post()
+    }
+
+    /// Where point `index` comes from, in words.
+    private func matchHint(_ index: Int?, _ matches: PathMatches?) -> String {
+        guard let matches, let index, matches.matches.indices.contains(index) else { return "" }
+        return matches.matches[index].point.map { "Comes from point \($0 + 1) of the keyframe before" } ?? "Comes from between two points of the keyframe before"
     }
 
     /// Says `text` a moment in the well, and to VoiceOver.
@@ -304,7 +400,7 @@ struct PenOverlay: View {
             (over ? HandleCursors.cursor(for: .move) : NSCursor.arrow).set()
             return
         }
-        HandleCursors.cursor(for: hoverAction(at: location).cursor).set()
+        HandleCursors.cursor(for: matchEnd(at: location) != nil ? .move : hoverAction(at: location).cursor).set()
     }
 
     /// Command or Option went down or up: the pointer changes, and a press
@@ -354,6 +450,10 @@ struct PenOverlay: View {
             pressBegan(at: value.startLocation)
         }
         guard !book.isDead else { return }
+        if matchDrag != nil {
+            matchMoved(to: value.location)
+            return
+        }
         if book.arrow != nil {
             arrowMoved(to: value.location)
             return
@@ -377,6 +477,16 @@ struct PenOverlay: View {
         let flags = NSEvent.modifierFlags
         if flags.contains(.command) {
             arrowBegan(at: location)
+            return
+        }
+        if let index = matchEnd(at: location) {
+            matchDrag = MatchDrag(index: index, place: location)
+            source.state.isPenPressed = true
+            book.escape = DragEscape(onEscape: {
+                matchDrag = nil
+                source.state.isPenPressed = false
+                book.isDead = true
+            })
             return
         }
         let shown = current()
@@ -433,12 +543,20 @@ struct PenOverlay: View {
         }
     }
 
-    /// What a press can catch on, with snapping on.
+    /// Whether what the pen works on, or would start, is a mask. Its points
+    /// follow the picture, so they catch on nothing: lining up with the
+    /// frame and the layers is for shapes.
+    private var drawsMask: Bool {
+        if let outcome = book.begun { return outcome.located.effect.kind == .pathMask }
+        return (current()?.located.effect.kind ?? (source.state.pen.mode == .mask ? .pathMask : .path)) == .pathMask
+    }
+
+    /// What a press can catch on, with snapping on; nothing for a mask.
     /// `arrow` is the handle Command took, with what it was taken in.
     private func snapDrag(
         excluding clipID: UUID, at location: CGPoint, commandHeld: Bool, arrow: (handle: HandleID, context: HandleContext)? = nil
     ) -> SnapDrag? {
-        guard snapping else { return nil }
+        guard snapping, !drawsMask else { return nil }
         let extra = if let arrow {
             source.patternTargets(for: arrow.handle, arrow.context, at: time)
         } else {
@@ -464,8 +582,14 @@ struct PenOverlay: View {
         )
     }
 
-    private func pressEnded(_ value: DragGesture.Value) {
-        if book.arrow != nil {
+    /// The button came up, or the system took the press away: what it made
+    /// is kept as it was.
+    private func pressEnded() {
+        if let drag = matchDrag {
+            matchDrag = nil
+            source.state.isPenPressed = false
+            if let target = drag.target { pair(drag.index, with: target) }
+        } else if book.arrow != nil {
             arrowEnded()
         } else {
             finishPress()
@@ -698,13 +822,17 @@ struct PenOverlay: View {
             if isDrawing { cancelDraw() } else { source.state.pick(.arrow) }
             return .handled
         case .delete:
-            removePicked()
+            removePicked(everywhere: press.modifiers.contains(.option))
             return .handled
         case .tab:
             guard let shown = current(), !shown.located.path.isEmpty else { return .ignored }
             let count = shown.located.path.vertices.count
             guard let next = TabStep.next(after: picked, of: count, back: press.modifiers.contains(.shift)) else { return .ignored }
             source.state.picked = PathHandles.Part.vertex(next).handle
+            return .handled
+        case "[", "]":
+            guard let index = keyPoint() else { return .ignored }
+            pair(index, by: press.key == "]" ? 1 : -1)
             return .handled
         default:
             let direction: NudgeDirection
@@ -804,7 +932,7 @@ struct PenOverlay: View {
         applyHandleEdit { set, context in
             var clip = context.clip
             guard let e = clip.effects.index(of: target.effectID) else { return nil }
-            clip.effects[e].changeControl(.path) { PathHandles.addingPoint(after: index, to: &$0) }
+            clip.effects[e].changeControl(.path) { PathHandles.addingPoint(after: index, to: &$0, at: context.sourceTime) }
             return HandleEdit(change: { $0 = clip }, readout: "Add Point", actionName: "Add Point")
         }
         source.state.picked = PathHandles.Part.vertex(index + 1).handle
@@ -822,9 +950,10 @@ struct PenOverlay: View {
         }
     }
 
-    /// ⌫: the picked points go; while drawing, the last. A draw left with
-    /// no points is cancelled.
-    private func removePicked() {
+    /// ⌫: the picked points go, from the playhead's keyframe alone when the
+    /// path is animated, or with `everywhere` (⌥⌫) from every one; while
+    /// drawing, the last. A draw left with no points is cancelled.
+    private func removePicked(everywhere: Bool = false) {
         guard let shown = current(), let index = keyPoint() else { return }
         let count = shown.located.path.vertices.count
         var going = source.state.pickedPoints(of: shown.target.effectID, count: count)
@@ -834,16 +963,16 @@ struct PenOverlay: View {
             return
         }
         let target = shown.target
-        let joined = joinCount(of: target)
+        if !everywhere, !isDrawing, shown.located.control.canDifferByKeyframe, count - going.count < 2 {
+            show(notice: "A keyframe keeps at least two points. Option-Delete removes them from every keyframe.")
+            return
+        }
+        let joined = joinCount(of: target), drawing = isDrawing
         defer { SnapMarkDrawing.tellReleased(joined - joinCount(of: target)) }
         applyHandleEdit { _, context in
             var clip = context.clip
             guard let e = clip.effects.index(of: target.effectID) else { return nil }
-            clip.effects[e].changeControl(.path) { control in
-                control.mapPath { path in
-                    for point in going.sorted(by: >) { path.remove(point) }
-                }
-            }
+            clip.effects[e].changeControl(.path) { $0.removePoints(going, at: context.sourceTime, everywhere: everywhere || drawing) }
             let name = going.count > 1 ? "Remove Points" : "Remove Point"
             return HandleEdit(change: { $0 = clip }, readout: name, actionName: name)
         }
@@ -855,10 +984,11 @@ struct PenOverlay: View {
     private func joinCount(of target: PenTarget) -> Int { project.clipAndLayer(target.clipID, in: source.timelineID)?.clip.joinCount ?? 0 }
 
     /// ⌘A picks every point of the path the pen works on, while the pen has
-    /// the keys or the pointer is over the viewer.
+    /// the keys, the viewer is the active panel, or the pointer is over it,
+    /// whichever panel was clicked in last (`EffectsPanelState.isPenOverPicture`).
     private func selectAllKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard isLive, isFocused || pointer != nil, flags == .command,
+        guard isLive, isFocused || pointer != nil || place.isPointerOver || activePanel?.current == .viewer, flags == .command,
               event.charactersIgnoringModifiers?.lowercased() == "a"
         else { return false }
         return pickAllPoints()
@@ -886,7 +1016,7 @@ struct PenOverlay: View {
     private func accessibilityElements(_ shown: (target: PenTarget, located: PathHandles.Located)) -> some View {
         if let context = handleContext(shown.target) {
             let set = PathHandles(effectID: shown.target.effectID)
-            let targets = set.keyTargets(context)
+            let targets = set.keyTargets(context), matches = matches(shown.located)
             ZStack {
                 ForEach(Array(targets.enumerated()), id: \.offset) { index, target in
                     ForEach(Array(target.axes.enumerated()), id: \.offset) { _, axis in
@@ -894,6 +1024,7 @@ struct PenOverlay: View {
                             .accessibilityElement()
                             .accessibilityLabel("\(target.name), \(axis.name)")
                             .accessibilityValue(axis.value)
+                            .accessibilityHint(matchHint(PathHandles.Part(target.handle)?.vertex, matches))
                             .accessibilityAdjustableAction { direction in
                                 source.state.picked = target.handle
                                 switch direction {
@@ -908,6 +1039,10 @@ struct PenOverlay: View {
                                         source.state.picked = target.handle
                                         applyHandleEdit { _, context in action.edit(context) }
                                     }
+                                }
+                                if matches != nil, let vertex = PathHandles.Part(target.handle)?.vertex {
+                                    Button("Match with Next Point") { pair(vertex, by: 1) }
+                                    Button("Match with Previous Point") { pair(vertex, by: -1) }
                                 }
                             }
                     }

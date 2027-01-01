@@ -253,8 +253,12 @@ A [freeze frame](timeline.md#freeze-frames) is a still, but it knows the
 frame of video it was read from (`FrozenFrame`), and is cut with that
 frame's matte: the same one the clip it is of is cut with, so the edge
 doesn't jump where the two meet, and fixes made on either show
-on both. Its video's scene is made for it even where nothing else plays
-it. An adjustment clip's Subject Mask follows one as it does footage.
+on both. Where no clip with a Subject Mask plays that frame, the frames
+round it are read for it and not its scene: the 12 either side in the
+same scene (`SubjectMaskMaker.roundFreeze`), a second in all, which are
+what the engine repairs a frame from when Vision misses the subject in
+it. Footage that isn't ProRes has that second copied for it too, not the
+scene. An adjustment clip's Subject Mask follows one as it does footage.
 
 Other stills aren't cut, nor is a freeze frame once its picture is
 replaced or its video is removed from the project, nor one added before

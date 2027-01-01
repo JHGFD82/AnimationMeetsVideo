@@ -45,6 +45,7 @@ struct KeyframeEaseControls: View {
                 set: { set($0 ? .easy : nil, outgoing: outgoing) }
             ))
             .disabled(!available)
+            .help(outgoing ? "Curve the way out of the keyframe; off, it leaves at an even speed" : "Curve the way into the keyframe; off, it arrives at an even speed")
             if !available {
                 Text("No curve on this side: it is held or has no neighboring keyframe.")
                     .font(Design.Typeface.micro)

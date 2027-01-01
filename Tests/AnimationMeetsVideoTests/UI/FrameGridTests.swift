@@ -32,7 +32,18 @@ import Testing
     @Test func aBeatOnAFrameKeepsItsLine() {
         #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: nil) == .line(x: 40))
         // Under a point away: no room for a triangle.
-        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 40.6) == .line(x: 40))
+        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: 40.6) == .line(x: 40.6))
+    }
+
+    /// The upright, and the line through the layers, are where the cut goes;
+    /// the point is where the beat is.
+    @Test func itStandsOnTheFrameAndPointsAtTheBeat() throws {
+        let shape = BeatMarkerOverlay.tickShape(beatX: 40, frameX: 46)
+        #expect(shape.standsAt == 46)
+        let wedge = try #require(shape.wedge(from: 0, to: 9))
+        #expect(wedge.contains(CGPoint(x: 45.5, y: 2)) && !wedge.contains(CGPoint(x: 41, y: 2)))
+        #expect(wedge.contains(CGPoint(x: 41, y: 8.9)))
+        #expect(BeatMarkerOverlay.tickShape(beatX: 40, frameX: nil).wedge(from: 0, to: 9) == nil)
     }
 
     @Test func aBeatBetweenFramesLeansToItsFrame() {

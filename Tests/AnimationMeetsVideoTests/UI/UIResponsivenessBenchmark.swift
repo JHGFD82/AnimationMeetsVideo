@@ -49,10 +49,11 @@ struct UIResponsivenessBenchmark {
         let replacement: MediaReplacementController
         let selection: TimelineSelection?
         var playback: PlaybackModel?
+        var viewMemory: TimelineViewMemory?
         var body: some View {
             EditorView(
                 project: $state.value, history: history, analysis: analysis,
-                replacement: replacement, packageURL: nil, selection: selection, playback: playback
+                replacement: replacement, packageURL: nil, selection: selection, playback: playback, viewMemory: viewMemory
             )
             .equatable()
             .environment(state)
@@ -164,6 +165,9 @@ struct UIResponsivenessBenchmark {
             Scenario(name: "episode-nudge-clip", base: .episode, action: .key(.nudgeLater, back: .nudgeEarlier)),
             Scenario(name: "episode-near-step-frame", base: .episode, prelude: (.zoomIn, 12), action: .key(.right, back: .left, sweep: true)),
             Scenario(name: "episode-near-scroll", base: .episode, prelude: (.zoomIn, 12), action: .scroll(60)),
+            // A page at a time, as the view follows the playhead playing.
+            Scenario(name: "episode-near-page", base: .episode, prelude: (.zoomIn, 12), action: .scroll(1100)),
+            Scenario(name: "episode-mid-page", base: .episode, prelude: (.zoomIn, 8), action: .scroll(1100)),
             Scenario(name: "episode-near-nudge-clip", base: .episode, prelude: (.zoomIn, 12), action: .key(.nudgeLater, back: .nudgeEarlier)),
             Scenario(name: "zoom", base: .media, action: .key(.zoomIn, back: .zoomOut)),
         ]
@@ -420,7 +424,7 @@ struct UIResponsivenessBenchmark {
         return try #require(added, "Couldn't add \(kind)")
     }
 
-    private static func make(_ base: Base) async throws -> (EditingProject, TimelineSelection) {
+    static func make(_ base: Base) async throws -> (EditingProject, TimelineSelection) {
         var project = EditingProject.empty
         let t = project.rootTimelineID
         let ten = CMTime(value: 10, timescale: 1)

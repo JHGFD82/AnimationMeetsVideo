@@ -223,6 +223,32 @@ import Testing
         #expect(stacked == [false, true, false, false])
     }
 
+    /// Masks on either side of a Combined Mask whose parts add join it, and
+    /// draw the same.
+    @Test func looseMasksJoiningACombinedMaskDrawTheSame() async throws {
+        var rig = try await Rig()
+        defer { rig.fixture.cleanUp() }
+        try rig.add(square(-40 ... -20), .add)
+        try rig.add(square(10...60), .add)
+        let id = rig.fixture.timelineID
+        let before = try rig.add(square(-35...40), .add), after = try rig.add(square(-5...5), .add)
+        rig.edit(before) { $0.part = nil }
+        rig.edit(after) {
+            $0.part = nil
+            $0.changeControl(.maskKeep) { $0.choice = MaskKeep.outside.rawValue }
+        }
+        rig.fixture.project.editClip(rig.clipID, in: id) { clip in
+            // One after the Combined Mask, one before it.
+            if let index = clip.effects.index(of: after) { clip.effects.append(clip.effects.remove(at: index)) }
+        }
+        let places = [-38, -30, -10, 0, 20, 50] as [Double]
+        let stacked = try await kept(rig, at: places)
+        let made = rig.fixture.project.gatherMasks([before, rig.mask, after], onClip: rig.clipID, in: id)
+        #expect(made?.isExact == true)
+        #expect(try await kept(rig, at: places) == stacked)
+        #expect(stacked == [false, true, false, false, true, false])
+    }
+
     /// A mask of Intersects and Subtracts separated draws the same; an Add
     /// can't, and cuts as an Intersect.
     @Test(arguments: [MaskCombining.intersect, .subtract, .add])

@@ -31,10 +31,14 @@ final class MaskDesign {
         }
     }
 
+    /// The part of its mask that is picked; nil with anything else.
+    func part(_ picked: UUID?, in project: EditingProject, timelineID: UUID) -> Effect? {
+        picked.flatMap { project.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: $0) }.flatMap { $0.part?.mask == maskID ? $0 : nil }
+    }
+
     /// Nil while it shows the project as it is.
     func showing(picked: UUID?, in project: EditingProject, timelineID: UUID) -> Showing? {
-        let part = picked.flatMap { project.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: $0) }
-        let solo = isSolo && part?.part?.mask == maskID ? part?.id : nil
+        let solo = isSolo ? part(picked, in: project, timelineID: timelineID)?.id : nil
         guard view != .result || solo != nil else { return nil }
         return Showing(clipID: clipID, maskID: maskID, view: view, solo: solo)
     }

@@ -52,23 +52,29 @@ enum TransitionKind: String, CaseIterable, Identifiable {
     case additiveDissolve
     case channelDissolve
     case blurDissolve
+    case lightLeak
     case wipe
     case iris
     case clockWipe
     case blinds
     case grid
     case matteWipe
+    case halftone
     case slide
     case push
     case split
     case zoom
     case crossZoom
     case spin
+    case whipPan
+    case slices
     case flip
     case cube
     case pageCurl
+    case doors
     case pixelate
     case ripple
+    case speedLines
     case glitch
     case morph
     case crossfade
@@ -85,23 +91,29 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         case .additiveDissolve: "Additive Dissolve"
         case .channelDissolve: "Channel Dissolve"
         case .blurDissolve: "Blur Dissolve"
+        case .lightLeak: "Light Leak"
         case .wipe: "Wipe"
         case .iris: "Iris"
         case .clockWipe: "Clock Wipe"
         case .blinds: "Blinds"
         case .grid: "Grid"
         case .matteWipe: "Matte Wipe"
+        case .halftone: "Halftone"
         case .slide: "Slide"
         case .push: "Push"
         case .split: "Split"
         case .zoom: "Zoom"
         case .crossZoom: "Cross Zoom"
         case .spin: "Spin"
+        case .whipPan: "Whip Pan"
+        case .slices: "Slices"
         case .flip: "Flip"
         case .cube: "Cube"
         case .pageCurl: "Page Curl"
+        case .doors: "Doors"
         case .pixelate: "Pixelate"
         case .ripple: "Ripple"
+        case .speedLines: "Speed Lines"
         case .glitch: "Glitch"
         case .morph: "Morph"
         case .crossfade: "Crossfade"
@@ -127,30 +139,35 @@ enum TransitionKind: String, CaseIterable, Identifiable {
 
     var category: TransitionCategory {
         switch self {
-        case .crossDissolve, .filmDissolve, .dipToColor, .additiveDissolve, .channelDissolve, .blurDissolve: .dissolves
-        case .wipe, .iris, .clockWipe, .blinds, .grid, .matteWipe: .wipes
-        case .slide, .push, .split, .zoom, .crossZoom, .spin: .moves
-        case .flip, .cube, .pageCurl: .threeD
-        case .pixelate, .ripple, .glitch, .morph: .stylized
+        case .crossDissolve, .filmDissolve, .dipToColor, .additiveDissolve, .channelDissolve, .blurDissolve, .lightLeak: .dissolves
+        case .wipe, .iris, .clockWipe, .blinds, .grid, .matteWipe, .halftone: .wipes
+        case .slide, .push, .split, .zoom, .crossZoom, .spin, .whipPan, .slices: .moves
+        case .flip, .cube, .pageCurl, .doors: .threeD
+        case .pixelate, .ripple, .speedLines, .glitch, .morph: .stylized
         case .crossfade, .equalPowerCrossfade, .linearCrossfade: .audio
         }
     }
 
-    /// What can be set on it besides its length and curve.
+    /// What can be set on it besides its length and curve, and its
+    /// `numbers`.
     var settings: [TransitionSetting] {
         switch self {
-        case .wipe, .slide, .push, .split, .flip, .cube, .pageCurl: [.direction]
+        case .slide, .push, .split, .pageCurl, .doors, .whipPan: [.direction]
+        case .wipe, .flip, .cube: [.direction, .color]
+        case .slices, .halftone: [.direction, .count]
+        case .lightLeak: [.color, .direction, .amount]
+        case .speedLines: [.fill, .color, .center, .amount, .bulge]
         case .crossZoom: [.zoomMotion, .center, .amount, .fringing, .bulge]
         case .ripple: [.center, .amount]
         case .pixelate, .glitch, .morph: [.amount]
         case .iris: [.shape, .center]
-        case .clockWipe: [.center]
+        case .clockWipe, .zoom, .spin: [.center]
         case .blinds: [.direction, .count]
         case .grid: [.count, .order]
         case .matteWipe: [.matte]
         case .dipToColor: [.color]
         case .blurDissolve: [.amount]
-        case .crossDissolve, .filmDissolve, .additiveDissolve, .channelDissolve, .zoom, .spin: []
+        case .crossDissolve, .filmDissolve, .additiveDissolve, .channelDissolve: []
         case .crossfade, .equalPowerCrossfade, .linearCrossfade: []
         }
     }
@@ -163,13 +180,20 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         case .ripple: "Wave height"
         case .glitch: "Intensity"
         case .morph: "Motion"
+        case .lightLeak: "Brightness"
+        case .speedLines: "Coverage"
         default: "Amount"
         }
     }
 
     /// What its count setting counts, in the inspector.
     var countName: String {
-        self == .grid ? "Columns" : "Strips"
+        switch self {
+        case .grid: "Columns"
+        case .halftone: "Dots across"
+        case .slices: "Slices"
+        default: "Strips"
+        }
     }
 
     /// The settings a newly dropped transition gets.
@@ -177,6 +201,12 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         var options = TransitionOptions()
         // A morph follows the motion fully unless told otherwise.
         if self == .morph { options.amount = 1 }
+        if self == .halftone { options.count = 24 }
+        if self == .lightLeak {
+            options.color = TransitionColor(red: 1, green: 0.5, blue: 0.15)
+            options.amount = 0.7
+        }
+        if self == .speedLines { options.amount = 0.7 }
         return options
     }
 
@@ -199,23 +229,29 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         case .additiveDissolve: "plus.circle"
         case .channelDissolve: "camera.filters"
         case .blurDissolve: "aqi.medium"
+        case .lightLeak: "sun.haze"
         case .wipe: "arrow.right.to.line"
         case .iris: "circle.dashed"
         case .clockWipe: "clock"
         case .blinds: "blinds.vertical.open"
         case .grid: "square.grid.3x3"
         case .matteWipe: "circle.hexagongrid"
+        case .halftone: "circle.grid.3x3.fill"
         case .slide: "rectangle.righthalf.inset.filled.arrow.right"
         case .push: "rectangle.portrait.arrowtriangle.2.outward"
         case .split: "rectangle.split.2x1"
         case .zoom: "arrow.up.left.and.arrow.down.right"
         case .crossZoom: "scope"
         case .spin: "arrow.trianglehead.2.clockwise.rotate.90"
+        case .whipPan: "wind"
+        case .slices: "line.3.horizontal"
         case .flip: "arrow.left.and.right.righttriangle.left.righttriangle.right"
         case .cube: "cube"
         case .pageCurl: "book.pages"
+        case .doors: "door.left.hand.open"
         case .pixelate: "squareshape.split.3x3"
         case .ripple: "drop.circle"
+        case .speedLines: "rays"
         case .glitch: "tv.badge.wifi"
         case .morph: "wand.and.rays"
         case .crossfade: "waveform.path"
@@ -228,17 +264,29 @@ enum TransitionKind: String, CaseIterable, Identifiable {
     /// and the one after, by `TransitionRenderer`. The rest change the
     /// clip's own picture: its opacity, position and crop
     /// (`EdgeTransitions.Effect`), or for the film dissolve its key
-    /// (`LumaReveal`).
+    /// (`LumaReveal`); a wipe's and a zoom's settings can need both
+    /// pictures all the same (`drawsTwoPictures(with:)`).
     var drawsTwoPictures: Bool {
         switch self {
         case .crossDissolve, .filmDissolve, .wipe, .slide, .zoom, .spin: false
-        case .push, .split, .crossZoom: true
-        case .flip, .cube, .pageCurl: true
-        case .pixelate, .ripple, .glitch, .morph: true
-        case .dipToColor, .additiveDissolve, .channelDissolve, .blurDissolve: true
-        case .iris, .clockWipe, .blinds, .grid, .matteWipe: true
+        case .push, .split, .crossZoom, .whipPan, .slices: true
+        case .flip, .cube, .pageCurl, .doors: true
+        case .pixelate, .ripple, .speedLines, .glitch, .morph: true
+        case .dipToColor, .additiveDissolve, .channelDissolve, .blurDissolve, .lightLeak: true
+        case .iris, .clockWipe, .blinds, .grid, .matteWipe, .halftone: true
         // Sound alone: the picture is left as it is.
         case .crossfade, .equalPowerCrossfade, .linearCrossfade: false
+        }
+    }
+
+    /// Whether a transition of this kind set to `options` is drawn from the
+    /// two whole pictures: a wipe with more than a plain upright edge, and
+    /// a zoom that blurs or moves the other picture, are.
+    func drawsTwoPictures(with options: TransitionOptions) -> Bool {
+        switch self {
+        case .wipe: options.numbers.keys.contains { numbers.contains($0) }
+        case .zoom: options.value(.blur, on: self) > 0 || options.value(.beforeZoom, on: self) > 0
+        default: drawsTwoPictures
         }
     }
 
@@ -247,7 +295,10 @@ enum TransitionKind: String, CaseIterable, Identifiable {
     func options(replacing previous: ClipTransition) -> TransitionOptions {
         guard previous.kind != self else { return previous.options }
         var options = defaultOptions
-        // Each kind has at most five settings, too few to be worth a set.
+        for number in numbers where previous.kind.numbers.contains(number) {
+            if let value = previous.options.numbers[number] { options.set(number, to: value, on: self) }
+        }
+        // Each kind has at most five or so settings, too few to be worth a set.
         let mine = settings, theirs = previous.kind.settings
         func shared(_ setting: TransitionSetting) -> Bool { mine.contains(setting) && theirs.contains(setting) }
         let old = previous.options
@@ -262,6 +313,11 @@ enum TransitionKind: String, CaseIterable, Identifiable {
         if shared(.zoomMotion) { options.zoomMotion = old.zoomMotion }
         if shared(.fringing) { options.fringing = old.fringing }
         if shared(.bulge) { options.bulge = old.bulge }
+        if shared(.fill) {
+            options.fill = old.fill
+            options.secondColor = old.secondColor
+            options.gradientRun = old.gradientRun
+        }
         return options
     }
 
@@ -859,9 +915,11 @@ struct EdgeTransitions: Sendable {
         self.leadingStart = leadingStart
         self.frameSize = frameSize
 
-        hasWipe = leading?.kind == .wipe || trailing?.kind == .wipe
+        let leadingDraws = leading.map { $0.kind.drawsTwoPictures(with: $0.options) } ?? false
+        let trailingDraws = trailing.map { $0.kind.drawsTwoPictures(with: $0.options) } ?? false
+        hasWipe = leading?.kind == .wipe && !leadingDraws || trailing?.kind == .wipe && !trailingDraws
         hasLumaReveal = leading?.kind == .filmDissolve || trailing?.kind == .filmDissolve
-        drawsTwoPictures = leading?.kind.drawsTwoPictures == true || trailing?.kind.drawsTwoPictures == true
+        drawsTwoPictures = leadingDraws || trailingDraws
 
         leadingEnd = leading.map { CMTimeAdd(leadingStart, $0.duration) } ?? leadingStart
         trailingStart = trailing.map { CMTimeSubtract(end, $0.duration) } ?? end
@@ -869,11 +927,11 @@ struct EdgeTransitions: Sendable {
         endSeconds = end.seconds
         leadingInverseDuration = leading.map { 1 / $0.duration.seconds } ?? 0
         trailingInverseDuration = trailing.map { 1 / $0.duration.seconds } ?? 0
-        leadingChangesPicture = leading.map { !$0.kind.drawsTwoPictures && !$0.kind.isAudio } ?? false
-        trailingChangesPicture = trailing.map { !$0.kind.drawsTwoPictures && !$0.kind.isAudio } ?? false
+        leadingChangesPicture = leading.map { !leadingDraws && !$0.kind.isAudio } ?? false
+        trailingChangesPicture = trailing.map { !trailingDraws && !$0.kind.isAudio } ?? false
         changesPicture = leadingChangesPicture || trailingChangesPicture
-        leadingDrawsTwoPictures = leading?.kind.drawsTwoPictures == true
-        trailingDrawsTwoPictures = trailing?.kind.drawsTwoPictures == true
+        leadingDrawsTwoPictures = leadingDraws
+        trailingDrawsTwoPictures = trailingDraws
         frameRect = CGRect(origin: .zero, size: frameSize)
         halfWidth = frameSize.width / 2
         halfHeight = frameSize.height / 2
@@ -914,13 +972,13 @@ struct EdgeTransitions: Sendable {
         if leadingDrawsTwoPictures, let elapsed = leadingElapsed(at: time), let leading {
             return TransitionFrame(
                 kind: leading.kind, options: leading.options,
-                progress: leading.curve.value(at: max(elapsed, 0)), entering: true
+                progress: leading.curve.value(at: max(elapsed, 0)), entering: true, seconds: max(elapsed, 0) * leading.duration.seconds
             )
         }
         if trailingDrawsTwoPictures, let elapsed = trailingElapsed(at: time), let trailing {
             return TransitionFrame(
                 kind: trailing.kind, options: trailing.options,
-                progress: trailing.curve.value(at: min(elapsed, 1)), entering: false
+                progress: trailing.curve.value(at: min(elapsed, 1)), entering: false, seconds: max(elapsed, 0) * trailing.duration.seconds
             )
         }
         return nil
@@ -977,6 +1035,12 @@ struct EdgeTransitions: Sendable {
         let width = frameSize.width, height = frameSize.height
         let entering = edge == .leading
         let direction = transition.options.direction
+        func value(_ number: TransitionNumber) -> Double { transition.options.value(number, on: transition.kind) }
+        /// Faded to `v` by as much as Fade says.
+        func fade() {
+            let amount = value(.fade)
+            effect.opacity *= amount == 1 ? v : 1 - amount * (1 - v)
+        }
         switch transition.kind {
         case .crossfade, .equalPowerCrossfade, .linearCrossfade:
             // A transition of sound leaves the picture as it is.
@@ -986,9 +1050,10 @@ struct EdgeTransitions: Sendable {
         case .filmDissolve:
             // What comes next shows through brightest first: the clip itself
             // on the way in, whatever is under it on the way out.
-            effect.lumaReveal = entering
-                ? LumaReveal(progress: v, keysIncoming: true)
-                : LumaReveal(progress: 1 - v, keysIncoming: false)
+            effect.lumaReveal = LumaReveal(
+                progress: entering ? v : 1 - v, keysIncoming: entering,
+                softness: LumaReveal.softness(value(.softness)), darkestFirst: value(.reversed) > 0.5
+            )
         case .wipe:
             // The wipe's edge moves in its direction both ways: it uncovers
             // the clip as it comes in and covers it as it leaves.
@@ -1005,42 +1070,50 @@ struct EdgeTransitions: Sendable {
             effect.visibleRect = effect.visibleRect.map { $0.intersection(rect) } ?? rect
         case .slide:
             let step = direction.step
-            let dx = width * (1 - v) * step.dx, dy = height * (1 - v) * step.dy
+            let away = 1 - v - Self.past(value(.overshoot), at: v)
+            let dx = width * away * step.dx, dy = height * away * step.dy
             effect.transform = effect.transform.concatenating(
                 CGAffineTransform(translationX: entering ? -dx : dx, y: entering ? -dy : dy)
             )
+            fade()
         case .dipToColor, .additiveDissolve, .channelDissolve, .blurDissolve,
              .iris, .clockWipe, .blinds, .grid, .matteWipe, .push, .split, .crossZoom,
-             .flip, .cube, .pageCurl, .pixelate, .ripple, .glitch, .morph:
+             .flip, .cube, .pageCurl, .pixelate, .ripple, .glitch, .morph,
+             .lightLeak, .halftone, .whipPan, .slices, .doors, .speedLines:
             // Drawn from the two pictures by `TransitionRenderer`; the clip
             // itself is placed as usual.
             break
-        case .zoom:
-            // Scaled about the frame's center.
-            let scale = max(v, 0.001)
-            effect.transform = effect.transform.concatenating(
-                CGAffineTransform(
-                    a: scale, b: 0, c: 0, d: scale,
-                    tx: halfWidth * (1 - scale), ty: halfHeight * (1 - scale)
+        case .zoom, .spin:
+            // Scaled and turned about its center, which stays put: a zoom
+            // grows from there. Turned, then scaled, clockwise both ways.
+            let place = Self.growing(transition.kind, transition.options, visibility: v, entering: entering)
+            let x = Double(transition.options.center.x) * width, y = Double(transition.options.center.y) * height
+            if place.angle == 0 {
+                effect.transform = effect.transform.concatenating(
+                    CGAffineTransform(a: place.scale, b: 0, c: 0, d: place.scale, tx: x * (1 - place.scale), ty: y * (1 - place.scale))
                 )
-            )
-            effect.opacity *= v
-        case .spin:
-            // One turn about the frame's center while growing and fading,
-            // clockwise both ways: turned, then scaled, then moved back so
-            // the center stays put.
-            let scale = max(v, 0.001)
-            let angle = (entering ? -1 : 1) * 2 * Double.pi * (1 - v)
-            let cosine = scale * cos(angle), sine = scale * sin(angle)
-            effect.transform = effect.transform.concatenating(
-                CGAffineTransform(
-                    a: cosine, b: sine, c: -sine, d: cosine,
-                    tx: halfWidth - (cosine * halfWidth - sine * halfHeight),
-                    ty: halfHeight - (sine * halfWidth + cosine * halfHeight)
+            } else {
+                let cosine = place.scale * cos(place.angle), sine = place.scale * sin(place.angle)
+                effect.transform = effect.transform.concatenating(
+                    CGAffineTransform(a: cosine, b: sine, c: -sine, d: cosine, tx: x - (cosine * x - sine * y), ty: y - (sine * x + cosine * y))
                 )
-            )
-            effect.opacity *= v
+            }
+            fade()
         }
+    }
+
+    /// How large a zoom's or a spin's clip is with `v` of it shown, and how
+    /// far it is turned, clockwise.
+    static func growing(_ kind: TransitionKind, _ options: TransitionOptions, visibility v: Double, entering: Bool) -> (scale: Double, angle: Double) {
+        let start = options.value(.startSize, on: kind)
+        let scale = max(start + (1 - start) * v + past(options.value(.overshoot, on: kind), at: v), 0.001)
+        return (scale, (entering ? -1 : 1) * 2 * Double.pi * (1 - v) * options.value(.turns, on: kind))
+    }
+
+    /// How far past its place something is with `v` of the way gone, of all
+    /// the way: most near the end, and nothing at both ends.
+    static func past(_ overshoot: Double, at v: Double) -> Double {
+        overshoot == 0 ? 0 : overshoot * 0.6 * sin(.pi * v) * v
     }
 }
 
@@ -1054,14 +1127,24 @@ struct LumaReveal: Equatable, Sendable {
     var keysIncoming: Bool
 
     /// Width of the soft edge, in brightness.
-    static let softness = 0.1
+    var softness = Self.plain
+    /// Whether the darkest parts show first, rather than the brightest.
+    var darkestFirst = false
+
+    /// The soft edge a film dissolve has unless told otherwise, and at most.
+    static let plain = 0.1, softest = 0.5
+
+    /// The soft edge for a Soft edge setting of `amount`.
+    static func softness(_ amount: Double) -> Double { amount == 0 ? plain : plain + (softest - plain) * amount }
 
     /// The mask is `clamp(gain * luma + bias)`: nothing at progress 0 and
     /// everything at 1, even for pure white and pure black.
     var gainAndBias: (gain: Double, bias: Double) {
-        let s = Self.softness
+        let s = softness
         let threshold = (1 + s) - progress.clamped(between: 0, and: 1) * (1 + 2 * s)
-        return (1 / (2 * s), (s - threshold) / (2 * s))
+        let gain = 1 / (2 * s), bias = (s - threshold) / (2 * s)
+        // Of 1 - luma instead.
+        return darkestFirst ? (-gain, gain + bias) : (gain, bias)
     }
 }
 
@@ -1072,14 +1155,21 @@ struct TransitionFrame: Equatable, Sendable {
     /// How far it has got: at 0 only the picture before shows, at 1 only
     /// the picture after.
     let progress: Double
+
+    func value(_ number: TransitionNumber) -> Double { options.value(number, on: kind) }
+
     /// True on a way in, where the picture after is the clip over what's
     /// under it; false on a way out, where it is what's under the clip.
     let entering: Bool
+    /// How long it has played, which footage filling its lines goes by: it
+    /// runs at its own speed, whatever the curve.
+    var seconds = 0.0
 
     /// Everything that decides how it draws, for the render cache's key.
     /// It names cached renders on disk, so its text must not change.
     var key: String {
-        "\(kind.rawValue) \(Self.fiveDecimals(progress)) \(entering) \(Self.optionsKey(options))"
+        let played = options.fillFootage(on: kind) == nil ? "" : " \(Self.fiveDecimals(seconds))"
+        return "\(kind.rawValue) \(Self.fiveDecimals(progress)) \(entering) \(Self.optionsKey(options))\(played)"
     }
 
     /// The part of `key` that a transition's settings decide. Making it
@@ -1121,7 +1211,8 @@ struct TransitionFrame: Equatable, Sendable {
             return lhs.bits == rhs.bits && a.direction == b.direction && a.shape == b.shape
                 && a.count == b.count && a.order == b.order && a.matte == b.matte
                 && a.zoomMotion == b.zoomMotion && a.fringing.bitPattern == b.fringing.bitPattern
-                && a.bulge.bitPattern == b.bulge.bitPattern
+                && a.bulge.bitPattern == b.bulge.bitPattern && a.numbers == b.numbers
+                && a.fill == b.fill && a.secondColor == b.secondColor && a.gradientRun == b.gradientRun
         }
 
         func hash(into hasher: inout Hasher) {
@@ -1140,6 +1231,8 @@ struct TransitionFrame: Equatable, Sendable {
             hasher.combine(options.zoomMotion)
             hasher.combine(options.fringing.bitPattern)
             hasher.combine(options.bulge.bitPattern)
+            hasher.combine(options.numbers)
+            hasher.combine(options.fill)
         }
     }
 
@@ -1156,7 +1249,14 @@ struct TransitionFrame: Equatable, Sendable {
         // was first drawn, when its bulge swelled the shrunk picture too.
         let zoom = o.zoomMotion == .inAndOut && o.fringing == 0 && o.bulge == 0
             ? "" : " \(o.zoomMotion.rawValue) \(String(format: "%.4f,%.4f", o.fringing, o.bulge)) 2"
-        return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)\(zoom)"
+        let fill = switch o.fill {
+        case .color: ""
+        case .gradient: " gradient \(o.gradientRun.rawValue) " + String(format: "%.4f,%.4f,%.4f", o.secondColor.red, o.secondColor.green, o.secondColor.blue)
+        case .otherPicture, .footage: " \(o.fill.rawValue)"
+        }
+        // Likewise only those set, in an order of their own.
+        let numbers = o.numbers.map { " \($0.key.rawValue)=\(String(format: "%.4f", $0.value))" }.sorted().joined()
+        return "\(o.direction.rawValue) \(color) \(center) \(o.shape.rawValue) \(o.count) \(o.order.rawValue) \(String(format: "%.4f", o.amount)) \(matte)\(zoom)\(numbers)\(fill)"
     }
 
     /// `String(format: "%.5f", value)`, mostly without the formatter.

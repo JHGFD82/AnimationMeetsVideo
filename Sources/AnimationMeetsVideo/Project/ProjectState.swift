@@ -79,14 +79,8 @@ final class ProjectState {
 
     /// Writes the project as setting `value` does, but returns why when it
     /// is refused, for a writer that says so itself.
-    ///
-    /// Copies of a shape in patterns change with it in the same write
-    /// (`followShapes`), so that a designer closing at once finds them as
-    /// they should be. A held drag's do once it is let go.
     func write(_ project: EditingProject) -> Refusal? {
         if let refusal = reasonToRefuse(project) { return refusal }
-        var project = project
-        if !isCapturing, isEdit { project.followShapes(from: value) }
         // Every write is an edit, which views tell by its stamp
         // rather than by comparing projects (see `EditStamp`).
         var stamped = project
@@ -139,10 +133,7 @@ final class ProjectState {
     func letGo() {
         guard isHolding else { return }
         isHolding = false
-        if var held {
-            if held.followShapes(from: committed) { held.stampEdit(since: committed) }
-            committed = held
-        }
+        if let held { committed = held }
         held = nil
         if !heldParts.isEmpty { heldParts = [] }
     }
@@ -229,14 +220,6 @@ final class ProjectState {
     @ObservationIgnored private var locks: [UUID: ClipLock] = [:]
     @ObservationIgnored private var heldTimelines: [UUID: TimelineLock] = [:]
     @ObservationIgnored private var writer = Writer.anyone
-    /// Whether what is written is an edit, which others follow, rather than
-    /// what follows from one or a project put back.
-    private var isEdit: Bool {
-        switch writer {
-        case .anyone, .owner: true
-        case .derived, .restoring: false
-        }
-    }
     /// The window being written from (`subscript(from:)`).
     @ObservationIgnored private var writingWindow: UUID?
     /// The clips locked now, for views to show them as such.

@@ -606,17 +606,39 @@ private struct Sandbox {
         #expect(loaded.project.clipAndLayer(added.clipID, in: t)?.clip.reach == mediaLayer)
     }
 
-    @Test func copiesOfShapesAreStillCopiesWhenOpened() async throws {
+    /// The pieces a shape was cut into are its pieces when opened, and its
+    /// copies shapes of their own, from a file that says which is which and
+    /// from an older one, which said the same of both.
+    @Test func piecesOfShapesAreToldFromCopiesWhenOpened() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanUp() }
         var (project, _, _) = sandbox.makeProject()
         let main = project.rootTimelineID, added = project.addShapeLayer(.star, to: main)
-        let star = try #require(added).clipID, copied = project.duplicateClip(star, in: main)
+        let star = try #require(added), copied = project.duplicateClip(star.clipID, in: main)
         let copy = try #require(copied)
+        project.updateTimeline(main) { timeline in
+            guard let layer = timeline.layers.firstIndex(where: { $0.id == star.layerID }) else { return }
+            timeline.layers[layer].clips.splitClip(star.clipID, at: CMTime(value: 1, timescale: 1))
+        }
+        func families(_ project: EditingProject) -> [Int] {
+            let clips = project.timeline(id: main)?.layers.first { $0.id == star.layerID }?.clips ?? []
+            return Dictionary(grouping: clips.compactMap(\.shapeFamily), by: { $0 }).values.map(\.count).sorted()
+        }
+        #expect(families(project) == [1, 2])
         try await ProjectStore.save(project, to: sandbox.packageURL)
         let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
-        #expect(loaded.project.clipAndLayer(copy, in: main)?.clip.copyOf == star)
-        #expect(loaded.project.clipAndLayer(star, in: main)?.clip.copyOf == nil)
+        #expect(families(loaded.project) == [1, 2])
+        #expect(loaded.project.clipAndLayer(copy, in: main)?.clip.splitFrom == nil)
+
+        // As older versions saved them.
+        let id = "\"id\" : \"\(copy.uuidString)\""
+        let saved = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+        try #require(saved.contains(id) && saved.contains("\"splitFrom\""))
+        let older = saved.replacingOccurrences(of: "\"splitFrom\"", with: "\"copyOf\"")
+            .replacingOccurrences(of: id, with: "\"copyOf\" : \"\(star.clipID.uuidString)\",\n              " + id)
+        try older.write(to: sandbox.projectJSON, atomically: true, encoding: .utf8)
+        let opened = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+        #expect(families(opened.project) == [1, 2])
     }
 
     @Test func plainClipsWriteNoStackAnchorOrVolume() async throws {
@@ -760,6 +782,54 @@ private struct Sandbox {
         let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
         let clip = try #require(loaded.project.timeline(id: project.rootTimelineID)?.layers.first?.clips.first { $0.id == clipID })
         #expect(clip.transitionIn == zoom)
+    }
+
+    @Test func roundTripKeepsWhatFillsSpeedLines() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let t = project.timelines.firstIndex { $0.id == project.rootTimelineID }!
+        let video = try #require(project.clips.first).id
+        for fill in TransitionFill.allCases {
+            var options = TransitionKind.speedLines.defaultOptions
+            options.fill = fill
+            options.secondColor = TransitionColor(red: 0.25, green: 0.5, blue: 0.75)
+            options.gradientRun = .across
+            options.bulge = 0.5
+            options.matte = .clip(video)
+            options.set(.footageStart, to: 1.5, on: .speedLines)
+            let lines = ClipTransition(kind: .speedLines, duration: CMTime(value: 1, timescale: 1), options: options)
+            project.timelines[t].layers[0].clips[0].transitionIn = lines
+            try await ProjectStore.save(project, to: sandbox.packageURL)
+            let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+            let clip = try #require(loaded.project.timeline(id: project.rootTimelineID)?.layers.first?.clips.first { $0.id == clipID })
+            #expect(clip.transitionIn == lines)
+        }
+    }
+
+    /// Every number of every kind, and in the file only those set.
+    @Test func roundTripKeepsEveryNumberSetOnATransition() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let t = project.timelines.firstIndex { $0.id == project.rootTimelineID }!
+        for kind in TransitionKind.allCases where !kind.numbers.isEmpty {
+            var options = kind.defaultOptions
+            for number in kind.numbers {
+                options.set(number, to: kind.standard(number) == number.range.upperBound ? number.range.lowerBound : number.range.upperBound, on: kind)
+            }
+            let set = ClipTransition(kind: kind, duration: CMTime(value: 1, timescale: 1), options: options)
+            let plain = ClipTransition(kind: kind, duration: CMTime(value: 1, timescale: 1))
+            project.timelines[t].layers[0].clips[0].transitionIn = set
+            project.timelines[t].layers[0].clips[0].transitionOut = plain
+            try await ProjectStore.save(project, to: sandbox.packageURL)
+            let json = try String(contentsOf: sandbox.projectJSON, encoding: .utf8)
+            #expect(json.components(separatedBy: "\"settings\"").count == 2, "\(kind)")
+            let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter)
+            let clip = try #require(loaded.project.timeline(id: project.rootTimelineID)?.layers.first?.clips.first { $0.id == clipID })
+            #expect(clip.transitionIn == set, "\(kind)")
+            #expect(clip.transitionOut == plain, "\(kind)")
+        }
     }
 
     @Test func transitionsSavedBeforeDirectionsWereSettingsKeepTheirDirection() async throws {
@@ -2254,6 +2324,55 @@ extension ProjectStoreTests {
         let open = try #require(loaded.clipAndLayer(shape.clipID, in: timelineID)?.clip.effects.first?.control(.path))
         #expect(!open.closed)
         #expect(open.freePath(at: .zero).vertices == path.vertices)
+    }
+
+    /// Keyframes with points of their own keep them, and one matched by shape
+    /// that it is; those of a path from before go on jumping, as Hold.
+    @Test func roundTripKeepsAKeyframesOwnPoints() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanUp() }
+        var (project, clipID, _) = sandbox.makeProject()
+        let timelineID = project.rootTimelineID
+        let points = [CGPoint(x: -20, y: -10), CGPoint(x: 20, y: -10), CGPoint(x: 30, y: 20), CGPoint(x: 0, y: 30)]
+        let four = FreePath(vertices: points.map { .init($0) }, closed: true)
+        let three = FreePath(vertices: points.dropLast().map { .init($0) }, closed: true)
+        let later = CMTime(value: 1, timescale: 1)
+        var masks: [UUID] = []
+        for _ in 0..<3 {
+            let added = project.addEffect(.pathMask, toClip: clipID, in: timelineID)
+            masks.append(try #require(added))
+        }
+        for (index, id) in masks.enumerated() {
+            project.editEffect(id, ofClip: clipID, in: timelineID) { effect in
+                effect.changeControl(.maskRotation) { $0.number.value = ComponentValue(values: [Double(index)]) }
+                effect.changeControl(.path) { control in
+                    control.number.setAnimated(true, at: .zero)
+                    control.setPath(four, at: .zero)
+                    switch index {
+                    case 0:
+                        control.setPath(four, at: later)
+                        control.removePoints([1], at: later)
+                    case 1: control.redrawPath(three, at: later)
+                    default: control.number.set(ComponentValue(values: three.values), at: later)
+                    }
+                }
+            }
+        }
+        try await ProjectStore.save(project, to: sandbox.packageURL)
+        let loaded = try await ProjectStore.load(from: sandbox.packageURL, importMedia: Sandbox.stubImporter).project
+        func effect(_ index: Int, of project: EditingProject) throws -> Effect {
+            try #require(project.clipAndLayer(clipID, in: timelineID)?.clip.effect(id: masks[index]))
+        }
+        for index in 0..<2 {
+            let read = try effect(index, of: loaded), saved = try effect(index, of: project)
+            #expect(read.control(.path)?.number.keyframes == saved.control(.path)?.number.keyframes)
+            #expect(read.maskPlacement(at: .zero).rotation == Double(index))
+            let ids = read.control(.path)?.number.keyframes.last?.value.points?.ids
+            #expect(ids?.count == (index == 0 ? 3 : 0))
+        }
+        let old = try #require(effect(2, of: loaded).control(.path))
+        #expect(old.number.keyframes.map(\.hold) == [true, false])
+        #expect(old.freePath(at: CMTime(value: 1, timescale: 2)).vertices.count == 4)
     }
 
     @Test func roundTripKeepsASubjectMasksFixes() async throws {

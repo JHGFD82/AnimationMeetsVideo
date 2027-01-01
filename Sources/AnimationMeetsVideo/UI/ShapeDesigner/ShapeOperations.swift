@@ -165,8 +165,8 @@ struct ShapePoints: View {
                     Button("Cut at Point") {
                         guard let index = points.first else { return }
                         clearPoints(of: shape.id)
-                        actions.edit("Cut Path") { effects, _ in
-                            let second = effects.cutPath(shape.id, at: index)
+                        actions.edit("Cut Path") { effects, time in
+                            let second = effects.cutPath(shape.id, at: index, time: time)
                             return [second ?? shape.id]
                         }
                     }
@@ -210,9 +210,9 @@ struct ShapePoints: View {
         return HStack(spacing: Design.Space.close) {
             Button(points.isEmpty ? "Round All Corners" : corners.count == 1 ? "Round Corner" : "Round Corners") {
                 clearPoints(of: id)
-                actions.edit("Round Corners") { effects, _ in
+                actions.edit("Round Corners") { effects, time in
                     guard let index = effects.index(of: id) else { return [] }
-                    effects[index].changeControl(.path) { $0.mapPath { $0.roundCorners(corners, radius: radius) } }
+                    effects[index].changeControl(.path) { $0.mapPath(points: corners, at: time) { $0.roundCorners($1, radius: radius) } }
                     return [id]
                 }
             }

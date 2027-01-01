@@ -56,20 +56,17 @@ struct ShapeAssetActions {
     /// Opens one in its designer, for a double-click. Without it that adds
     /// one, or does nothing where it can be dragged in.
     var design: ((PlacedShape) -> Void)?
-    /// Makes one like it.
-    var duplicate: ((PlacedShape) -> Void)?
-    /// Lists where it and its copies are.
+    /// Lists where it is.
     var findAll: ((PlacedShape) -> Void)?
-    /// Deletes it and its copies, once agreed to.
+    /// Deletes it, once agreed to.
     var delete: ((PlacedShape) -> Void)?
 }
 
 /// The project's shapes and text at the end of the browser's Assets tab, a
 /// tile each: double-clicked one opens in its designer, on the timeline it
 /// is on. Its menu and Return put a copy at the playhead of the timeline or
-/// pattern in front, and a drag puts one where it is dropped. A copy on a
-/// timeline is its own, and one in a pattern follows what it came from
-/// (`EditingProject.followShapes`).
+/// pattern in front, and a drag puts one where it is dropped. A copy is a
+/// shape of its own, with a tile of its own.
 struct ShapeAssets: View {
     let timelineID: UUID
     let width: CGFloat
@@ -212,7 +209,6 @@ private struct ShapeAssetTile: View, Equatable {
         .contextMenu {
             if actions.design != nil { Button("\(designer.name)…", action: open) }
             Button(actions.addName) { actions.add(shape) }
-            if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
             if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
             if let delete = actions.delete {
                 Divider()
@@ -231,7 +227,6 @@ private struct ShapeAssetTile: View, Equatable {
                 Button("Skim Forward") { skim?.skim(skimTarget, by: 1) }
                 Button("Skim Back") { skim?.skim(skimTarget, by: -1) }
             }
-            if let duplicate = actions.duplicate { Button("Duplicate") { duplicate(shape) } }
             if let findAll = actions.findAll { Button("Find All") { findAll(shape) } }
             if let delete = actions.delete { Button("Delete \(shape.type.noun)") { delete(shape) } }
         }

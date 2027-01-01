@@ -22,6 +22,7 @@ extension EventMonitoring {
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.isInDraftCard = context.environment.isInDraftCard
+        view.isInWindowPopover = context.environment.isInWindowPopover
         update(view)
     }
 
@@ -47,6 +48,9 @@ class EventMonitorView: NSView {
     /// Whether it is in a draft card, whose input stays its own while the
     /// rest of the window has none.
     final var isInDraftCard = false
+    /// Whether it is in a popover drawn in the window, whose pointer is its
+    /// own (`WindowInputBlock.isCovered`).
+    final var isInWindowPopover = false
 
     /// Whether it listens at all.
     final var isListening = true {

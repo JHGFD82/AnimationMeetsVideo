@@ -220,12 +220,11 @@ extension [Effect] {
             guard self[index].enabled, let control = self[index].control(.path),
                   let matrix = StackFolding.placement(after: index, effects: stack, anchorPoint: anchorPoint, at: time, center: center)
             else { return nil }
-            let origin = stack[index].pathOrigin(at: time, center: center)
             var path = control.freePath(at: time)
             guard !path.isEmpty else { return nil }
             let ids = self[index].pathPointIDs(count: path.vertices.count)
             for i in path.vertices.indices { path.vertices[i].id = ids[i] }
-            return (self[index], path, CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(matrix))
+            return (self[index], path, stack[index].pathToFrame(path, at: time, center: center).concatenating(matrix))
         }
     }
 
@@ -252,7 +251,10 @@ extension PatternPlane {
         for (effect, path, toFrame) in effects.placedPaths(in: self, anchorPoint: anchorPoint, at: time, center: center) {
             let drawn = path.applying(toFrame)
             others[effect.id] = OtherPath(
-                clipID: clipID, drawn: drawn, joined: drawn, joins: effect.control(.path)?.joins ?? [], toFrame: toFrame, sourceTime: time, isShown: isShown
+                clipID: clipID, drawn: drawn, joined: drawn, joins: effect.control(.path)?.joins ?? [], toFrame: toFrame, sourceTime: time,
+                // One whose keyframes have points of their own has none that
+                // is there throughout to be joined to.
+                isShown: isShown && effect.control(.path)?.hasOwnPoints != true
             )
         }
     }
@@ -387,9 +389,24 @@ private extension FreePath.Vertex {
 
 extension EditingProject {
     /// Makes the clip of `context` into `edited`, with what its Joins take
-    /// along in other paths.
+    /// along in other paths. Where a method drives a control changed, what
+    /// it starts from is moved instead, and it makes its keyframes again
+    /// (`TimelineClip.draggedBases`).
     mutating func editHandledClip(_ context: HandleContext, to edited: TimelineClip, in timelineID: UUID, _ change: (inout TimelineClip) -> Void) {
-        editHandledClip(context.clip.id, in: timelineID, change)
+        let bases = context.clip.draggedBases(to: edited, at: context.sourceTime)
+        editHandledClip(context.clip.id, in: timelineID) { clip in
+            change(&clip)
+            for effect in context.clip.effects where bases[effect.id] != nil {
+                // Its keyframes and its print of them, as they went
+                // together, so that they don't pass for changed by hand.
+                guard let target = effect.keyframing?.target, let number = context.clip.number(of: target),
+                      let index = clip.effects.index(of: effect.id)
+                else { continue }
+                clip.setNumber(number, of: target)
+                clip.effects[index].keyframing = effect.keyframing
+            }
+        }
+        for (effectID, base) in bases { setKeyframingBase(base, ofEffect: effectID, onClip: context.clip.id, in: timelineID) }
         carry(context.carries(to: edited), in: timelineID)
     }
 

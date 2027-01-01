@@ -45,16 +45,36 @@ struct InkTrace: Sendable {
     /// How much darker than both sides of it each pixel is
     /// (`InkSnap.Lines.ink`, with lines as wide as asked).
     let ink: [UInt8]
-    /// The widest line looked for, in pixels of a frame 1080 high.
-    let lineWidth: Double
+    /// What counts as a line, as the person set it.
+    let tuning: Tuning
+
+    struct Tuning: Equatable, Sendable {
+        /// The widest line looked for, in pixels of a frame 1080 high.
+        var lineWidth = InkTrace.defaultLineWidth
+        /// How faint a line may be and still count, 0...1.
+        var sensitivity = InkTrace.defaultSensitivity
+
+        /// The strength under which a line is no surer than noise: 36 in
+        /// the middle, 10 at the most sensitive (a step of 20 between two
+        /// dark colors) and 130 at the least (black ink alone).
+        var faintest: Int { Int((36 * pow(3.6, 1 - 2 * min(1, max(0, sensitivity)))).rounded()) }
+    }
+
+    private var lineWidth: Double { tuning.lineWidth }
 
     /// The widest line found by default, in pixels of a frame 1080 high.
     static let defaultLineWidth = 8.0
+    static let defaultSensitivity = 0.5
 
     init(_ picture: SubjectPicture, lineWidth: Double = InkTrace.defaultLineWidth) {
+        self.init(picture, tuning: Tuning(lineWidth: lineWidth))
+    }
+
+    init(_ picture: SubjectPicture, tuning: Tuning) {
         width = picture.width
         height = picture.height
-        self.lineWidth = lineWidth
+        self.tuning = tuning
+        let lineWidth = tuning.lineWidth, faintest = tuning.faintest
         let width = width, height = height, count = width * height
         func filtered(_ plane: [UInt8], _ reach: Int, highest: Bool) -> [UInt8] {
             highest ? PlaneFilter.highest(plane, width: width, height: height, reach: reach)
@@ -90,7 +110,7 @@ struct InkTrace: Sendable {
         let strongest = filtered(strength, picture.scaled(10), highest: true)
         var line = [UInt8](repeating: 0, count: count)
         for i in 0..<count {
-            line[i] = UInt8(min(255, Int(strength[i]) * 255 / max(Self.faintest, Int(strongest[i]) * 3 / 4)))
+            line[i] = UInt8(min(255, Int(strength[i]) * 255 / max(faintest, Int(strongest[i]) * 3 / 4)))
         }
         // The frame's edge ends whatever runs past it, so it is as good as
         // a line.
@@ -105,9 +125,6 @@ struct InkTrace: Sendable {
         self.ink = ink
         self.line = line
     }
-
-    /// The strength under which a line is no surer than noise.
-    private static let faintest = 36
 
     /// What a step onto a pixel costs, by how much of a line it is, in
     /// units of going along a sure one.
@@ -185,10 +202,27 @@ struct InkTrace: Sendable {
         return way(of: following, toward: end.point)?.points
     }
 
+    /// What counts as a line, white, on nothing: for the viewer to show.
+    func linesImage() -> CGImage? {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for i in 0..<(width * height) where line[i] >= Self.sure {
+            for channel in 0..<4 { pixels[i * 4 + channel] = 255 }
+        }
+        guard let data = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil,
+            shouldInterpolate: true, intent: .defaultIntent
+        )
+    }
+
+    /// How much of a line a pixel is to be counted on one.
+    static let sure: UInt8 = 110
+
     /// The share of `points` on a line.
     func share(of points: [SIMD2<Int32>]) -> Double {
         guard !points.isEmpty else { return 0 }
-        return Double(points.reduce(0) { $0 + (line[Int($1.y) * width + Int($1.x)] >= 110 ? 1 : 0) }) / Double(points.count)
+        return Double(points.reduce(0) { $0 + (line[Int($1.y) * width + Int($1.x)] >= Self.sure ? 1 : 0) }) / Double(points.count)
     }
 
     /// A place the way passes within `radius` of.
@@ -217,8 +251,27 @@ struct InkTrace: Sendable {
             known[key] = radius
             return Station(point: points[k], radius: radius)
         }
-        if fixedStart { found[0] = Station(point: held(first), radius: Self.fixedRadius) }
+        if fixedStart {
+            found[0] = Station(point: held(first), radius: Self.fixedRadius)
+            taper(&found, to: found[0].point)
+        }
         return found
+    }
+
+    /// Near a point fixed off any line the way keeps closer to the
+    /// pointer's own, the nearer the point the closer: it goes over to the
+    /// point, rather than along a line beside it, out to the point and back.
+    private func taper(_ stations: inout [Station], to point: CGPoint) {
+        guard !isOnLine(point) else { return }
+        for k in stations.indices {
+            let away = hypot(Double(stations[k].point.x - point.x), Double(stations[k].point.y - point.y))
+            stations[k].radius = min(stations[k].radius, max(Self.fixedRadius, away * 0.6))
+        }
+    }
+
+    func isOnLine(_ point: CGPoint) -> Bool {
+        let x = Int(point.x), y = Int(point.y)
+        return x >= 0 && y >= 0 && x < width && y < height && line[y * width + x] >= Self.sure
     }
 
     /// The smallest the brush is made.
@@ -310,6 +363,7 @@ struct InkTrace: Sendable {
         var stations = stations(along: brushed([from] + moved, reach: reach) + [to], reach: reach, fixedStart: true, known: &known)
         if stations.count < 2 { stations.append(Station(point: held(to), radius: Self.fixedRadius)) }
         stations[stations.count - 1] = Station(point: held(to), radius: Self.fixedRadius)
+        taper(&stations, to: held(to))
         var following = Following(reach: reach)
         guard follow(&following, through: stations) else { return nil }
         return way(of: following, toward: held(to))?.points

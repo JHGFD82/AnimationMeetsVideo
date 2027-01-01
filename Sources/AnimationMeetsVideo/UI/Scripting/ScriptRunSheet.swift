@@ -23,6 +23,7 @@ struct ScriptRunSheet: View {
             .accessibilityElement(children: .combine)
         } actions: {
             Button("Stop", action: onStop)
+                .help("Stop the script; it changes nothing")
                 .keyboardShortcut(.cancelAction)
                 .accessibilityHint("Stops the script; it changes nothing")
             // Command-Period too, as Stop answers to in a Mac app. Not

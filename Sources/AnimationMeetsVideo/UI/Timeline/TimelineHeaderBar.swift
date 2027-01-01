@@ -228,6 +228,7 @@ struct TimelineSettingsSheet: View {
                     }
                     .labelsHidden()
                     .frame(width: 180)
+                    .help("The colors the timeline is worked in and exported with")
                 }
                 SheetRow("Dithering") {
                     Toggle("Smooth gradients", isOn: $dithers)
@@ -244,6 +245,7 @@ struct TimelineSettingsSheet: View {
                         ColorPicker("Background color", selection: $background, supportsOpacity: false)
                             .labelsHidden()
                             .disabled(!hasBackground)
+                            .help("The color shown in the viewer where nothing is drawn")
                             .accessibilityLabel("Preview background color")
                     }
                 }

@@ -227,7 +227,8 @@ import Testing
         #expect(counts() == [4, 4])
         let removed = try req(try rig.click(CGPoint(x: 100, y: 100)))
         #expect(removed.name == "Remove Point")
-        #expect(counts() == [3, 3])
+        // From the playhead's keyframe alone.
+        #expect(counts() == [3, 4])
     }
 
     @Test func drawingCarriesOnFromEitherEnd() throws {

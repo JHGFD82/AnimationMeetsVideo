@@ -291,6 +291,20 @@ struct UISnapshots {
             .preferredColorScheme(.dark),
             "scene-splitter-popover", size: stage, settle: .seconds(1)
         )
+        // Moved and made as small as it goes: no arrow, and its controls fit.
+        try await SnapshotSupport.render(
+            ZStack(alignment: .topLeading) {
+                Design.viewerSurround
+                WindowPopover(
+                    title: "Scene Splitter", anchor: browser, edge: .trailing, size: CGSize(width: 680, height: 600), stage: stage, onClose: {},
+                    place: CGRect(x: 420, y: 200, width: 520, height: 452), onPlace: { _, _ in }
+                ) {
+                    SceneSplitterView(splitter: splitter)
+                }
+            }
+            .preferredColorScheme(.dark),
+            "scene-splitter-least", size: stage, settle: .seconds(1)
+        )
         splitter.drag(sensitivity: 0.95)
         try SnapshotSupport.render(SceneSplitterView(splitter: splitter), "scene-splitter-sensitivity", size: size)
         // Made larger, the picture takes the room and the strip stays at
@@ -616,8 +630,8 @@ struct UISnapshots {
     /// title and the actions.
     /// The track area zoomed in to 20 points a frame at 24 fps, over three
     /// beats at 123 bpm: the first on a frame, the other two between
-    /// frames, each washed over to the frame a cut on it would go to. A
-    /// clip's edge sits on the second beat's frame: the one before it,
+    /// frames, each line on the frame a cut on it goes to, washed over to
+    /// the beat, and its triangle upright there. A clip's edge sits on the second beat's frame: the one before it,
     /// though the next is nearer.
     @Test func timelineFrameGrid() throws {
         let rulerHeight: CGFloat = 30, height: CGFloat = 200, width: CGFloat = 640
@@ -1532,6 +1546,94 @@ struct UISnapshots {
         )
     }
 
+    /// Speed Lines by each of its fills, at the inspector's width.
+    @Test func speedLinesSettings() throws {
+        let video = MediaClip(
+            name: "Episode 4.mov", kind: .video, url: URL(filePath: "/nonexistent/e4.mov"), duration: CMTime(value: 90, timescale: 1),
+            frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        let view = HStack(alignment: .top, spacing: 0) {
+            ForEach(TransitionFill.allCases) { fill in
+                let options = {
+                    var options = TransitionKind.speedLines.defaultOptions
+                    options.fill = fill
+                    options.gradientRun = .across
+                    if fill == .footage { options.matte = .clip(video.id) }
+                    options.set(.footageStart, to: 12.5, on: .speedLines)
+                    return options
+                }()
+                TransitionSettingsControls(
+                    transition: ClipTransition(kind: .speedLines, duration: CMTime(value: 1, timescale: 1), options: options), videos: [video]
+                ) { _ in }.padding().frame(width: 300)
+            }
+        }
+        try SnapshotSupport.render(view.background(Design.Surface.base.color), "speed-lines-settings", size: CGSize(width: 1200, height: 420))
+    }
+
+    /// Glitch, with every option it has, at the inspector's width.
+    @Test func glitchSettings() throws {
+        var options = TransitionKind.glitch.defaultOptions
+        options.set(.noise, to: 0.3, on: .glitch)
+        options.set(.seed, to: 42, on: .glitch)
+        try SnapshotSupport.render(
+            TransitionSettingsControls(transition: ClipTransition(kind: .glitch, duration: CMTime(value: 1, timescale: 1), options: options), videos: []) { _ in }
+                .padding().background(Design.Surface.base.color),
+            "glitch-settings", size: CGSize(width: 300, height: 520)
+        )
+    }
+
+    /// Transitions with options set, across, as they go: what their options
+    /// and the newer kinds look like. Two sheets.
+    @Test func transitionOptionSheets() throws {
+        typealias Row = (name: String, kind: TransitionKind, change: (inout TransitionOptions) -> Void)
+        func with(_ kind: TransitionKind, _ numbers: [TransitionNumber: Double], _ change: @escaping (inout TransitionOptions) -> Void = { _ in }) -> Row {
+            (numbers.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.name) \($0.key.text($0.value))" }.joined(separator: ", "), kind, { options in
+                for (number, value) in numbers { options.set(number, to: value, on: kind) }
+                change(&options)
+            })
+        }
+        let corner = CGPoint(x: 0.2, y: 0.25)
+        let kinds: [Row] = [
+            with(.zoom, [:]) { $0.center = corner }, with(.zoom, [.turns: 0.5, .overshoot: 1, .fade: 0]) { $0.center = corner },
+            with(.zoom, [.blur: 1, .beforeZoom: 1]) { $0.center = corner }, with(.spin, [.turns: 2, .fade: 0]) { $0.center = corner },
+            with(.wipe, [.tilt: 30, .softness: 0.4]), with(.wipe, [.tilt: -20, .border: 1]) { $0.color = .white },
+            with(.iris, [.turns: 0.25]) { $0.shape = .star }, with(.iris, [.softness: 0.6]) { $0.shape = .heart }, with(.iris, [.reversed: 1]) { $0.shape = .hexagon },
+            with(.clockWipe, [.hands: 3, .softness: 0.3]), with(.blinds, [.stagger: 1, .softness: 0.5]), with(.grid, [.cellFade: 0.1]) { $0.order = .center },
+            with(.matteWipe, [.grain: 0.9, .softness: 0.3, .seed: 3]), with(.halftone, [:]), with(.halftone, [.stagger: 1]) { $0.direction = .down },
+        ]
+        let more: [Row] = [
+            with(.whipPan, [:]), with(.slices, [:]), with(.doors, [:]), with(.doors, [.reversed: 1, .depth: 1]) { $0.direction = .up }, with(.speedLines, [:]),
+            with(.speedLines, [.blur: 1]) { $0.bulge = 1 }, with(.speedLines, [:]) { $0.fill = .otherPicture },
+            with(.speedLines, [:]) { $0.fill = .gradient; $0.color = TransitionColor(red: 1, green: 0.9, blue: 0.2); $0.secondColor = TransitionColor(red: 0.9, green: 0.1, blue: 0.4) },
+            with(.speedLines, [.gradientAngle: 30]) { $0.fill = .gradient; $0.gradientRun = .across; $0.color = TransitionColor(red: 0.1, green: 0.8, blue: 1) },
+            with(.lightLeak, [:]), with(.cube, [.depth: 1, .pullBack: 0.6]), with(.flip, [.pullBack: 1]) { $0.color = .white }, with(.pageCurl, [.curl: 1, .tilt: 30]),
+            with(.push, [.blur: 1]), with(.split, [.settle: 1]), with(.pixelate, [.hold: 0.6]),
+        ]
+        let glitches: [Row] = [
+            with(.glitch, [:]), with(.glitch, [.seed: 7]), with(.glitch, [.noise: 1]), with(.glitch, [.edges: 1, .tears: 0]), with(.glitch, [.wobble: 1, .tears: 0]),
+            with(.glitch, [.blocks: 40]), with(.glitch, [.scanLines: 1, .colorCrush: 0.9]), with(.glitch, [.roll: 1]), with(.glitch, [.colorSplit: 1, .splitAngle: 60]),
+            with(.glitch, [.flash: 1]), with(.glitch, [.noise: 0.4, .edges: 0.8, .blocks: 25, .wobble: 0.5, .scanLines: 0.6, .colorCrush: 0.4, .roll: 0.6, .flash: 0.4]) { $0.amount = 1 },
+        ]
+        let samples = TransitionSamples.pair()
+        let steps = [0.12, 0.27, 0.42, 0.5, 0.58, 0.73, 0.88]
+        for (sheet, rows) in [("transition-options", kinds), ("transition-new-kinds", more), ("transition-glitch", glitches)] {
+            let view = VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    let options = { var options = row.kind.defaultOptions; row.change(&options); return options }()
+                    HStack(spacing: 6) {
+                        Text("\(row.kind.name)\n\(row.name)").font(.system(size: 10)).foregroundStyle(.white).frame(width: 130, alignment: .leading)
+                        ForEach(steps, id: \.self) { step in
+                            let picture = TransitionPreview.picture(row.kind, options, at: .leading, progress: step, of: samples)
+                            if let image = picture.image { Image(decorative: image, scale: 1) }
+                        }
+                    }
+                }
+            }
+            .padding(8).background(.black)
+            try SnapshotSupport.render(view, sheet, size: CGSize(width: 1440, height: CGFloat(rows.count) * 106 + 16))
+        }
+    }
+
     /// The inspector for a clip of a PDF with three pages, its Page at 2.
     @Test func pageInspector() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "amv-page-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -2241,6 +2343,26 @@ struct UISnapshots {
         )
     }
 
+    /// The Tool Options of each tool that has any.
+    @Test func toolOptions() throws {
+        let kinds: [ViewerTool] = [.trace, .pen, .lasso, .marquee, .shape, .brush]
+        try SnapshotSupport.render(
+            HStack(alignment: .top, spacing: 12) {
+                ForEach([[kinds[0]], [kinds[1], kinds[2]], [kinds[3], kinds[4], kinds[5]]], id: \.self) { column in
+                    VStack(spacing: 12) {
+                        ForEach(column, id: \.self) { tool in
+                            let state = ViewerCanvasState()
+                            ViewerToolSettings(state: state).onAppear { state.pick(tool) }
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .background(Design.Surface.base.color),
+            "tool-options", size: CGSize(width: 980, height: 460)
+        )
+    }
+
     /// Trace over a drawn figure: an outline traced most of the way, the
     /// rest found and dashed; one carried from another drawing that isn't
     /// sure; and the mask's own once it is kept.
@@ -2443,7 +2565,7 @@ struct UISnapshots {
         var pictures: [PatternArrangement: NSImage] = [:]
         for layout in PatternArrangement.offered {
             let picture = await PatternLayoutGallery.picture(of: id, as: layout, in: project, at: .zero)
-            pictures[layout] = try #require(picture, "\(layout.name)")
+            pictures[layout] = picture
         }
         let timeline = try #require(project.timeline(id: id))
         try SnapshotSupport.render(
@@ -2485,7 +2607,7 @@ struct UISnapshots {
         var pictures: [PatternPalette: NSImage] = [:]
         for palette in PatternPalette.allCases {
             let picture = await PatternPaletteGallery.picture(of: id, in: palette, project, at: .zero)
-            pictures[palette] = try #require(picture)
+            pictures[palette] = picture
         }
         let timeline = try #require(project.timeline(id: id))
         try SnapshotSupport.render(
@@ -2807,6 +2929,9 @@ struct UISnapshots {
         let region = project.addMaskPart(box, to: mask, ofClip: placed.clipID, in: id)
         project.addMaskPart(luma, to: mask, within: region, ofClip: placed.clipID, in: id)
         project.addMaskPart(.pathMask, .subtract, to: mask, ofClip: placed.clipID, in: id)
+        // Outside it, for the row that brings them in.
+        project.addEffect(.pathMask, toClip: placed.clipID, in: id)
+        project.addEffect(.pathMask, toClip: placed.clipID, in: id)
         project.redrawShape(of: try #require(region), at: CMTime(value: 24, timescale: 24), ofClip: placed.clipID, in: id)
         let selection = TimelineSelection(timelineID: id, layerID: placed.layerID, timelineClipID: placed.clipID)
         let state = EffectsPanelState()
@@ -2816,7 +2941,7 @@ struct UISnapshots {
         hud.update(project: project)
         let playhead = PlayheadState(time: .zero)
         hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, _ in
-            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead) {
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, canvas: ViewerCanvasState(), playhead: playhead) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: selection, playhead: playhead, state: state,
                     onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
@@ -2833,6 +2958,44 @@ struct UISnapshots {
         try SnapshotSupport.render(editor, "mask-designer-card", size: CGSize(width: 1500, height: 900))
         // As narrow as the window gets.
         try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-card-narrow", size: CGSize(width: 1100, height: 490))
+    }
+
+    /// The Mask Designer on a mask with nothing in it: the ways to start
+    /// one, Lasso picked; and at the card's least height, as narrow as the
+    /// window gets.
+    @Test func maskDesignerStart() throws {
+        var project = EditingProject.empty
+        let id = project.rootTimelineID
+        let added = project.addShapeLayer(.rectangle, to: id)
+        let placed = try #require(added)
+        let made = project.addEffect(.combinedMask, toClip: placed.clipID, in: id)
+        let mask = try #require(made)
+        let state = EffectsPanelState(), canvas = ViewerCanvasState()
+        state.select(effect: mask)
+        canvas.tool = .lasso
+        let hud = KeyframeGraphHUDs()
+        hud.update(project: project)
+        hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: placed.clipID), mask: mask) { design, _ in
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, canvas: canvas, playhead: PlayheadState(time: .zero)) { EmptyView() }
+        }
+        defer { hud.closeAll() }
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-start", size: CGSize(width: 1400, height: 490))
+        try SnapshotSupport.render(DraftCardStage(card: hud.designerCard), "mask-designer-start-least", size: CGSize(width: 1100, height: 370))
+    }
+
+    /// The row that adds a part, with a tool that draws picked: how the next
+    /// shape joins, and after Redraw; as wide as the least window, and less.
+    @Test func maskAddBar() throws {
+        let canvas = ViewerCanvasState()
+        canvas.designing = ViewerDesigning(mask: PenTool.DesignedMask(clipID: UUID(), maskID: UUID()))
+        canvas.pick(.lasso)
+        let rows = VStack(spacing: 0) {
+            MaskAddBar(canvas: canvas, redrawing: nil) { _ in }
+            MaskAddBar(canvas: canvas, redrawing: "Path Mask") { _ in }
+        }
+        .rail(.raised)
+        try SnapshotSupport.render(rows, "mask-add-bar", size: CGSize(width: 1084, height: 64))
+        try SnapshotSupport.render(rows, "mask-add-bar-narrow", size: CGSize(width: 760, height: 64))
     }
 
     /// The Mask Designer on footage, its strip of the shot's drawings found:
@@ -2860,7 +3023,7 @@ struct UISnapshots {
         hud.update(project: project)
         let playhead = PlayheadState(time: .zero)
         hud.showMaskDesigner(KeyframeDesignerKey(timelineID: id, clipID: fixture.clipID), mask: mask) { design, _ in
-            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, playhead: playhead) {
+            MaskDesigner(hud: hud, design: design, timelineID: id, effects: state, canvas: ViewerCanvasState(), playhead: playhead) {
                 EffectsPanel(
                     project: .constant(project), timelineID: id, selection: fixture.selection, playhead: playhead, state: state,
                     onSeek: { _ in }, onSelectTransition: { _ in }, onlyEffect: design.maskID
@@ -4250,6 +4413,60 @@ struct UISnapshots {
         )
     }
 
+    /// Show Matches: on a path's second keyframe, a shape of six points over
+    /// the four of the first, fainter, with a line from each point to where
+    /// it comes from; and beside it the words shown where there is none.
+    @Test func pathMatches() throws {
+        let drawn = try halfDrawnPath()
+        var project = drawn.project
+        let timelineID = project.rootTimelineID
+        let later = CMTime(value: 1, timescale: 1)
+        project.editEffect(drawn.effectID, ofClip: drawn.clipID, in: timelineID) { effect in
+            effect.changeControl(.path) { control in
+                control.number.setAnimated(true, at: .zero)
+                control.setPath(FreePath(vertices: [
+                    .init(CGPoint(x: -500, y: -250)), .init(CGPoint(x: 100, y: -300)), .init(CGPoint(x: 150, y: 250)), .init(CGPoint(x: -450, y: 200)),
+                ], closed: true), at: .zero)
+                control.redrawPath(FreePath(vertices: [
+                    .init(CGPoint(x: 520, y: 300)), .init(CGPoint(x: 100, y: 330)), .init(CGPoint(x: -150, y: 220)),
+                    .init(CGPoint(x: -200, y: -200)), .init(CGPoint(x: 150, y: -380)), .init(CGPoint(x: 480, y: -200)),
+                ], closed: true), at: later)
+            }
+        }
+        let frameSize = try #require(project.timeline(id: timelineID)).frameSize
+        func canvas(at time: CMTime) -> some View {
+            let state = ViewerCanvasState(), effects = EffectsPanelState()
+            effects.select(effect: drawn.effectID)
+            state.tool = .pen
+            state.showsMatches = true
+            state.pen.target = PenTarget(clipID: drawn.clipID, effectID: drawn.effectID)
+            state.pen.ended = true
+            state.picked = PathHandles.Part.vertex(4).handle
+            return ZStack {
+                Color(white: 0.35)
+                ViewerCanvas(
+                    framing: ViewerFraming(fitMargin: 0), frameSize: frameSize, playback: PlaybackModel(),
+                    handles: ViewerHandlesSource(
+                        project: .constant(project), timelineID: timelineID,
+                        selection: TimelineSelection(timelineID: timelineID, layerID: drawn.layerID, timelineClipID: drawn.clipID),
+                        effectsState: effects, playhead: PlayheadState(time: time), state: state
+                    )
+                )
+            }
+            .frame(width: 640, height: 360)
+            .clipped()
+        }
+        try SnapshotSupport.render(
+            HStack(spacing: 4) {
+                canvas(at: later)
+                canvas(at: .zero)
+            }
+            .environment(ProjectState(project))
+            .preferredColorScheme(.dark),
+            "path-matches", size: CGSize(width: 1284, height: 360)
+        )
+    }
+
     /// The effects panel with a Path Mask on a shape clip: with no path
     /// yet (its row asks for one and offers Draw with Pen), and with a
     /// closed path of four points (Edit with Pen), its Feather, Expand,
@@ -4995,6 +5212,26 @@ struct UISnapshots {
             ),
             "keyframe-designer", size: CGSize(width: 900, height: 520)
         )
+        // What the wiggle starts from, a move, with the wiggle behind it.
+        var moved = project
+        let baseKey = ParameterKey(
+            timelineID: timelineID, parameter: .control(.position, clipID: shape.clipID, effectID: transformID, controlID: position.id), isBase: true
+        )
+        moved.editComponents(of: baseKey) { base in
+            base.toggleKeyframe(at: .zero)
+            base.toggleKeyframe(at: CMTime(value: 3, timescale: 1))
+            base.set(ComponentValue(values: [60, -20]), at: CMTime(value: 3, timescale: 1))
+        }
+        hud.update(project: moved)
+        let onBase = KeyframeDesignerFocus(target: target)
+        onBase.showsBase = true
+        try SnapshotSupport.render(
+            KeyframeDesigner(
+                hud: hud, key: KeyframeDesignerKey(timelineID: timelineID, clipID: shape.clipID), focus: onBase, input: GraphInput()
+            ),
+            "keyframe-designer-base", size: CGSize(width: 900, height: 520)
+        )
+        hud.update(project: project)
         // In its card along the bottom of the editor, which is dimmed.
         hud.showDesigner(KeyframeDesignerKey(timelineID: timelineID, clipID: shape.clipID), target: target)
         defer { hud.closeAll() }
@@ -5565,12 +5802,17 @@ struct UISnapshots {
     @Test func refusalNotice() throws {
         let notice = RefusalNotice()
         notice.tell("Select a clip on the timeline to add Glow to.")
-        let view = RefusalNoticeView(notice: notice, onlyInKeyWindow: false)
+        let done = RefusalNotice()
+        done.report("Mask snapped to the lines of the layers below. 82% of the outline is on them; the rest is as you drew it.")
+        let view = VStack(spacing: Design.Space.group) {
+            RefusalNoticeView(notice: notice, onlyInKeyWindow: false)
+            RefusalNoticeView(notice: done, onlyInKeyWindow: false)
+        }
             .padding(Design.Space.sheet)
-            .frame(width: 520, height: 120, alignment: .top)
+            .frame(width: 520, height: 180, alignment: .top)
             .background(Design.Surface.base.color)
             .preferredColorScheme(.dark)
-        try SnapshotSupport.render(view, "refusal-notice", size: CGSize(width: 520, height: 120))
+        try SnapshotSupport.render(view, "refusal-notice", size: CGSize(width: 520, height: 180))
     }
 
     /// A Subject Mask's section in the effects panel, three ways: its

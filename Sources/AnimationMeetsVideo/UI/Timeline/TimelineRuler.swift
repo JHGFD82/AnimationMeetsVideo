@@ -161,10 +161,11 @@ struct RulerTicks: Equatable {
 /// 4th… measure, and detected beats, which have no measures, every 2nd,
 /// 4th… beat.
 ///
-/// A beat between two frames has a triangle for its tick: upright on the
-/// beat, its slope running down to a point on the frame it goes on, so it
-/// leans the way a cut snapped to the beat goes (`tickShape`). A beat on a
-/// frame, or nearer one than a point, keeps its straight tick.
+/// Each stands on the frame a cut snapped to it goes on, which is what an
+/// edit is lined up with. A beat between two frames has a triangle for its
+/// tick: upright on that frame, its slope running down to a point where the
+/// beat itself is (`tickShape`). A beat on a frame, or nearer one than a
+/// point, has a straight tick.
 struct BeatMarkerOverlay: View {
     let markers: [BeatMarker]
     let framing: BeatFraming
@@ -218,15 +219,36 @@ struct BeatMarkerOverlay: View {
     enum TickShape: Equatable {
         /// Straight up from the ruler's foot at `x`.
         case line(x: CGFloat)
-        /// Upright at `beatX`, its slope down to its point at `frameX`.
+        /// Upright at `frameX`, its slope down to its point at `beatX`.
         case triangle(beatX: CGFloat, frameX: CGFloat)
+
+        /// Where its upright is, and its line down through the layers.
+        var standsAt: CGFloat {
+            switch self {
+            case .line(let x): x
+            case .triangle(_, let frameX): frameX
+            }
+        }
+
+        /// The triangle, from its top at `top` to its foot at `foot`; nil
+        /// for a straight tick.
+        func wedge(from top: CGFloat, to foot: CGFloat) -> Path? {
+            guard case .triangle(let beatX, let frameX) = self else { return nil }
+            return Path { path in
+                path.move(to: CGPoint(x: frameX, y: top))
+                path.addLine(to: CGPoint(x: frameX, y: foot))
+                path.addLine(to: CGPoint(x: beatX, y: foot))
+                path.closeSubpath()
+            }
+        }
     }
 
     /// The tick for a beat at `beatX` that goes on the frame at `frameX`
     /// (nil when the beat is on one): a triangle once the frame is a point
-    /// or more away, narrower than that being only a thicker line.
+    /// or more away, narrower than that being only a thicker line. Either
+    /// stands on the frame.
     nonisolated static func tickShape(beatX: CGFloat, frameX: CGFloat?) -> TickShape {
-        guard let frameX, abs(frameX - beatX) >= 1 else { return .line(x: beatX) }
+        guard let frameX, abs(frameX - beatX) >= 1 else { return .line(x: frameX ?? beatX) }
         return .triangle(beatX: beatX, frameX: frameX)
     }
 
@@ -263,17 +285,13 @@ struct BeatMarkerOverlay: View {
             let frameX = FrameGridOverlay.frame(ofBeatAt: seconds, frameSeconds: frameSeconds, framing: framing)
                 .map(x)
             let top = rulerHeight - (marker.isDownbeat ? 14 : 9)
+            let shape = Self.tickShape(beatX: beatX, frameX: frameX)
             func add(tick: inout Path, line: inout Path, wedge: inout Path) {
-                tick.move(to: CGPoint(x: beatX, y: top))
-                tick.addLine(to: CGPoint(x: beatX, y: rulerHeight))
-                if case .triangle(let beatX, let frameX) = Self.tickShape(beatX: beatX, frameX: frameX) {
-                    wedge.move(to: CGPoint(x: beatX, y: top))
-                    wedge.addLine(to: CGPoint(x: beatX, y: rulerHeight))
-                    wedge.addLine(to: CGPoint(x: frameX, y: rulerHeight))
-                    wedge.closeSubpath()
-                }
-                line.move(to: CGPoint(x: beatX, y: rulerHeight))
-                line.addLine(to: CGPoint(x: beatX, y: height))
+                tick.move(to: CGPoint(x: shape.standsAt, y: top))
+                tick.addLine(to: CGPoint(x: shape.standsAt, y: rulerHeight))
+                if let triangle = shape.wedge(from: top, to: rulerHeight) { wedge.addPath(triangle) }
+                line.move(to: CGPoint(x: shape.standsAt, y: rulerHeight))
+                line.addLine(to: CGPoint(x: shape.standsAt, y: height))
             }
             if !marker.isConfirmed {
                 add(tick: &detectedTicks, line: &detectedLines, wedge: &detectedWedges)

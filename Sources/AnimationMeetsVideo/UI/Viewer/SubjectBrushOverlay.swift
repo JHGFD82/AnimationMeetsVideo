@@ -280,7 +280,7 @@ private struct BrushStrokes: View {
         Canvas { context, _ in draw(in: &context) }
             .decorative()
             .contentShape(Rectangle())
-            .gesture(paint)
+            .viewerPress(onChanged: { painting($0) }, onEnded: { _ in painted() }, onCancelled: { painted() })
             .onContinuousHover { phase in
                 if case .active(let location) = phase { pointer = location } else { pointer = nil }
             }
@@ -321,27 +321,25 @@ private struct BrushStrokes: View {
         context.stroke(sign, with: .color(Self.color(mode)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
     }
 
-    private var paint: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .local)
-            .onChanged { value in
-                guard canPaint || !stroke.isEmpty else { return }
-                if stroke.isEmpty {
-                    mode = startingMode()
-                    isPressed(true)
-                    stroke = [value.startLocation]
-                }
-                // Points closer than a point of the view add nothing.
-                if let last = stroke.last, hypot(value.location.x - last.x, value.location.y - last.y) >= 1 {
-                    stroke.append(value.location)
-                }
-                pointer = value.location
-            }
-            .onEnded { _ in
-                guard !stroke.isEmpty else { return }
-                let points = stroke, painted = mode
-                stroke = []
-                isPressed(false)
-                onStroke(points, painted)
-            }
+    private func painting(_ value: DragGesture.Value) {
+        guard canPaint || !stroke.isEmpty else { return }
+        if stroke.isEmpty {
+            mode = startingMode()
+            isPressed(true)
+            stroke = [value.startLocation]
+        }
+        // Points closer than a point of the view add nothing.
+        if let last = stroke.last, hypot(value.location.x - last.x, value.location.y - last.y) >= 1 {
+            stroke.append(value.location)
+        }
+        pointer = value.location
+    }
+
+    private func painted() {
+        guard !stroke.isEmpty else { return }
+        let points = stroke, painted = mode
+        stroke = []
+        isPressed(false)
+        onStroke(points, painted)
     }
 }

@@ -283,7 +283,7 @@ struct ControlKind: RawRepresentable, Hashable, Identifiable, Sendable {
 
     /// Whether a new control's axes are linked: a scale's are, a shape's or
     /// a mask's size, whose width is usually set on its own, isn't.
-    var linksByDefault: Bool { self == .scale || self == .contentsScale || self == .offsetScale }
+    var linksByDefault: Bool { self == .scale || self == .contentsScale || self == .offsetScale || self == .maskScale }
 
     /// Whether the control is a color: red, green, blue and alpha, 0...1,
     /// as the timeline's encoded values (as a transition's dip color is).
@@ -433,8 +433,19 @@ struct EffectControl: Identifiable, Equatable, Sendable {
     /// corner easing into the edge as an app icon's does, instead of a
     /// circular arc meeting it abruptly. Found in the control's menu.
     var squircle = false
-    /// For a path: whether it is closed. Not keyframed.
-    var closed = false
+    /// For a path: whether it is closed. Not keyframed; its keyframes that say
+    /// which their points are say it too, for blending them.
+    var closed = false {
+        didSet {
+            guard closed != oldValue, hasOwnPoints else { return }
+            let closed = closed
+            number.mapKeyframes { keyframe in
+                var value = keyframe.value
+                value.points?.closed = closed
+                return value
+            }
+        }
+    }
     /// For a Fill or Stroke color (`ControlKind.takesGradient`): how it
     /// paints a gradient, its numbers then the gradient's (`Gradient`);
     /// nil while it paints one color. Not keyframed. See docs/gradients.md.
@@ -929,6 +940,7 @@ extension EditingProject {
     /// What a parameter's graph editor is titled: "Video 1 · Volume" or
     /// "Interview · Transform 2 · Position".
     func parameterTitle(of key: ParameterKey) -> String {
+        if key.isBase { return "\(parameterTitle(of: ParameterKey(timelineID: key.timelineID, parameter: key.parameter))) Base" }
         guard let timeline = timeline(id: key.timelineID) else { return key.parameter.name }
         switch key.parameter {
         case .layerVolume(let layerID), .layerPan(let layerID):

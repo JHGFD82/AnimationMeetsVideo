@@ -10,6 +10,12 @@ enum TraceTool {
     static let reaches: ClosedRange<Double> = 6...80
     static let defaultReach = 24.0
 
+    /// How far a click moves onto a line, in points of the screen, so
+    /// zooming in places it as finely as it looks: none leaves every point
+    /// where it is clicked.
+    static let snaps: ClosedRange<Double> = 0...20
+    static let defaultSnap = 4.0
+
     static func held(_ reach: Double) -> Double {
         guard reach.isFinite else { return defaultReach }
         return reach.rounded().clamped(between: reaches.lowerBound, and: reaches.upperBound)
@@ -33,29 +39,32 @@ enum TraceTool {
         /// A place in the frame as the viewer shows it, in the picture that
         /// reaches the mask; nil under a Transform that scales it to nothing.
         func toPicture(_ point: CGPoint) -> CGPoint? {
-            located.toPath(point).map { CGPoint(x: $0.x + center.x, y: $0.y + center.y) }
+            located.toMask(point).map { CGPoint(x: $0.x + center.x, y: $0.y + center.y) }
         }
 
         /// A place in that picture, in the frame as the viewer shows it.
         func toFrame(_ point: CGPoint) -> CGPoint {
-            located.frame(CGPoint(x: point.x - center.x, y: point.y - center.y))
+            located.maskToFrame(CGPoint(x: point.x - center.x, y: point.y - center.y))
         }
 
         /// The mask's own path at the playhead, in the picture.
         var outline: FreePath? {
             guard located.path.encloses else { return nil }
-            return TraceTool.moved(located.path, by: CGVector(dx: center.x, dy: center.y))
+            return TraceTool.moved(located.placement.placing(located.path), by: CGVector(dx: center.x, dy: center.y))
         }
     }
 
     /// `aim`'s project with `outline`, in the picture's pixels, as the
     /// mask's shape at the playhead. Where the shape is keyframed that is a
-    /// hold keyframe: a new drawing is a new outline, not a blend.
+    /// hold keyframe: a new drawing is a new outline, not a blend, until it
+    /// is told to blend (`EditingProject.setShape`); its points are matched to
+    /// the drawing's before for that.
     /// `earlier` is when the drawing it was carried from is, which keeps
     /// the shape it had by a keyframe of its own.
     static func project(of aim: Aim, tracing outline: FreePath, from earlier: CMTime? = nil, timelineID: UUID) -> EditingProject {
         var project = aim.project
-        let path = moved(outline, by: CGVector(dx: -aim.center.x, dy: -aim.center.y))
+        let drawn = moved(outline, by: CGVector(dx: -aim.center.x, dy: -aim.center.y))
+        let path = aim.located.placement.unplacing(drawn) ?? drawn
         let time = aim.located.sourceTime
         project.editEffect(aim.target.effectID, ofClip: aim.target.clipID, in: timelineID) { effect in
             effect.changeControl(.path) { control in
@@ -66,7 +75,7 @@ enum TraceTool {
                     if control.number.keyframe(at: earlier) == nil { control.number.toggleKeyframe(at: earlier) }
                     hold(&control, at: earlier)
                 }
-                control.setPath(path, at: time)
+                control.redrawPath(path, at: time)
                 // What was drawn before stays until this one.
                 if let before = control.number.keyframes.last(where: { $0.time < time })?.time { hold(&control, at: before) }
                 hold(&control, at: time)

@@ -63,6 +63,7 @@ struct EqualizerBandStrip: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
+                .help("How steeply the sound falls away past the \(band.name) frequency")
                 .accessibilityLabel("\(band.name) slope")
             }
         }

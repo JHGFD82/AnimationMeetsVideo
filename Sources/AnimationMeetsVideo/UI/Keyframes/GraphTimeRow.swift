@@ -5,8 +5,7 @@ import SwiftUI
 /// the plot under it: clicking or dragging along it moves the playhead
 /// there, on a frame, whether or not the graphs skim. With the focus, the
 /// left and right arrows move the playhead a frame (ten with Shift), and
-/// VoiceOver adjusts it a frame at a time. In the Keyframe Designer, which
-/// has no row of clips, the clip's render bar is along its bottom.
+/// VoiceOver adjusts it a frame at a time.
 struct GraphTimeRow: View {
     let hud: KeyframeGraphHUDs
     let axis: ParameterTimeAxis
@@ -24,7 +23,6 @@ struct GraphTimeRow: View {
         .frame(height: Self.height)
         .background(Color.black.opacity(isFocused ? 0.35 : 0.25))
         .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
-        .overlay(alignment: .bottomLeading) { renderBar }
         // The arrows are the row's while it has the focus, so it says so.
         .overlay {
             Rectangle()
@@ -56,17 +54,6 @@ struct GraphTimeRow: View {
             case .increment: step(frames: 1)
             case .decrement: step(frames: -1)
             @unknown default: break
-            }
-        }
-    }
-
-    /// The clip's render bar, along what shows of its frames.
-    @ViewBuilder private var renderBar: some View {
-        if let clip = axis.clip {
-            let ends = [layout.x(axis.span.lowerBound), layout.x(axis.span.upperBound)]
-                .map { $0.clamped(between: layout.plot.minX, and: layout.plot.maxX) }
-            if ends[1] > ends[0] {
-                ClipRenderBar(clipID: clip.id).frame(width: ends[1] - ends[0]).offset(x: ends[0])
             }
         }
     }
@@ -147,5 +134,38 @@ struct GraphTimeRow: View {
         let perPoint = seconds / Double(width)
         let steps = [5, 10].map { Double($0) * frame } + [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
         return steps.first { $0 / perPoint >= 80 } ?? steps[steps.count - 1]
+    }
+}
+
+/// The clip the Keyframe Designer works on, in a row over its graph, as the
+/// other designers have it (`DesignerClipLane`), with its render bar. The
+/// graph's time may be bent by a retimed clip, so it is placed by the
+/// graph, along what shows of the clip's frames.
+struct GraphClipRow: View {
+    let project: EditingProject
+    let axis: ParameterTimeAxis
+    let timeline: Timeline
+    let layout: KeyframeGraphLayout
+
+    static let height = DesignerClipLane.height
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Design.Surface.sunken.color
+            if let clip = axis.clip, let ends {
+                DesignerClipChip(project: project, timeline: timeline, clip: clip)
+                    .frame(width: max(2, ends.upperBound - ends.lowerBound), height: Self.height - 4)
+                    .offset(x: ends.lowerBound, y: 2)
+            }
+        }
+        .frame(height: Self.height)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    private var ends: ClosedRange<CGFloat>? {
+        let (a, b) = (layout.x(axis.span.lowerBound), layout.x(axis.span.upperBound)), plot = layout.plot
+        let from = min(a, b).clamped(between: plot.minX, and: plot.maxX), to = max(a, b).clamped(between: plot.minX, and: plot.maxX)
+        return to > from ? from...to : nil
     }
 }

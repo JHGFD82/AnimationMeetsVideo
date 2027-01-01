@@ -114,6 +114,7 @@ struct ExpressionReview: View {
                 Spacer()
                 Button("Allow All in This Project (\(waiting.count))") { approval.allow(waiting.map(\.code)) }
                     .disabled(waiting.isEmpty)
+                    .help("Let every expression listed run on this Mac")
                     .accessibilityHint("Lets every expression listed run on this Mac")
             }
             .padding(Design.Space.step + 2)
@@ -140,6 +141,7 @@ private struct ExpressionReviewRow: View {
                 Spacer()
                 if !row.isAllowed {
                     Button("Allow", action: onAllow)
+                        .help("Let this expression\u{2019}s code run on this Mac")
                         .accessibilityLabel("Allow the expression on \(row.clip), \(row.control)")
                         .accessibilityHint("Lets this expression's code run on this Mac")
                 }

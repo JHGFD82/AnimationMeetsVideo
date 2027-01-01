@@ -254,6 +254,15 @@ struct ShapeHandles: ViewerHandleSet {
 
     // MARK: Editing
 
+    /// Its size grows from its Position both ways, so there is no other
+    /// middle for Option to scale from.
+    func optionUse(of handle: HandleID, _ context: HandleContext) -> HandleOption {
+        switch Part(handle) {
+        case .width, .height, .size, .radius: .nothing
+        default: .finer
+        }
+    }
+
     func edit(_ drag: HandleDrag, _ context: HandleContext) -> HandleEdit? {
         guard let part = Part(drag.handle), let shape = located(context),
               abs(shape.matrix.a * shape.matrix.d - shape.matrix.b * shape.matrix.c) > 1e-12
@@ -430,7 +439,7 @@ struct ShapeHandles: ViewerHandleSet {
         for kind in part.controls {
             guard let control = shape.effect.control(kind) else { continue }
             let target = KeyframingTarget.control(effectID: shape.effect.id, controlID: control.id)
-            if let driver = context.clip.effects.first(where: { $0.keyframing?.target == target }) {
+            if let driver = context.clip.driverRefusingDrags(of: target) {
                 return .driven(keyframingEffectID: driver.id, effectID: shape.effect.id, controlID: control.id)
             }
         }

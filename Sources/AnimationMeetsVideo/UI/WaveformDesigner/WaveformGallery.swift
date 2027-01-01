@@ -21,6 +21,7 @@ struct WaveformGallery: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .help("Graphs are ways to draw the sound; styles are whole looks to start from")
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: Design.Space.close)], spacing: Design.Space.close) {
                     switch tab {

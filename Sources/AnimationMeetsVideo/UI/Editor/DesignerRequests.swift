@@ -48,7 +48,7 @@ struct DesignerRequests: ViewModifier {
         guard let found = project.clipAndLayer(key.clipID, in: timelineID), project.hasEffectStack(found.clip), isAllowed(key.clipID) else { return }
         let selected = select(found.clip, on: found.layer)
         let shows = graphs.showMaskDesigner(key, mask: maskID) { design, _ in
-            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effects, playhead: playhead) {
+            MaskDesigner(hud: graphs, design: design, timelineID: timelineID, effects: effects, canvas: canvas, playhead: playhead) {
                 settings(of: design.maskID, selection: selected)
             }
             .environment(graphs)

@@ -306,7 +306,7 @@ struct AnchoredShapeHandles: ViewerHandleSet {
         for kind in written {
             guard let control = effect.control(kind) else { continue }
             let target = KeyframingTarget.control(effectID: effect.id, controlID: control.id)
-            if let driver = context.clip.effects.first(where: { $0.keyframing?.target == target }) {
+            if let driver = context.clip.driverRefusingDrags(of: target) {
                 return .driven(keyframingEffectID: driver.id, effectID: effect.id, controlID: control.id)
             }
         }

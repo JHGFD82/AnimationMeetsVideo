@@ -65,6 +65,7 @@ struct KeywordFilterBar<Editor: View>: View {
                     .pickerStyle(.segmented)
                     .controlSize(.small)
                     .labelsHidden()
+                    .help("Whether a clip needs every keyword picked, or one of them")
                     .accessibilityLabel("Show clips with all or any of the keywords picked")
                 }
             }

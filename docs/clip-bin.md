@@ -42,6 +42,9 @@ nothing in it plays: what the pointer had started stops as one opens.
   long, with its length on it: a video's first frame, or a sound's
   waveform. What the browser drags goes in as it is dragged: each clip or
   scene selected is a clip of its own, and a range is one clip.
+  Where the system always shows scroll bars, the row has one under it from
+  the first clip on, also while they all fit, and the thumbnails leave it
+  room, so nothing moves as the row gets longer than its view.
 - **The order is the media's**: series, season, episode, then order and
   name, as the browser's Series sort has it, then where each clip starts
   in its file (`EditingProject.orderedClipBin`). It can't be changed by

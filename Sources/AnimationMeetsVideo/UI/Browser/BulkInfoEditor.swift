@@ -85,6 +85,7 @@ struct BulkInfoEditor: View {
             SheetSection("Episodes") {
                 HStack(spacing: Design.Space.step) {
                     Toggle("Number them in list order, from", isOn: $numbersEpisodes)
+                        .help("Give the files episode numbers one after another, in the order the browser lists them")
                     TextField("First episode", text: $firstEpisode)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 60)
@@ -97,6 +98,7 @@ struct BulkInfoEditor: View {
                         dismiss()
                     }
                     .disabled(found == 0)
+                    .help("Fill in the series, season and episode from each file\u{2019}s name")
                     Text(found == 0
                         ? "No name has a season and episode, such as S01E02 or 1x02."
                         : "\(found) of \(clips.count) names have a season and episode, such as S01E02. The series is read too where a file has none.")

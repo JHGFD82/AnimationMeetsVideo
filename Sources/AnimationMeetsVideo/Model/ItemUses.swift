@@ -11,7 +11,7 @@ import Foundation
 enum UsedItem: Hashable {
     case media(UUID)
     case timeline(UUID)
-    /// A shape and its copies, each a clip of its own.
+    /// A shape, or the pieces it was cut into, each a clip of its own.
     case shape(ShapeFamily)
 }
 
@@ -41,8 +41,8 @@ extension EditingProject {
     /// scene's), only clips and inputs playing some of it count.
     func uses(of item: UsedItem, within range: CMTimeRange? = nil) -> [ItemUse] {
         var found: [ItemUse] = []
-        var copies: Set<UUID> = []
-        if case .shape(let family) = item { copies = clips(ofShape: family) }
+        var pieces: Set<UUID> = []
+        if case .shape(let family) = item { pieces = clips(ofShape: family) }
         for timeline in timelines {
             for layer in timeline.layers {
                 for clip in layer.clips.sorted(by: { $0.startOffset < $1.startOffset }) {
@@ -53,7 +53,7 @@ extension EditingProject {
                         )
                     }
                     let played = clip.playedRange
-                    if Self.source(clip.source, is: item) || copies.contains(clip.id), Self.overlaps(played.start, played.end, range) {
+                    if Self.source(clip.source, is: item) || pieces.contains(clip.id), Self.overlaps(played.start, played.end, range) {
                         found.append(use())
                     }
                     for effect in clip.effects {
@@ -63,7 +63,10 @@ extension EditingProject {
                     }
                     // A matte wipe reads its video's first frame alone.
                     for (edge, transition) in clip.transitions where transition.matteAsset.map({ item == .media($0) }) == true {
-                        if Self.overlaps(.zero, CMTime(value: 1, timescale: 1000), range) { found.append(use(matteOf: edge)) }
+                        // A map is the video's first frame; lines play it.
+                        let start = CMTime(seconds: transition.fillFootage?.start ?? 0, preferredTimescale: 600)
+                        let end = CMTimeAdd(start, transition.fillFootage == nil ? CMTime(value: 1, timescale: 1000) : transition.duration)
+                        if Self.overlaps(start, end, range) { found.append(use(matteOf: edge)) }
                     }
                 }
             }
@@ -171,8 +174,8 @@ extension EditingProject {
         return Array(deleted)
     }
 
-    /// Deletes a shape and its copies from every timeline and pattern (their
-    /// layers stay). Returns the clips deleted.
+    /// Deletes a shape, with every piece it was cut into (their layers
+    /// stay). Its copies are other shapes. Returns the clips deleted.
     @discardableResult
     mutating func deleteShapes(_ family: ShapeFamily) -> Set<UUID> {
         let deleted = clips(ofShape: family)

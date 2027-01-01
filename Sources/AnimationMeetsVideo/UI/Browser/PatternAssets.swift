@@ -114,6 +114,7 @@ private struct PatternAssetTile: View {
         let preview = previews?.preview(of: pattern.id)
         VStack(spacing: Design.Space.close) {
             picture(preview)
+                .pointedOut(pattern.id)
             InlineNameField(
                 name: pattern.name, isEditing: $isRenaming, isSelected: isPicked, onCommit: { actions.rename(pattern.id, $0) }
             )

@@ -92,9 +92,11 @@ struct ExpressionEditor: View {
                 Spacer()
                 Button("Revert") { draft = nil }
                     .disabled(!isEdited)
+                    .help("Put back the code last applied (Escape)")
                 Button("Apply") { apply() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!isEdited)
+                    .help("Work out the control\u{2019}s value with this code (\u{2318}Return)")
             }
         }
     }
@@ -118,7 +120,9 @@ struct ExpressionEditor: View {
                 Spacer()
                 Button("Allow All in This Project (\(notAllowedCount))", action: onAllowAll)
                     .disabled(notAllowedCount < 2)
+                    .help("Let every expression in this project run on this Mac")
                 Button("Allow") { approval.allow(code) }
+                    .help("Let this expression\u{2019}s code run on this Mac")
                     .accessibilityHint("Lets this expression's code run on this Mac")
             }
         }

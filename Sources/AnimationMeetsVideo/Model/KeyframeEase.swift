@@ -120,9 +120,13 @@ extension Vector2: KeyframeComponents {
 /// Any parameter's value as its components.
 struct ComponentValue: Interpolatable, Hashable {
     var values: [Double]
+    /// For a path: which of its points each is, where its keyframes don't go
+    /// point for point by number.
+    var points: PathPoints?
 
     static func interpolate(_ from: ComponentValue, _ to: ComponentValue, fraction: Double) -> ComponentValue {
-        ComponentValue(values: zip(from.values, to.values).map { Double.interpolate($0, $1, fraction: fraction) })
+        if from.points != nil || to.points != nil { return PathBlend.blend(from, to, fraction: fraction) }
+        return ComponentValue(values: zip(from.values, to.values).map { Double.interpolate($0, $1, fraction: fraction) })
     }
 }
 
@@ -248,6 +252,9 @@ enum AnimatedParameter: Hashable {
 struct ParameterKey: Hashable {
     var timelineID: UUID
     var parameter: AnimatedParameter
+    /// What the method driving it starts from, rather than what it makes
+    /// (see docs/keyframing-effects.md, "Base and Result").
+    var isBase = false
 }
 
 /// The time a parameter's keyframes are in, and the timeline's: a clip's
@@ -387,6 +394,7 @@ extension EditingProject {
     /// The parameter's keyframes as components, or nil when what holds it
     /// is gone (or it is a choice, which has none).
     func components(of key: ParameterKey) -> AnimatedValue<ComponentValue>? {
+        if key.isBase { return keyframingBase(of: key) }
         guard let timeline = timeline(id: key.timelineID) else { return nil }
         switch key.parameter {
         case .layerVolume(let layerID):
@@ -419,6 +427,7 @@ extension EditingProject {
     }
 
     mutating func editComponents(of key: ParameterKey, _ change: (inout AnimatedValue<ComponentValue>) -> Void) {
+        if key.isBase { return editKeyframingBase(of: key, change) }
         guard let tIndex = timelines.firstIndex(id: key.timelineID) else { return }
         switch key.parameter {
         case .layerVolume(let layerID):

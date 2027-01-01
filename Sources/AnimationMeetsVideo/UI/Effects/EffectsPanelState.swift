@@ -14,6 +14,12 @@ final class EffectsPanelState {
     private(set) var pickedRows = SelectionSet<UUID>()
     /// The keyframes picked in the lanes.
     let keyframes = LaneKeyframePicks()
+    /// Whether the pointer is over the viewer with the pen picked: ⌘A is
+    /// then its path's points (`PenOverlay`), not the lanes' keyframes.
+    @ObservationIgnored var isPenOverPicture: () -> Bool = { false }
+    /// Snaps the paths of masks to drawn lines, for the panel's menus and the
+    /// viewer's tools.
+    let lineSnap = LineSnapModel()
     /// Picks the viewer's pen to draw or edit the path of an effect (a
     /// Path or Path Mask), by its clip and its ID: the Path row's Draw with
     /// Pen. Set by the surface that has the viewer.

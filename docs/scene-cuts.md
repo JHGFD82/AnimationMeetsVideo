@@ -345,8 +345,11 @@ splitting and merging the scenes of one video, out of the browser's side
 over the viewer, its arrow pointing at the browser (`EditorPopovers`). It
 is drawn in the editor window itself (`WindowPopover`), not a window of
 its own as an `NSPopover` is, so sharing the window's screen shows it. It
-closes with its close button, Escape, or a press anywhere outside it, the
-browser included, which still does what it was aimed at. The browser keeps
+closes with its close button, Escape, or a press anywhere outside it and
+the browser, which still does what it was aimed at. A click on a scene in
+the browser, or on nothing there, closes it too; one on an episode's name
+leaves it open and turns it to that episode, so one after another can be
+gone through. The browser keeps
 its place as scenes are split and merged: the scene worked on, or the first
 clip in view when that one isn't, stays at the height it had
 (`ClipsTabPlace`). The popover opens on what is picked in the browser.
@@ -357,11 +360,22 @@ are those overlapping the stretch, so merging the first one with the scene
 before it widens the view to include it).
 
 The popover stands 680 by 600 points, smaller where the window has less
-room: the picture takes the room, fitted inside it, and the ruler and
+room. It is moved by its title and resized by its sides and corners, down
+to 520 by 452, or with Option and the arrow keys, which move it, and Shift
+too, which resizes it; VoiceOver has actions for both. It opens where it
+was last put (`Preferences.sceneSplitterPlace`, `WindowPopoverPlace`),
+without its arrow, held within a window that has become smaller. A
+double-click on its title, or Reset Panel Layout, puts it back beside the
+browser. The picture takes the room, fitted inside it, and the ruler and
 strip run edge to edge along its bottom.
 
 - **The picture** plays from the file with a player of its own, so the
-  viewer, the browser's skimming and the timeline are left alone.
+  viewer, the browser's skimming and the timeline are left alone. The
+  pointer over the popover is the popover's: the timeline and the viewer
+  under it neither skim, scroll nor take a press
+  (`WindowInputBlock.isCovered`). An external display in sync shows the
+  popover's picture while it is open (`SplitterPicture`), but the
+  timeline's while that plays or is skimmed.
 - **What redraws.** What moves with the pointer (the skim line, the
   marker, whether Split can cut) is read only by small views of their own,
   so skimming doesn't rebuild the strip. Scene numbers are kept in a table
@@ -380,7 +394,10 @@ strip run edge to edge along its bottom.
 - **The marker** is a yellow line: the frame clicked or stepped to. It is
   temporary, never saved. Moving the pointer over the strip **skims**: the
   picture follows the pointer (a thin white line) but the marker stays,
-  and the picture goes back to it when the pointer leaves. A click on the
+  and the picture goes back to it when the pointer leaves. Skimming goes
+  on after a click: the strip hears the pointer through `TilePointer`, as
+  the browser's strips do, not SwiftUI's hover, which can go quiet after a
+  press. A click on the
   strip moves the marker there and picks that scene; dragging moves the
   marker; a click on the ruler moves the marker without picking. The frame
   buttons, the arrow keys and the cut jumps move the marker, and while
@@ -392,7 +409,7 @@ strip run edge to edge along its bottom.
 - **Picking** works as in the browser: click, Shift-click for a run,
   Command-click to add or take away. Picks made in the browser come along
   when the popover follows them, and what is picked here is picked in the
-  browser, which scrolls to it (`SceneSplitter.lead`). What is picked is
+  browser, which points it out (`SceneSplitter.lead`). What is picked is
   footage: split a scene and both halves stay picked, here and there, and
   undoing it picks the one again. **Merge** joins the picked scenes into one,
   and only when there are two or more side by side with no scene between
@@ -403,8 +420,10 @@ strip run edge to edge along its bottom.
 - **Keys** while the popover is open and no text is being typed (the
   editor's own keys wait meanwhile, `KeyClaim`): ← and → move the marker a
   frame (ten with Shift), ↑ and ↓ to the previous or next cut, Return picks
-  the marker's scene (Shift and Command as clicks), Space plays and
-  pauses, S splits, M merges, = and - zoom, Escape closes. VoiceOver reads
+  the marker's scene (Shift and Command as clicks), Space plays from
+  the pointer when it is over the strip, or else from the marker, and
+  pauses, S splits, M merges, = and - zoom, Escape closes, and Option with
+  the arrows moves the popover. VoiceOver reads
   the strip as one adjustable element (a frame a step) with the picks,
   Split, Merge, the cut jumps and zoom as actions.
 - **Sound** has its own switch, kept between sessions

@@ -195,21 +195,21 @@ extension EffectControl {
 extension [Effect] {
     /// Cuts the path `id` at its point `index`: a closed one opens there,
     /// an open one becomes two, the second right below the first. Returns
-    /// the second.
+    /// the second. The point is the path's at source time `time`.
     @discardableResult
-    mutating func cutPath(_ id: UUID, at index: Int) -> UUID? {
+    mutating func cutPath(_ id: UUID, at index: Int, time: CMTime = .zero) -> UUID? {
         guard let at = self.index(of: id), let control = self[at].control(.path) else { return nil }
         if control.closed {
-            self[at].changeControl(.path) { $0.mapPath { $0.cut(at: index) } }
+            self[at].changeControl(.path) { $0.mapPath(points: [index], at: time) { path, at in at.first.map { path.cut(at: $0) } } }
             return nil
         }
-        guard control.freePath(at: .zero).parts(cutAt: index) != nil else { return nil }
+        guard control.freePath(at: time).parts(cutAt: index) != nil else { return nil }
         var second = self[at].duplicated(named: Effect.make(self[at].kind, among: self).name)
-        self[at].changeControl(.path) { $0.mapPath { if let parts = $0.parts(cutAt: index) { $0 = parts.first } } }
+        self[at].changeControl(.path) { $0.mapPath(points: [index], at: time) { path, at in if let parts = at.first.flatMap(path.parts) { path = parts.first } } }
         second.changeControl(.path) {
             $0.joins = []
             $0.pointIDs = []
-            $0.mapPath { if let parts = $0.parts(cutAt: index) { $0 = parts.second } }
+            $0.mapPath(points: [index], at: time) { path, at in if let parts = at.first.flatMap(path.parts) { path = parts.second } }
         }
         insert(second, at: at + 1)
         return second.id

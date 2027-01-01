@@ -70,6 +70,7 @@ private struct WaveformArea: View {
                 Text(error)
             } actions: {
                 Button("Try Again", action: session.reload)
+                    .help("Read the song's file again")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if session.audio == nil {

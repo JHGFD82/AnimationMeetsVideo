@@ -36,6 +36,9 @@ parts look at the picture that reaches it there.
 Its parts are listed under it in the effects panel, each with a switch, its mode, its settings behind an arrow, and a
 menu to move it, put it in a region or add to it; **Add Part** adds one.
 
+In the designer, the ways to add one are buttons over the list
+([Starting a mask](#starting-a-mask)).
+
 **Mask Designer…** in a clip's menu, or the Design menu, opens the clip's
 Combined Mask, or adds one at the end of its stack and opens that. One
 added this way and left as it was goes again when the designer closes.
@@ -94,9 +97,11 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
   designer of an effect has, to see whether the mask keeps to what it
   follows; and buttons to step a frame or a **drawing**, back or
   on: the next frame that differs from this one, since footage animated
-  on twos or threes holds each for several. Then Redraw, Blend to Next
+  on twos or threes holds each for several. Then, with a part picked,
+  Solo and what can be done to one of its kind on this drawing: Redraw for
+  a drawn shape, Blend to Next for one with another shape after this one,
   and Only Here ([below](#frame-by-frame)), in a menu, This Drawing, where
-  the window is too narrow for them.
+  the window is too narrow for them. What doesn't apply isn't shown.
 - **The clip's stretch of the timeline**, under it, with the playhead,
   the loop bar, the markers and the beats
   ([timeline.md](timeline.md#in-the-designers)).
@@ -112,6 +117,30 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
 
 Left out for now: small pictures of each part's matte, and dragging a part to another place in the list or into a
 region, which its menu does.
+
+### Starting a mask
+
+A mask with nothing in it has no settings to show, so the designer shows
+the ways to make its first part instead (`MaskStart`), each with what it is
+for: **draw on the picture** with Trace, Pen, Rectangle, Ellipse or Lasso,
+or **find in the picture** by Subject, Color, Brightness or another
+Picture, with the other keys and masks under More. One that draws picks the
+viewer's tool and says what to do with it; one that finds is added at once,
+its settings open. Once there is a part, the same ways are a row of buttons
+over the list (`MaskAddBar`), and the mask's settings and parts are under it.
+
+- **The viewer offers only what works on the mask** while the designer is
+  open (`ViewerCanvasState.offers`): Arrow, Pen, Trace, Marquee and Lasso,
+  and the Brush with a Subject part picked. Shape makes a clip of its own,
+  and the Tape Scrubber cuts nothing. The pen draws masks, without its Shape
+  | Mask choice.
+- **Each shape drawn is a new part.** The way it joins starts at Add there,
+  not Replace, and is set beside the buttons while a tool that draws is
+  picked. After **Redraw** on a path, the next outline traced or lassoed on
+  that frame is that part's shape there instead; the row says so, and **Add
+  Instead** makes it a part of its own.
+- Closing the designer puts the arrow back, and the pen and the way shapes
+  join as they were.
 
 ### Drawing on the picture
 
@@ -142,14 +171,17 @@ held as it begins, as in Photoshop:
 - A marquee is a Box or Ellipse Mask, upright on the screen as it was
   dragged, whatever the clip is turned by, with hard edges.
 - A lasso's line is fitted to few points with tangents, within a pixel
-  and a half, to be adjusted by hand. Escape drops a drag in progress.
+  and a half, to be adjusted by hand. **Smoothing**, in the Tool Options,
+  is that distance: up to 12 pixels, for a hand that shakes. Escape drops
+  a drag in progress.
 - The pen and Subject Mask's clicks keep their own uses of Option and
   Shift, so for the pen the way comes from the control alone: a new mask
   begun with a Combined Mask picked is a part of it.
 - With the Mask Designer open, a Trace, marquee or lasso on its clip is
-  always a part of its mask: with nothing picked yet, as for a moment
-  after it opens, or something else picked, it counts as the mask
-  picked.
+  always a part of its mask, as is a path of the pen's: with nothing
+  picked yet, as for a moment after it opens, or something else picked, it
+  counts as the mask picked. It starts at Add there
+  ([above](#starting-a-mask)).
 
 `MaskDrawing` holds the rules, shared by the three (`TraceTool.aim`).
 
@@ -164,8 +196,10 @@ again on the first point and everything within the lines is selected,
 whatever is drawn inside.
 
 - **Clicks fix points.** A click starts the outline, and each one after
-  fixes a point on the line nearest it, at a corner or a sharp turn (a
-  lock of hair's tip): the way goes through it, so a hairpin's two sides
+  fixes a point where it is clicked, at a corner or a sharp turn (a lock
+  of hair's tip), moved only onto a line within **Click Snap** of there (4
+  points of the screen, up to 20, or Off; a dot at the pointer shows where
+  it lands): the way goes through it, so a hairpin's two sides
   are both kept. Between clicks nothing is fixed: the line from the last
   point follows the pointer, drawn bright, and moving back over a stretch
   redraws it. A click on the first point (a ring shows when it is near)
@@ -196,6 +230,17 @@ whatever is drawn inside.
   loop and come along. That is what tells it from a wand, which stops at
   the first line it meets. A gap to see through, as between arm and
   waist, is traced too, as a Subtract.
+- **The Tool Options** (the button beside the tools) hold how it traces,
+  remembered per Mac: **Sensitivity**, **Reach** (as [ and ]), **Click
+  Snap**, **Widest Line** and **Edge**, with **Reset**, and what [Snap Mask
+  to Lines](#snapping-a-mask-to-lines) needs.
+- **Sensitivity** is how faint a line may be. Turned up it finds a step
+  between two dark colors, as dark hair on a dark ground; turned down it
+  keeps to strong ink where the picture is busy. **Show Lines Found**
+  colors what counts over the picture, as dragging Sensitivity does
+  meanwhile, so it needn't be guessed. On one dark still, all the way up
+  put 92% of a careful trace on lines, from 73%, and made a loose one
+  (20 pixels off) worse: with more to follow, a smaller Reach helps.
 - **Edge** says which side of the line is cut: **With Line** (the
   default: the outline goes with the object, as Subject Mask's does),
   **Middle** or **Without Line**. **Widest Line**, beside it, is how
@@ -212,13 +257,62 @@ whatever is drawn inside.
   begun with a click on it and ended with a double-click on it.
   Where less than 93% of it lies on lines, since the object jumped or
   turned, it says how much does.
-- **Snap Mask to Lines** moves the mask's own outline onto the lines near
-  it: the way to a trace without clicks, from a mask drawn with the pen's
-  keys.
-- **Both keep hairpins.** Where the outline they start from turns
+- **It keeps hairpins.** Where the outline Next Drawing starts from turns
   sharply (more than 100°, as round a lock's tip), the line nearest
-  there is a fixed point, as if clicked; elsewhere their reach narrows
+  there is a fixed point, as if clicked; elsewhere its reach narrows
   near other lines and turns as the brush does.
+
+### Snapping a mask to lines
+
+**Snap Mask to Lines** cleans up a Path Mask drawn roughly with the pen: its
+outline moves onto the drawn lines near it. It is in the mask's menu in the
+effects panel and the Mask Designer, in its Path's menu, and in the Tool
+Options of the pen (drawing masks), Trace, Marquee and Lasso. **Snap All
+Keyframes to Lines** does that to each shape the mask has, on the drawing
+there. Either is one undo step, and a note says how much of the outline is on
+lines (`LineSnapModel`).
+
+- **What has no line near it stays as drawn**, points and curves: an edge that
+  cuts across a flat color, or lies past the frame. Trace goes round one line;
+  this may go from one to another and leave them between.
+- **Whose lines** is **Lines From**, in the Tool Options. **This Clip** reads
+  the picture that reaches the mask. **Layers Below** reads what is under the
+  clip: a thumb over a photo that was replaced is drawn there, and the photo
+  has no line to find. **Automatic** tries both and takes the one the outline
+  fits better, the clip's own unless those below fit clearly better
+  (`LineSnapTool.better`). All of a mask's keyframes go by the same one. Where
+  the layer below shows the same drawing, as under a clip already cut out,
+  both can fit, so the note says which was used.
+- **The line stays with the picture it is drawn in**: kept with the clip's
+  own, and left showing where the clip is cut away over a layer below.
+  **Edge**, in Trace's options, says otherwise, as it does for a trace.
+- **How far** it looks is two thirds of **Reach**, 16 pixels unless
+  changed. That is one setting with Trace's, and in the Tool Options of
+  every tool that draws masks. It is less than Trace looks, since a mask drawn is nearer its lines than a pointer following
+  them. In a thin part of a mask it is less than half way to its other side.
+  Where the outline would cross itself, as between two fingers, lines are
+  looked for nearer just there, and in the end it stays as drawn there; the
+  rest is snapped all the same. Sensitivity and Widest Line count too.
+
+`LineSnapping` looks across the outline at every pixel along it for the line's
+edge, and picks the way round that is on lines, near what was drawn and
+smooth, at once for the whole loop: a line that crosses doesn't take it away,
+and it may turn onto another only at little cost where a corner was drawn. The
+result is fitted with few points where it moved. On ten masks of real footage,
+their points moved up to 8 pixels at random, about 90% of the outline came back
+to within 1.5 pixels, from 20%.
+
+**Thin tips**, as of hair, are then put where their lines end
+(`LineSnapping.tipped`). Looking across the outline can't do that: toward a
+tip its two lines run together, and how far the tip is off is along them. So
+at each place the outline turns back by more than some 120 degrees, the end is
+looked for, within the reach, that both sides go to with ink all the way and
+none beyond. A dark band beside the tip goes on past any end, so the tip isn't
+drawn onto it. Where nothing fits, as at a round fingertip, or where it would
+make the outline cross itself, the tip is left as the lines across it put it.
+On tufts drawn by hand 1,440 ways in a synthetic picture, those off by more
+than 3 pixels near the tip went from 20% to 2.5%. A tip that is itself behind a
+dark band, or drawn farther off than the reach, still has no end to find.
 
 ### Frame by frame
 
@@ -227,7 +321,8 @@ whatever is drawn inside.
   with the shape it had, to be adjusted or drawn again. It holds, and so
   does the one before it, rather than blend, since a new drawing is a new
   outline. A path that is keyframed is redrawn by just drawing on another
-  frame, and needn't have as many points.
+  frame, and needn't have as many points: they are matched by shape
+  ([mask-path-keyframes.md](mask-path-keyframes.md)), for Blend to Next.
 - **Adjust.** Moving points or handles on a keyframed part sets a
   keyframe there, as now. **Blend to Next** eases a shape into the one
   after it instead, for a mask following a pan.
@@ -261,10 +356,24 @@ effect is copied. [Step 8](#building-it) is about that.
 
 ### From a stack and back
 
-**Combine into Mask** in the effects panel gathers picked keys and masks
-that are next to each other into one Combined Mask, each set to
-Intersect, which is what a stack does; with one picked, it is the first
-part of a new one.
+**Combine into Mask** in the effects panel makes the picked keys, mattes and
+masks one Combined Mask, each set to Intersect, which is what a stack does;
+with one picked, it is the first part of a new one. **Combine All Masks** does
+that to every one on the clip. The Mask Designer says when the clip has masks
+outside the one it is open on, and **Bring Them In** makes them its parts.
+
+- **A Combined Mask among them** takes the rest in, after its own parts. A
+  second one gives it its parts, where those only cut (Intersect or Subtract
+  after the first). One whose parts add, or with an Expand, Feather, Keep or
+  Amount of its own, has to come first, so of two such one stays apart.
+- **They needn't be next to each other.** The mask goes where the first or
+  last of them was, whichever has less between. A correction or an effect
+  that is off doesn't matter to a shape; a move or a blur does, and so does
+  any color change to a key.
+- **When the picture may have changed, a note says so**: what was between,
+  what stayed apart, or an effect that reads the picture before one of them
+  (Restore Lines) and now reads it before all. Otherwise it is as it was
+  (`EditingProject.gatherMasks`).
 
 Effects can't go between a Combined Mask's parts, so parts can be taken
 out of it:

@@ -70,11 +70,10 @@ struct ShapeDrawingOverlay: View {
         .frame(width: mapping.wellSize.width, height: mapping.wellSize.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .allowsHitTesting(live)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { moved($0) }
-                .onEnded { _ in ended() }
-        )
+        .viewerPress(onChanged: { moved($0) }, onEnded: { _ in ended() }, onCancelled: {
+            isDead = false
+            drop()
+        })
         .hoverCursor(.crosshair)
         .background(FlagsMonitor { flags in
             guard drag != nil else { return }

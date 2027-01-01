@@ -414,9 +414,10 @@ struct MotionDesignLanes: View {
         CGPoint(x: session.x(of: point.time.seconds), y: stack.y(piece: index, source: point.source))
     }
 
-    /// The beats' lines down a lane; with `wedges`, each between frames
-    /// also has the timeline ruler's triangle along the lane's foot,
-    /// pointing to the frame it goes on (`BeatMarkerOverlay.tickShape`).
+    /// The beats' lines down a lane, on the frames cuts to them go on; with
+    /// `wedges`, each between frames also has the timeline ruler's triangle
+    /// along the lane's foot, pointing to the beat itself
+    /// (`BeatMarkerOverlay.tickShape`).
     private func drawBeats(in context: inout GraphicsContext, height: CGFloat, strong: Double, weak: Double, wedges: Bool = false) {
         let beats = session.beatsInWindow
         let visibleEnd = session.seconds(atX: session.viewWidth)
@@ -429,18 +430,13 @@ struct MotionDesignLanes: View {
         for beat in beats where beat.time.seconds >= session.visibleStart && beat.time.seconds <= visibleEnd {
             let downbeat = beat.position == 1
             if spaced, !downbeat { continue }
-            let x = session.x(of: beat.time.seconds)
+            let shape = BeatMarkerOverlay.tickShape(
+                beatX: session.x(of: beat.time.seconds), frameX: session.x(of: session.frameSeconds(of: beat))
+            )
+            let x = shape.standsAt
             context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: height)), with: .color(Design.beat.opacity(downbeat ? strong : weak)))
-            guard wedges else { continue }
-            let frameX = session.x(of: session.frameSeconds(of: beat))
-            if case .triangle(let beatX, let frameX) = BeatMarkerOverlay.tickShape(beatX: x, frameX: frameX) {
-                var wedge = Path()
-                wedge.move(to: CGPoint(x: beatX, y: height - (downbeat ? 14 : 9)))
-                wedge.addLine(to: CGPoint(x: beatX, y: height))
-                wedge.addLine(to: CGPoint(x: frameX, y: height))
-                wedge.closeSubpath()
-                context.fill(wedge, with: .color(Design.beat.opacity(downbeat ? strong : weak)))
-            }
+            guard wedges, let wedge = shape.wedge(from: height - (downbeat ? 14 : 9), to: height) else { continue }
+            context.fill(wedge, with: .color(Design.beat.opacity(downbeat ? strong : weak)))
         }
     }
 

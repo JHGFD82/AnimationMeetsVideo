@@ -182,6 +182,7 @@ private struct SectionPicker: View {
                     }
                 }
                 .labelsHidden()
+                .help("The section whose tempo and beats are shown here")
                 Button { session.isDrawing = true } label: { Image(systemName: Design.Symbol.edit) }
                     .buttonStyle(.icon)
                     .help("Edit sections")

@@ -181,7 +181,7 @@ struct TransformHandles: ViewerHandleSet {
         guard let index, clip.effects.indices.contains(index), let control = clip.effects[index].control(kind) else { return nil }
         let effectID = clip.effects[index].id
         let target = KeyframingTarget.control(effectID: effectID, controlID: control.id)
-        guard let driver = clip.effects.first(where: { $0.keyframing?.target == target }) else { return nil }
+        guard let driver = clip.driverRefusingDrags(of: target) else { return nil }
         return .driven(keyframingEffectID: driver.id, effectID: effectID, controlID: control.id)
     }
 

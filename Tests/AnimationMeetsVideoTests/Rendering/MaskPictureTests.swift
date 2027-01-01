@@ -79,22 +79,21 @@ import Testing
         #expect(none == nil)
     }
 
-    /// From a rough outline onto the lines, then on to the next drawing,
-    /// as the viewer runs it.
+    /// The first drawing's outline as a path, made off the main actor, which
+    /// the playback tests beside it need (F247).
+    private nonisolated func outlined(grownBy growth: Int = 0) async -> FreePath? {
+        let matte = InkFigure.matte(InkFigure.outline(center: InkFixture.centers[0]))
+        return OutlineFitting.path(around: growth > 0 ? matte.grown(by: growth) : matte)
+    }
+
+    /// From an outline on the lines on to the next drawing, as the viewer
+    /// runs it.
     @MainActor @Test func aTraceIsCarriedToTheNextDrawing() async throws {
         let fixture = try await InkFixture()
         defer { fixture.cleanUp() }
         let model = TraceModel(), id = fixture.timelineID
         let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
-        var traced: FreePath?
-        model.snap(
-            InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 6), aim: aim, timelineID: id, at: .zero, reach: 14,
-            onLoop: { traced = $0 }, onNothing: { Issue.record("\($0)") }
-        )
-        await model.settle()
-        let path = try #require(traced)
-        let truth = InkFigure.matte(InkFigure.outline(center: InkFixture.centers[0])).grown(by: 1)
-        #expect(InkFigure.matte(path).overlap(with: truth) > 0.97)
+        let path = try #require(await outlined(grownBy: 1))
 
         let project = TraceTool.project(of: aim, tracing: path, timelineID: id)
         let on = try TraceTool.aim(in: project, fixture.setting(effect: aim.target.effectID)).get()
@@ -116,11 +115,13 @@ import Testing
     @MainActor @Test func whatIsFoundAfterADropIsLetGo() async throws {
         let fixture = try await InkFixture()
         defer { fixture.cleanUp() }
-        let model = TraceModel()
+        let model = TraceModel(), id = fixture.timelineID
         let aim = try TraceTool.aim(in: fixture.project, fixture.setting()).get()
-        model.snap(
-            InkFigure.drag(InkFigure.outline(center: InkFixture.centers[0]), off: 4), aim: aim, timelineID: fixture.timelineID,
-            at: .zero, reach: 14, onLoop: { _ in Issue.record("dropped") }, onNothing: { Issue.record("\($0)") }
+        let path = try #require(await outlined())
+        let on = try TraceTool.aim(in: TraceTool.project(of: aim, tracing: path, timelineID: id), fixture.setting(effect: aim.target.effectID)).get()
+        model.carry(
+            path, aim: on, timelineID: id, at: .zero, frame: frame, before: CMTime(value: 9, timescale: 24), reach: 14,
+            onFound: { _ in Issue.record("dropped") }, onNothing: { Issue.record("\($0)") }
         )
         model.drop()
         await model.settle()

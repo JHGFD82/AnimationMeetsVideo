@@ -49,9 +49,24 @@ struct DesignerClipLane: View {
         // No wider than what shows, so that a name stays in sight.
         let from = max(viewport.x(atSeconds: clip.startOffset.seconds), -Design.Radius.chip)
         let to = min(viewport.x(atSeconds: clip.endOffset.seconds), viewport.width + Design.Radius.chip)
+        return DesignerClipChip(project: project, timeline: timeline, clip: clip)
+            .frame(width: max(2, to - from), height: Self.height - 4)
+            .opacity(shown.isWorkedOn ? 1 : Self.fade)
+            .offset(x: from, y: 2)
+    }
+}
+
+/// A clip in a designer's row: its name in its color, with its render bar
+/// along the bottom while some of it is still to be rendered.
+struct DesignerClipChip: View {
+    let project: EditingProject
+    let timeline: Timeline
+    let clip: TimelineClip
+
+    var body: some View {
         let tone = clip.color.map(Design.color) ?? Design.ClipTone.of(project.resolvedInfo(for: clip), streams: clip.streams).color
         let shape = RoundedRectangle(cornerRadius: Design.Radius.chip, style: .continuous)
-        return shape
+        shape
             .fill(Design.clipFill(tone, selected: false))
             .overlay { shape.strokeBorder(tone.opacity(0.85), lineWidth: 1) }
             .overlay(alignment: .leading) {
@@ -63,8 +78,5 @@ struct DesignerClipLane: View {
             }
             .overlay(alignment: .bottom) { ClipRenderBar(clipID: clip.id) }
             .clipShape(shape)
-            .frame(width: max(2, to - from), height: Self.height - 4)
-            .opacity(shown.isWorkedOn ? 1 : Self.fade)
-            .offset(x: from, y: 2)
     }
 }

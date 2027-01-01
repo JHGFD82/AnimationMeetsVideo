@@ -57,6 +57,46 @@ final class ClipsTabPlace {
         held = Self.place(in: lines, frames: drawnFrames, offset: offset, viewHeight: viewHeight, prefers: prefers)
     }
 
+    /// Whether `item` is in view already: its title and the first row of
+    /// its filmstrip, or its place in a row of clips.
+    func shows(_ item: BrowserItemID, in lines: [Line], viewHeight: CGFloat) -> Bool {
+        guard let offset = scroller.offset else { return false }
+        let own = lines.filter { line in line.stripRow == 0 && line.entries.contains { $0.id == item } }
+        return !own.isEmpty && own.allSatisfy { line in
+            guard shown.contains(line.id), let frame = frames[line.id] else { return false }
+            let covered = line.isLabel ? 0 : labelHeight(over: line.id, in: lines)
+            return frame.minY >= offset + covered - 1 && frame.maxY <= offset + viewHeight + 1
+        }
+    }
+
+    /// The line to scroll to for `id` to show, and where in the view; no
+    /// anchor to go no further than it takes. One above what shows goes
+    /// under the name kept at the top of the list, which would cover it
+    /// there; for that name itself, what is first under it.
+    func target(toShow id: LineID, in lines: [Line], viewHeight: CGFloat) -> (line: LineID, anchor: UnitPoint?) {
+        guard let offset = scroller.offset, var index = lines.firstIndex(where: { $0.id == id }) else { return (id, nil) }
+        if lines[index].isLabel, lines.indices.contains(index + 1), !lines[index + 1].isLabel, !lines[index + 1].isGroup { index += 1 }
+        let line = lines[index], covered = line.isLabel ? 0 : labelHeight(over: line.id, in: lines)
+        guard covered > 0 else { return (id, nil) }
+        let isAbove = if shown.contains(line.id), let frame = frames[line.id] {
+            frame.minY - covered < offset - 0.5
+        } else {
+            // Not drawn, so on the far side of what is.
+            lines[index...].contains { shown.contains($0.id) && !$0.isLabel }
+        }
+        let room = viewHeight - (frames[line.id]?.height ?? 0)
+        guard isAbove, room > covered else { return (id, nil) }
+        return (line.id, UnitPoint(x: 0, y: covered / room))
+    }
+
+    /// How tall the name kept over `id` is: none for what is under no
+    /// name. One not drawn yet is taken to be as tall as another.
+    private func labelHeight(over id: LineID, in lines: [Line]) -> CGFloat {
+        guard let index = lines.firstIndex(where: { $0.id == id }),
+              let label = lines[...index].last(where: { $0.isLabel || $0.isGroup }), label.isLabel else { return 0 }
+        return frames[label.id]?.height ?? lines.lazy.filter(\.isLabel).compactMap { self.frames[$0.id]?.height }.first ?? 0
+    }
+
     /// Lets the place go, for something else to be scrolled to.
     func release() {
         settling?.cancel()
@@ -71,6 +111,8 @@ final class ClipsTabPlace {
         var first: Held?
         for line in lines {
             guard let frame = frames[line.id], frame.maxY > view.lowerBound + 1, frame.minY < view.upperBound - 1 else { continue }
+            // A name kept at the top isn't where its clip is.
+            guard !line.isLabel else { continue }
             let entries = line.entries
             guard let entry = entries.first else { continue }
             func held(_ entry: BrowserEntry) -> Held {

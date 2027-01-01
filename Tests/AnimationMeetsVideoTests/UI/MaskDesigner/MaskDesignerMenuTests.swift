@@ -55,10 +55,11 @@ struct MaskDesignerMenuTests {
     }
 
     /// Tries down the timeline until a clip's menu opens, again for up to
-    /// 3 s: a card closed just before takes the clicks until it has faded
-    /// out (`DraftCardStage`).
-    private func openFromMenu(_ title: String, _ harness: EventHarness, _ size: CGSize) async throws -> Bool {
-        let deadline = ContinuousClock.now + .seconds(3)
+    /// `patience`, as the timeline may still be building; with none, once.
+    private func openFromMenu(
+        _ title: String, _ harness: EventHarness, _ size: CGSize, patience: Duration = .seconds(3)
+    ) async throws -> Bool {
+        let deadline = ContinuousClock.now + patience
         repeat {
             for y in stride(from: size.height - 250, to: size.height - 10, by: 14) {
                 for x in [250.0, 330, 420] where pick(title, at: CGPoint(x: x, y: y), harness) {
@@ -319,7 +320,8 @@ struct MaskDesignerMenuTests {
         try await harness.settle(300)
         #expect(kinds() == [.solid])
 
-        found = try await openFromMenu("Color Designer…", harness, size)
+        // At once: a card closed takes no clicks while it fades.
+        found = try await openFromMenu("Color Designer…", harness, size, patience: .zero)
         #expect(found, "it didn't open again")
         let design = try #require(graphs.effectDesign)
         #expect(design.kind == .color && design.clipID == clipID)

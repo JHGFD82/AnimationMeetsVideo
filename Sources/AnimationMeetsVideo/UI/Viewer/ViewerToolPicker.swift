@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The viewer's tools in its rail, built as `TimelineToolPicker` is: Arrow,
 /// Pen (P), Shape (⇧S), Trace (⇧P), Marquee (⇧M), Lasso (⇧O), the Subject
-/// Mask's Brush and, with a player to scrub, the Tape Scrubber. In a rail
+/// Mask's Brush and, with a player to scrub, the Tape Scrubber; in the Mask
+/// Designer, those that work on its mask (`ViewerCanvasState.offers`). In a rail
 /// too narrow for a button each they are one menu, which shows the tool
 /// picked (`ViewerControls`). What the tool picked can be told is beside
 /// them (`ViewerToolOptions`).
@@ -13,7 +14,7 @@ struct ViewerToolPicker: View {
     var isMenu = false
 
     private var tools: [ViewerTool] {
-        ViewerTool.allCases.filter { $0 != .tape || offersTape }
+        ViewerTool.allCases.filter { state.offers($0) && ($0 != .tape || offersTape) }
     }
 
     private var tool: Binding<ViewerTool> { Binding(get: { state.tool }, set: { state.pick($0) }) }
@@ -52,10 +53,12 @@ struct ViewerToolPicker: View {
     }
 }
 
-/// What the tool picked can be told: the pen's Shape | Mask, which says what
-/// a new path becomes, and the well of the path color (see docs/pen-tool.md,
+/// What the tool picked is told from one drag to the next: the pen's
+/// Shape | Mask, which says what a new path becomes (see docs/pen-tool.md,
 /// "Picking the pen"); the brush's ⊕ and ⊖, which say whether it adds to the
-/// mask or removes from it, and its size; the tape scrubber's dial.
+/// mask or removes from it, and its size; the tape scrubber's dial. All it
+/// can be told, by name, is in the Tool Options button's popover
+/// (`ViewerToolSettings`).
 struct ViewerToolOptions: View {
     let state: ViewerCanvasState
     /// The player the tape scrubber plays, and whether it can (Main is
@@ -65,42 +68,14 @@ struct ViewerToolOptions: View {
     /// room stands in for it.
     var isMeasured = false
 
-    @AppStorage(Preferences.penColor) private var penColor = Preferences.defaultPenColor
-
     /// Whether `tool` has any.
     static func has(_ tool: ViewerTool) -> Bool { tool != .arrow }
 
     var body: some View {
         HStack(spacing: Design.Space.close) {
-            if state.tool == .pen {
-                Picker("New Path", selection: Binding(get: { state.pen.mode }, set: { state.pen.mode = $0 })) {
-                    ForEach(PenState.Mode.allCases) { mode in
-                        Text(mode.name).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .controlSize(.small)
-                .help("What a new path becomes: a shape on its own layer, or a mask on the selected clip")
-                .accessibilityLabel("New Path")
-                .accessibilityValue(state.pen.mode.name)
-                PenColorWell(hex: $penColor)
-            }
+            if state.tool == .pen, state.designing.mask == nil { NewPathPicker(state: state) }
             if state.tool == .shape { ShapeKindPicker(state: state) }
-            if state.tool == .marquee {
-                Picker("Marquee", selection: Binding(get: { state.marquee }, set: { state.marquee = $0 })) {
-                    ForEach(TraceTool.Marquee.Shape.allCases) { shape in
-                        Image(systemName: shape.systemImage).help(shape.name).accessibilityLabel(shape.name).tag(shape)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .controlSize(.small)
-                .accessibilityLabel("Marquee")
-                .accessibilityValue(state.marquee.name)
-            }
+            if state.tool == .marquee { MarqueeShapePicker(state: state) }
             if [.trace, .marquee, .lasso].contains(state.tool) || state.tool == .pen && state.pen.mode == .mask { MaskJoinControl(state: state) }
             if state.tool == .trace { TraceControls(model: state.trace) }
             if state.tool == .brush {
@@ -115,6 +90,45 @@ struct ViewerToolOptions: View {
                 }
             }
         }
+    }
+}
+
+/// Whether a new path of the pen's is a shape or a mask.
+struct NewPathPicker: View {
+    let state: ViewerCanvasState
+
+    var body: some View {
+        Picker("New Path", selection: Binding(get: { state.pen.mode }, set: { state.pen.mode = $0 })) {
+            ForEach(PenState.Mode.allCases) { mode in
+                Text(mode.name).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .controlSize(.small)
+        .help("What a new path becomes: a shape on its own layer, or a mask on the selected clip")
+        .accessibilityLabel("New Path")
+        .accessibilityValue(state.pen.mode.name)
+    }
+}
+
+/// Which shape the marquee drags out.
+struct MarqueeShapePicker: View {
+    let state: ViewerCanvasState
+
+    var body: some View {
+        Picker("Marquee", selection: Binding(get: { state.marquee }, set: { state.marquee = $0 })) {
+            ForEach(TraceTool.Marquee.Shape.allCases) { shape in
+                Image(systemName: shape.systemImage).help(shape.name).accessibilityLabel(shape.name).tag(shape)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .controlSize(.small)
+        .accessibilityLabel("Marquee")
+        .accessibilityValue(state.marquee.name)
     }
 }
 
@@ -139,7 +153,7 @@ struct ShapeKindPicker: View {
 
 /// The path color's well: a swatch that opens the 64 colors bars have and
 /// the Mac's color picker (`BarColorPanel`). Remembered per Mac.
-private struct PenColorWell: View {
+struct PenColorWell: View {
     @Binding var hex: String
 
     private var color: BarColor { BarColor(hex: hex) ?? BarColor(hex: Preferences.defaultPenColor)! }
@@ -183,8 +197,10 @@ private struct PenColorWell: View {
 
 /// How a mask drawn joins the one picked: in its place, or added to it,
 /// taken from it and so on, which makes them one Combined Mask.
-private struct MaskJoinControl: View {
+struct MaskJoinControl: View {
     let state: ViewerCanvasState
+    /// Says which it is beside the picture.
+    var isNamed = false
 
     var body: some View {
         Menu {
@@ -195,7 +211,8 @@ private struct MaskJoinControl: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Image(systemName: state.maskJoin?.systemImage ?? "arrow.triangle.swap")
+            let picture = state.maskJoin?.systemImage ?? "arrow.triangle.swap"
+            if isNamed { Label(name, systemImage: picture) } else { Image(systemName: picture) }
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -211,7 +228,7 @@ private struct MaskJoinControl: View {
 /// with a plus, a circle with a minus. The one lit is what a stroke does
 /// now, so it swaps while Option is held, which turns the brush the other
 /// way for that stroke; a click picks the way it goes without Option.
-private struct BrushModeControl: View {
+struct BrushModeControl: View {
     let state: ViewerCanvasState
 
     var body: some View {
@@ -242,7 +259,7 @@ private struct BrushModeControl: View {
 /// The Subject Mask brush's size (`SubjectBrush`): a slider that moves
 /// evenly through small sizes and large, and the size in pixels. [ and ]
 /// change it too, from the viewer.
-private struct BrushSizeControl: View {
+struct BrushSizeControl: View {
     @AppStorage(Preferences.subjectBrushSize) private var stored = SubjectBrush.defaultSize
 
     private var size: Double { SubjectBrush.held(stored) }

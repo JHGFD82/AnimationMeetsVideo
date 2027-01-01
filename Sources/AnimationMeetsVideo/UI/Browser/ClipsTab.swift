@@ -136,6 +136,10 @@ struct ClipsTab: View {
     @State private var creditsSearching: Task<Void, Never>?
     @State private var coverageCache = SceneCoverageCache()
     @State private var memos = Memos()
+    private struct PendingScroll: Equatable {
+        var item: BrowserItemID?
+        var revision: Int
+    }
     @State private var rowActions = ClipRowActions()
     /// A press on a clip, which the list's own clicks leave alone.
     @State private var clipPress = PressClaim()
@@ -151,8 +155,8 @@ struct ClipsTab: View {
     /// Files showing their openings and endings among their scenes, for as
     /// long as the tab is up.
     @State private var showingCredits: Set<UUID> = []
-    /// The clip Show in Assets scrolls to once the list has drawn
-    /// what it picked; nil once there. The line is found then, since its
+    /// The clip Show in Assets, or a pick in the splitter, goes to and
+    /// points out once the list has drawn what it picked; nil once there. The line is found then, since its
     /// title is a line of its own or in a row of clips side by side.
     @State private var pendingScroll: BrowserItemID?
     /// The line the arrow keys went to, scrolled into sight once the list
@@ -181,6 +185,8 @@ struct ClipsTab: View {
     @Environment(NestedTimelinePreviews.self) private var nestedPreviews: NestedTimelinePreviews?
     /// The pattern to pick once its tiles are in sight.
     @State private var pickingPattern: UUID?
+    /// What wiggles.
+    @State private var pointedOut = PointedOut()
     /// Removing media the timelines use, waiting to be agreed to.
     @State private var pendingRemoval: RemovalRequest?
     @State private var ownFilter = KeywordFilter()
@@ -334,13 +340,21 @@ struct ClipsTab: View {
         let rules = ClipsTabModel.rules(of: lines)
         return ScrollViewReader { scroller in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(lines) { line in
-                        lineView(line, rule: rules[line.id], picked: picked, snapshot: snapshot)
-                            .ruled(rules[line.id])
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ClipsTabPlace.space)) } action: { place.frames[line.id] = $0 }
-                            .onAppear { place.shown.insert(line.id) }
-                            .onDisappear { place.shown.remove(line.id) }
+                // A file's name stays at the top while any of what is under
+                // it shows, until the next one pushes it off.
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(ClipsTabModel.sections(of: lines)) { section in
+                        Section {
+                            ForEach(section.lines) { line in
+                                placedLine(line, rule: rules[line.id], picked: picked, snapshot: snapshot)
+                            }
+                        } header: {
+                            if let label = section.label {
+                                placedLine(label, rule: rules[label.id], picked: picked, snapshot: snapshot)
+                                    .pinnedLabel()
+                                    .id(label.id)
+                            }
+                        }
                     }
                     if let imports {
                         ImportingClips(imports: imports)
@@ -355,17 +369,19 @@ struct ClipsTab: View {
                         .padding(.top, Design.Space.step)
                     }
                 }
+                .environment(pointedOut)
                 .coordinateSpace(.named(ClipsTabPlace.space))
                 .edgeAutoScroll(place.scroller)
-                // Show in Assets scrolls once the list has drawn
-                // what it picked, which on switching to the tab is only now.
-                .task(id: pendingScroll) {
-                    guard let item = pendingScroll,
-                          let target = ClipsTabModel.lineID(of: item, in: memos.lines.latest ?? [])
-                    else { return }
-                    withAnimation(Design.Motion.respecting(Design.Motion.glide)) {
-                        scroller.scrollTo(target, anchor: .top)
-                    }
+                // Show in Assets goes there once the list has drawn
+                // what it picked, which on switching to the tab is only now:
+                // in one step, and not at all when it is in view. A still just
+                // made may be asked for before it is listed: again once the
+                // list has changed.
+                .task(id: PendingScroll(item: pendingScroll, revision: pendingScroll == nil ? 0 : memos.lines.revision)) {
+                    let lines = memos.lines.latest ?? []
+                    guard let item = pendingScroll, let target = ClipsTabModel.lineID(of: item, in: lines) else { return }
+                    if !place.shows(item, in: lines, viewHeight: height) { scroller.scrollTo(target, anchor: .center) }
+                    pointedOut.point(at: item)
                     pendingScroll = nil
                 }
                 .task(id: revealingPattern.wrappedValue) {
@@ -374,13 +390,15 @@ struct ClipsTab: View {
                     if filter.wrappedValue.isActive { filter.wrappedValue.clear() }
                     scroller.scrollTo(Self.patternsID, anchor: .bottom)
                     pickingPattern = pattern
+                    pointedOut.point(at: pattern)
                     revealingPattern.wrappedValue = nil
                 }
                 // No further than it takes, and at once: a key held down
                 // would leave an animation behind.
                 .task(id: pendingKeyScroll) {
                     guard let line = pendingKeyScroll else { return }
-                    scroller.scrollTo(line)
+                    let target = place.target(toShow: line, in: memos.lines.latest ?? [], viewHeight: height)
+                    scroller.scrollTo(target.line, anchor: target.anchor)
                     pendingKeyScroll = nil
                 }
                 .padding(.horizontal, Self.padding)
@@ -396,6 +414,7 @@ struct ClipsTab: View {
                 .onTapGesture {
                     guard !clipPress.isClaimed else { return }
                     focused = true
+                    splitter?.close()
                     interaction.picked.clear()
                 }
             }
@@ -407,13 +426,15 @@ struct ClipsTab: View {
                         Text("No clip has every keyword picked and the text searched for.")
                     } actions: {
                         Button("Show All") { filter.wrappedValue.clear() }
+                            .help("Clear the keywords and the search")
                     }
                 }
             }
             .background {
                 if let skim {
                     PlayFollower(line: { playingLine(skim) }, scroll: { line in
-                        withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(line) }
+                        let target = place.target(toShow: line, in: memos.lines.latest ?? [], viewHeight: height)
+                        withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(target.line, anchor: target.anchor) }
                     })
                 }
             }
@@ -524,13 +545,13 @@ struct ClipsTab: View {
             viewMemory?.updateBrowser { $0.clipRanges = spans }
             onPicked?(interaction.picked)
         }
-        // What is picked in the splitter is picked here, and scrolled to
+        // What is picked in the splitter is picked here, and pointed out
         // when the person picked it there.
         .onChange(of: splitter?.lead) { _, lead in
             guard let lead, let focus = splitter?.focus else { return }
             if lead.isPick { collapsed.ids.remove(focus.assetID) }
             guard let first = showSplitterPicks(in: snapshot), lead.isPick else { return }
-            pendingKeyScroll = ClipsTabModel.lineID(of: first, in: memos.lines.latest ?? [])
+            pendingScroll = first
         }
         .removalConfirmation($pendingRemoval, finder: finder)
         .sheet(item: $bulkInfo) { target in
@@ -574,7 +595,7 @@ struct ClipsTab: View {
     }
 
     /// Picks the footage a timeline clip plays (see
-    /// `ClipsTabInteraction.revealSelection`) and scrolls to it.
+    /// `ClipsTabInteraction.revealSelection`) and points it out.
     private func reveal(_ piece: MediaPiece) {
         // Scenes hidden under their heading are shown to be picked, as is
         // a file under its season's and series'.
@@ -618,6 +639,7 @@ struct ClipsTab: View {
         rowActions.pressBegan = { entry, layout, point, flags in
             clipPress.claim()
             focused = true
+            splitter?.close()
             return interaction.pressBegan(entry: entry, layout: layout, point: point, flags: flags, snapshot: drawnSnapshot)
         }
         rowActions.pressed = { press, entry, layout in
@@ -673,6 +695,9 @@ struct ClipsTab: View {
             clipPress.claim()
             focused = true
             guard !rowActions.isOverRowButton else { return }
+            // A scene picked is the end of splitting; an episode's name
+            // turns the splitter to that episode.
+            if entry.sceneNumber != nil || entry.clip.kind != .video { splitter?.close() }
             interaction.click(entry.id, flags: ClickKeys.current, snapshot: drawnSnapshot)
             // Not one that picks a word of a name being typed.
             if ClickKeys.clickCount == 2, ClickKeys.current.isEmpty, renamingAsset != entry.clip.id { design(entry) }
@@ -808,6 +833,17 @@ struct ClipsTab: View {
         )
     }
 
+    /// A line of the list, saying where it is (`ClipsTabPlace`).
+    private func placedLine(
+        _ line: Line, rule: ClipsTabModel.Rule?, picked: BrowserSelection<BrowserItemID>, snapshot: Snapshot
+    ) -> some View {
+        lineView(line, rule: rule, picked: picked, snapshot: snapshot)
+            .ruled(rule)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ClipsTabPlace.space)) } action: { place.frames[line.id] = $0 }
+            .onAppear { place.shown.insert(line.id) }
+            .onDisappear { place.shown.remove(line.id) }
+    }
+
     /// One line of the list, with the room around it, set in under the
     /// headings over it.
     private func lineView(
@@ -848,6 +884,10 @@ struct ClipsTab: View {
                 // line would be.
                 badgedStrip(entry, layout: layout, used: used, picked: picked, snapshot: snapshot)
                     .padding(.top, Design.Space.step)
+                    .padding(.bottom, FilmstripLayout.rowSpacing)
+            } else if row == 0 {
+                stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
+                    .pointedOut(entry.id)
                     .padding(.bottom, FilmstripLayout.rowSpacing)
             } else {
                 stripRow(entry, layout: layout, row: row, used: used, picked: picked, snapshot: snapshot)
@@ -1248,6 +1288,7 @@ struct ClipsTab: View {
                             .lineLimit(1)
                             .frame(width: cell.columnWidth, alignment: .leading)
                         stripRow(cell.entry, layout: cell.layout, row: 0, used: cell.used, picked: picked, snapshot: snapshot)
+                            .pointedOut(cell.entry.id)
                     }
                 }
                 .frame(width: cell.columnWidth, alignment: .leading)
@@ -1270,6 +1311,7 @@ struct ClipsTab: View {
             .overlay(alignment: .topLeading) {
                 title(entry, isUsed: !used.isEmpty, picked: picked, snapshot: snapshot)
             }
+            .pointedOut(entry.id)
     }
 
     private func stripRow(
@@ -1806,7 +1848,6 @@ struct ClipsTab: View {
             press: { clipPress.claim() }, pick: { pick(.shape($0.id)) },
             focus: { shape, focused in noteFocus(.shape(shape.id), focused) },
             design: onDesignShape,
-            duplicate: { project.duplicateShapes($0.clipID, in: $0.timelineID) },
             findAll: { findAll(.of($0)) },
             delete: designedPattern == nil ? { delete($0) } : nil
         )
@@ -1840,7 +1881,7 @@ struct ClipsTab: View {
         if focused { pickedObject = object } else if pickedObject == object { pickedObject = nil }
     }
 
-    /// Deletes a shape and its copies, asking first: it is there because a
+    /// Deletes a shape, asking first: it is there because a
     /// timeline or pattern has it.
     private func delete(_ shape: PlacedShape) {
         pendingRemoval = RemovalRequest.deleting(shape, in: project) {
@@ -1911,5 +1952,31 @@ private extension View {
         case .below: browserShelf(.bottom, bleed: ClipsTab.sidePadding)
         case nil: self
         }
+    }
+
+    /// A file's name at the head of what is under it, which stays at the
+    /// top of the list.
+    func pinnedLabel() -> some View { modifier(PinnedLabel()) }
+}
+
+/// Covers what scrolls under a file's name while it is kept at the top of
+/// the list; in its place among the lines, it is drawn as any of them.
+private struct PinnedLabel: ViewModifier {
+    @State private var isKept = false
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if isKept {
+                    Design.Surface.raised.color
+                        .browserShelf(.bottom)
+                        .padding(.horizontal, -ClipsTab.sidePadding)
+                }
+            }
+            // At the top of the view, and not because the list is.
+            .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .scrollView).minY < 0.5 && $0.frame(in: .named(ClipsTabPlace.space)).minY > 0.5
+            } action: { isKept = $0 }
     }
 }

@@ -421,8 +421,6 @@ final class KeyframeGraphHUDs {
         }
         var elsewhere = current
         elsewhere.editClip(session.key.clipID, in: session.key.timelineID) { session.opened.write(into: &$0) }
-        // Its copies in patterns changed with it, and are part of its step.
-        elsewhere.followShapes(from: current)
         do {
             try history.endDesigner(.session, elsewhere: elsewhere, designed: current, name: designerTone.name)
             return true
