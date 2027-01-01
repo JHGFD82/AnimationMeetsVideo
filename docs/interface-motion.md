@@ -10,12 +10,12 @@ that the person didn't cause, and nothing waits for a move to end.
 
 ## The moves
 
-| Move | Shows | State |
-| --- | --- | --- |
-| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library | Planned |
-| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to | Planned |
-| Clips fly | Where a clip added from the browser without a drag went | Planned |
-| Clips lean | That a dragged clip is picked up, and which way it goes | Planned |
+| Move | Shows |
+| --- | --- |
+| Panels turn | Which way a tab is from the one before, in the browser and the Effects Library |
+| Timelines open | Which clip a nested timeline or pattern was gone into from, and back out to |
+| Clips fly | Where a clip added from the browser without a drag went |
+| Clips lean | That a dragged clip is picked up, and which way it goes |
 
 ## Rules
 
@@ -55,6 +55,22 @@ that are AppKit's underneath.
 `TimelineView` tells the stage where its clips are (`clipPlace`), from
 the frames it keeps for drags (`TimelineGeometryStore`). A clip scrolled
 out of view has a landing at the side it is on (`ClipPlace.landing`).
+
+## Panels turn
+
+**Planned.**
+
+## Timelines open
+
+**Planned.**
+
+## Clips fly
+
+**Planned.**
+
+## Clips lean
+
+**Planned.**
 
 ## What it costs
 
