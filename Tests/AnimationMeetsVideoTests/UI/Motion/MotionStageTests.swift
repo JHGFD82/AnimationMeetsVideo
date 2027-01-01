@@ -99,13 +99,16 @@ struct MotionStageTests {
         #expect(harness.stage.shownFrame(of: NSView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))) == nil)
     }
 
+    @MainActor @Observable
+    private final class Model { var isGreen = false }
+
+    private struct Shown: View {
+        let model: Model
+        var body: some View { model.isGreen ? Color(.sRGB, red: 0, green: 1, blue: 0) : Color(.sRGB, red: 1, green: 0, blue: 0) }
+    }
+
     /// A change made before asking is drawn by the time it runs.
     @Test func whatWasChangedIsShownAfterTheUpdate() async throws {
-        @MainActor @Observable final class Model { var isGreen = false }
-        struct Shown: View {
-            let model: Model
-            var body: some View { model.isGreen ? Color(.sRGB, red: 0, green: 1, blue: 0) : Color(.sRGB, red: 1, green: 0, blue: 0) }
-        }
         let model = Model()
         let harness = StageHarness(Shown(model: model), size: CGSize(width: 100, height: 100))
         let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
