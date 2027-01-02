@@ -18,7 +18,7 @@ struct RowMenu<Content: View>: View {
     }
 
     var body: some View {
-        Menu(content: content) {
+        Menu { DeferredMenu(content) } label: {
             Image(systemName: "ellipsis")
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())

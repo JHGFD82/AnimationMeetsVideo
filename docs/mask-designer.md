@@ -92,7 +92,9 @@ becomes a part of the mask, since the mask, or a part of it, is picked.
 - **The parts and their settings** are the effects panel's own rows for
   this one mask, keyframes along time included, in the place the side
   panel leaves free while the designer is open. Picking a part puts its
-  handles on the picture.
+  handles on the picture. A part's row is drawn again only when the part
+  changes (`MaskPartRowKey`), and its menu is made as it opens: with
+  either done at every edit, each mask drawn slowed the next.
 - **Along the top**: Play, the time and a loop of the clip, as every
   designer of an effect has, to see whether the mask keeps to what it
   follows; and buttons to step a frame or a **drawing**, back or
@@ -608,6 +610,10 @@ without color.
   the same.
 - **Real events**: marquee, lasso, modifiers, Escape, redrawing on a
   second frame. **Snapshots** of the card.
+- **Speed**: `MaskDesignerGrowthProbe` draws 24 masks and times each
+  one's clicks ([AGENTS.md](../AGENTS.md)). On an M2 Max, in a debug
+  build, a click takes the main thread about 45 ms with one mask and 65
+  with 24; before the rows were kept, over 90.
 
 ## Building it
 

@@ -171,6 +171,10 @@ Follow Google's change-description conventions for every commit.
   graph, the browser's filmstrips and waveforms at an episode's size, and
   takes the focus too. `INTERFACE_SCALE_PACE=8` starts steps at least 8 ms
   apart, as a screen would, so a canvas isn't outrun.
+  `MASK_GROWTH=1 UI_EVENTS=1` for `MaskDesignerGrowthProbe` draws 24 masks
+  (`MASKS`) in the Mask Designer and times each one's clicks, whose cost
+  shouldn't grow with them, with the memory held (under a minute; takes
+  the focus). Run it after a change to the designer's list of parts.
   `PLAYBACK_BENCHMARK=all` for `PlaybackBenchmark` times exact frames,
   fast drags and playing heavy stacks at Auto as they reach the viewer;
   it needs the display awake (`caffeinate -d -u -t 5`).

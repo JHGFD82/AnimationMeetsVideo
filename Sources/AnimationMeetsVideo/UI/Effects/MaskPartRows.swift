@@ -29,26 +29,33 @@ extension EffectsPanel {
         let clip = c.clip
         let expanded = state.expandedParts.contains(effect.id)
         let dimmed = effectDimmed || !effect.enabled
+        let key = MaskPartRowKey(
+            timelineID: timelineID, clipID: clip.id, effect: effect, expanded: expanded, dimmed: dimmed,
+            isRenaming: renamingEffectID == effect.id, showsLanes: showsKeyframeLanes, laneWidth: c.geometry.laneWidth
+        )
         VStack(alignment: .leading, spacing: 0) {
-            labelled(
-                MaskPartRow(
-                    effect: effect,
-                    isExpanded: expanded,
-                    isDimmed: dimmed,
-                    onToggleExpanded: {
-                        if expanded { state.expandedParts.remove(effect.id) } else { state.expandedParts.insert(effect.id) }
-                    },
-                    onSetEnabled: { value in editEffect(effect.id, in: clip) { $0.enabled = value } },
-                    onSetMode: { mode in editEffect(effect.id, in: clip) { $0.part?.mode = mode } },
-                    onSelect: { state.click(effect: effect.id, in: rowOrder(clip)) },
-                    onRename: { name in editEffect(effect.id, in: clip) { $0.name = name } },
-                    isRenaming: Binding(
-                        get: { renamingEffectID == effect.id },
-                        set: { renamingEffectID = $0 && effect.missing == nil ? effect.id : nil }
-                    )
-                ) { partMenu(effect, in: clip) },
-                lane: emptyLane(c)
-            )
+            StackRow(key: key) {
+                labelled(
+                    MaskPartRow(
+                        effect: effect,
+                        isExpanded: expanded,
+                        isDimmed: dimmed,
+                        onToggleExpanded: {
+                            if expanded { state.expandedParts.remove(effect.id) } else { state.expandedParts.insert(effect.id) }
+                        },
+                        onSetEnabled: { value in editEffect(effect.id, in: clip) { $0.enabled = value } },
+                        onSetMode: { mode in editEffect(effect.id, in: clip) { $0.part?.mode = mode } },
+                        onSelect: { state.click(effect: effect.id, in: rowOrder(live(clip))) },
+                        onRename: { name in editEffect(effect.id, in: clip) { $0.name = name } },
+                        isRenaming: Binding(
+                            get: { renamingEffectID == effect.id },
+                            set: { renamingEffectID = $0 && effect.missing == nil ? effect.id : nil }
+                        )
+                    ) { partMenu(effect, in: live(clip)) },
+                    lane: emptyLane(c)
+                )
+            }
+            .equatable()
             if expanded, effect.missing == nil {
                 controlSections(effect, c, effectDimmed: dimmed)
                 if effect.kind == .subjectMask {
@@ -59,6 +66,12 @@ extension EffectsPanel {
         }
         .modifier(SelectedLaneRow(isSelected: state.isPicked(effect.id), showsLanes: showsKeyframeLanes))
         .rowPicking(isSelected: state.isPicked(effect.id), onToggle: { state.click(effect: effect.id, in: rowOrder(clip), as: .toggle) })
+    }
+
+    /// `clip` as it is now: a part's row is kept while the parts round it
+    /// change (`MaskPartRowKey`), and with it the clip it was drawn from.
+    private func live(_ clip: TimelineClip) -> TimelineClip {
+        project.clipAndLayer(clip.id, in: timelineID)?.clip ?? clip
     }
 
     @ViewBuilder
@@ -148,6 +161,22 @@ extension EffectsPanel {
         state.select(effect: made.mask)
         if let told = made.told { RefusalNotice.shared.tell(told) }
     }
+}
+
+/// What a part's row shows, so it is redrawn only when that changes (see
+/// `StackRow`). Not the clip, which every mask drawn in the designer
+/// changes: with it in here each new mask redrew the row of every other, so
+/// drawing got slower with each one. The row's menu and its clicks read the
+/// clip as they are used.
+private struct MaskPartRowKey: Equatable {
+    var timelineID: UUID
+    var clipID: UUID
+    var effect: Effect
+    var expanded: Bool
+    var dimmed: Bool
+    var isRenaming: Bool
+    var showsLanes: Bool
+    var laneWidth: CGFloat
 }
 
 extension MaskGathering {
@@ -269,7 +298,7 @@ struct MaskPartRow<MenuContent: View>: View {
         .frame(height: EffectsPanelMetrics.rowHeight)
         .onMouseDown { _ in onSelect() }
         .background(Design.Surface.raised.color.opacity(0.35))
-        .contextMenu { menu() }
+        .contextMenu { DeferredMenu(menu) }
     }
 
     private func commitRename() {
