@@ -402,7 +402,7 @@ struct ClipsTab: View {
                 .onTapGesture {
                     guard !clipPress.isClaimed else { return }
                     focused = true
-                    splitter?.close()
+                    splitter?.putAway()
                     interaction.picked.clear()
                 }
             }
@@ -630,7 +630,7 @@ struct ClipsTab: View {
         rowActions.pressBegan = { entry, layout, point, flags in
             clipPress.claim()
             focused = true
-            splitter?.close()
+            splitter?.putAway()
             return interaction.pressBegan(entry: entry, layout: layout, point: point, flags: flags, snapshot: drawnSnapshot)
         }
         rowActions.pressed = { press, entry, layout in
@@ -688,7 +688,7 @@ struct ClipsTab: View {
             guard !rowActions.isOverRowButton else { return }
             // A scene picked is the end of splitting; an episode's name
             // turns the splitter to that episode.
-            if entry.sceneNumber != nil || entry.clip.kind != .video { splitter?.close() }
+            if entry.sceneNumber != nil || entry.clip.kind != .video { splitter?.putAway() }
             interaction.click(entry.id, flags: ClickKeys.current, snapshot: drawnSnapshot)
             // Not one that picks a word of a name being typed.
             if ClickKeys.clickCount == 2, ClickKeys.current.isEmpty, renamingAsset != entry.clip.id { design(entry) }

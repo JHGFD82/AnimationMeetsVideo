@@ -54,6 +54,12 @@ struct WindowPopover<Content: View>: View {
     /// It is being put somewhere, or back beside its anchor (nil); true
     /// once let go. Nil for one that stays where it is.
     var onPlace: ((CGRect?, _ isSettled: Bool) -> Void)? = nil
+    /// It is to have a window of its own, by its button or VoiceOver. Nil
+    /// for one that is only ever in this one.
+    var onTakeOut: (() -> Void)? = nil
+    /// Its title is dragged to a point of the window, from another: true
+    /// once it has been taken out there, which ends the drag.
+    var onDragOut: ((_ from: CGPoint, _ to: CGPoint) -> Bool)? = nil
     @ViewBuilder let content: Content
 
     /// Its frame as the drag under way began.
@@ -95,6 +101,12 @@ struct WindowPopover<Content: View>: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
+                if let onTakeOut {
+                    Button(action: onTakeOut) { Image(systemName: Design.Symbol.ownWindow) }
+                        .buttonStyle(.icon)
+                        .help("Open in a window of its own, which can go to another display. Dragging it out of this window does too.")
+                        .accessibilityLabel("Open \(title) in Its Own Window")
+                }
                 Button(action: onClose) {
                     Image(systemName: Design.Symbol.close)
                 }
@@ -104,7 +116,7 @@ struct WindowPopover<Content: View>: View {
             }
             .padding(.horizontal, Design.Space.group)
             .frame(height: Self.titleHeight)
-            .modifier(TitleDrag(isOn: onPlace != nil, onDrag: move, onEnded: settle, onPutBack: { onPlace?(nil, true) }))
+            .modifier(TitleDrag(isOn: onPlace != nil, onDrag: dragTitle, onEnded: settle, onPutBack: { onPlace?(nil, true) }))
             Design.hairline.frame(height: 1)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -128,6 +140,14 @@ struct WindowPopover<Content: View>: View {
     }
 
     // MARK: Moving and resizing
+
+    private func dragTitle(_ drag: DragGesture.Value) {
+        if onDragOut?(drag.startLocation, drag.location) == true {
+            dragged = nil
+            return
+        }
+        move(by: drag.translation)
+    }
 
     private func move(by change: CGSize) {
         let start = dragged ?? frame
@@ -184,6 +204,7 @@ struct WindowPopover<Content: View>: View {
         Button("Make Larger") { onPlace?(resized(frame, [.trailing, .bottom], by: CGSize(width: step, height: step)), true) }
         Button("Make Smaller") { onPlace?(resized(frame, [.trailing, .bottom], by: CGSize(width: -step, height: -step)), true) }
         Button("Put Back") { onPlace?(nil, true) }
+        if let onTakeOut { Button("Open in Its Own Window", action: onTakeOut) }
     }
 
     /// The arrow on the bubble's side facing the anchor, at the anchor's
@@ -213,7 +234,7 @@ struct WindowPopover<Content: View>: View {
 /// button, which keeps its click.
 private struct TitleDrag: ViewModifier {
     let isOn: Bool
-    let onDrag: (CGSize) -> Void
+    let onDrag: (DragGesture.Value) -> Void
     let onEnded: () -> Void
     let onPutBack: () -> Void
 
@@ -225,7 +246,7 @@ private struct TitleDrag: ViewModifier {
                 .gesture(
                     // The window's coordinates: its own move with it.
                     DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                        .onChanged { onDrag($0.translation) }
+                        .onChanged(onDrag)
                         .onEnded { _ in onEnded() }
                 )
                 .help("Drag to move this; double-click to put it back beside the browser")

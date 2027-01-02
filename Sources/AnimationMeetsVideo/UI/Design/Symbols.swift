@@ -52,6 +52,9 @@ extension Design {
 
         /// Showing the viewer full screen on another display.
         static let externalDisplay = "display"
+        /// A popover given a window of its own, and put back in the editor.
+        static let ownWindow = "pip.exit"
+        static let putBackInEditor = "pip.enter"
 
         /// A saved stack of effects, in the library's Presets tab.
         static let preset = "bookmark"

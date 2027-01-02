@@ -216,5 +216,79 @@ struct SceneSplitterEventTests {
         harness.key(code: 124, characters: "\u{F703}")
         #expect(opened.splitter.markerSeconds != marker)
     }
+
+    /// The frame its own window was saved at.
+    private func ownPlace(_ opened: Opened) -> CGRect? {
+        WindowPopoverPlace(rawValue: opened.defaults.string(forKey: Preferences.sceneSplitterWindow) ?? "")?.frame
+    }
+
+    /// Dragged by its title past the window's edge, it comes out into a
+    /// window of its own under the pointer, which the rest of the drag
+    /// moves; there its keys work and presses in the editor leave it open.
+    @Test func draggedOutOfTheWindowItHasOneOfItsOwn() async throws {
+        let opened = try await opened(), splitter = opened.splitter, harness = opened.harness
+        defer { splitter.close() }
+        let title = CGPoint(x: Self.beside.midX, y: Self.beside.minY + 15), out = CGPoint(x: title.x, y: -40)
+        try await harness.press(at: title, dragTo: out)
+        try await waitUntil("a window of its own") { splitter.isInOwnWindow }
+        let panel = try #require(splitter.ownWindow)
+        let first = panel.frame.origin
+        harness.mouse(.leftMouseDragged, at: CGPoint(x: out.x - 50, y: out.y + 20))
+        #expect(abs(panel.frame.minX - first.x + 50) < 1 && abs(panel.frame.minY - first.y + 20) < 1)
+        harness.mouse(.leftMouseUp, at: CGPoint(x: out.x - 50, y: out.y + 20))
+        harness.mouse(.leftMouseDragged, at: out)
+        #expect(abs(panel.frame.minX - first.x + 50) < 1)
+        try await harness.settle()
+        #expect(ownPlace(opened) == panel.frame)
+
+        // Elsewhere in the editor is not outside it any more.
+        try await harness.click(at: CGPoint(x: 1200, y: 800))
+        #expect(splitter.isOpen && splitter.isInOwnWindow)
+        splitter.putAway()
+        #expect(splitter.isOpen)
+        // The editor's keys are its own again, and the window's its.
+        let marker = splitter.markerSeconds
+        harness.key(code: 124, characters: "\u{F703}")
+        #expect(splitter.markerSeconds == marker)
+        let key = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+            characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124
+        ))
+        NSApp.sendEvent(key)
+        #expect(splitter.markerSeconds != marker)
+
+        // Closed and opened again, it is where it was put.
+        splitter.close()
+        try await waitUntil("the window to go") { !splitter.isInOwnWindow }
+        splitter.show(nil)
+        try await waitUntil("the window to come back") { splitter.isInOwnWindow }
+        #expect(splitter.ownWindow?.frame == ownPlace(opened))
+        // Put back, as Reset Panel Layout does too, it is in the editor.
+        opened.defaults.removeObject(forKey: Preferences.sceneSplitterWindow)
+        try await waitUntil("it to be in the editor") { !splitter.isInOwnWindow }
+        #expect(splitter.isOpen)
+        harness.key(code: 123, characters: "\u{F702}")
+    }
+
+    @Test func itsButtonGivesItAWindowOfItsOwn() async throws {
+        let opened = try await opened(), splitter = opened.splitter, harness = opened.harness
+        defer { splitter.close() }
+        // Beside the close button at the title's right.
+        try await harness.click(at: CGPoint(x: Self.beside.maxX - 56, y: Self.beside.minY + 15))
+        try await waitUntil("a window of its own") { splitter.isInOwnWindow }
+        #expect(splitter.ownWindow?.frame.size == Self.beside.size)
+        splitter.ownWindow?.performClose(nil)
+        try await waitUntil("it to close") { !splitter.isOpen }
+    }
+
+    @Test func aWindowWhoseDisplayIsGoneComesBackOverTheEditor() {
+        let main = CGRect(x: 0, y: 0, width: 1440, height: 860), second = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
+        let there = CGRect(x: 2000, y: 200, width: 680, height: 600), editor = CGRect(x: 100, y: 50, width: 1200, height: 800)
+        #expect(SceneSplitterWindow.placed(there, screens: [main, second], over: editor) == there)
+        #expect(SceneSplitterWindow.placed(there, screens: [main], over: editor) == CGRect(x: 360, y: 150, width: 680, height: 600))
+        // Partly off, its title can still be taken hold of.
+        let low = CGRect(x: 1300, y: -400, width: 680, height: 600)
+        #expect(SceneSplitterWindow.placed(low, screens: [main], over: editor) == low)
+    }
 }
 }

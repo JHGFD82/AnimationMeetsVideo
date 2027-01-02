@@ -108,6 +108,9 @@ enum Preferences {
     /// Where the scene splitter was put in the window, and how large
     /// (`WindowPopoverPlace`); empty or absent beside the browser.
     static let sceneSplitterPlace = "sceneSplitterPlace"
+    /// Where its own window is on the displays, the same way; empty or
+    /// absent while it is in the editor.
+    static let sceneSplitterWindow = "sceneSplitterWindow"
     /// How tall the Beat Match and Motion Designer cards stand over the
     /// timeline (`DraftCard`), each kept on its own.
     static let beatMatchCardHeight = "beatMatchCardHeight"
@@ -251,7 +254,7 @@ enum Preferences {
     /// Everything about where the panels are and how big: their sizes,
     /// which are open and on which tab, and the timeline's areas.
     static let layoutKeys = [
-        timelineHeight, showsClipBin, clipBinHeight, sceneSplitterPlace, browserWidth, inspectorPanelWidth, effectsPanelWidth,
+        timelineHeight, showsClipBin, clipBinHeight, sceneSplitterPlace, sceneSplitterWindow, browserWidth, inspectorPanelWidth, effectsPanelWidth,
         showsSidePanel, sidePanelTab, showsEffectsLibrary, effectsLibraryTab,
         showsAudioMeter, browserTab, timelineAreaLayout, effectsPanelShowsKeyframeLanes,
         beatMatchCardHeight, motionDesignerCardHeight, keyframeDesignerCardHeight, patternDesignerSettingsWidth,

@@ -366,7 +366,20 @@ too, which resizes it; VoiceOver has actions for both. It opens where it
 was last put (`Preferences.sceneSplitterPlace`, `WindowPopoverPlace`),
 without its arrow, held within a window that has become smaller. A
 double-click on its title, or Reset Panel Layout, puts it back beside the
-browser. The picture takes the room, fitted inside it, and the ruler and
+browser.
+
+**In a window of its own** (`SceneSplitterWindow`), it can go to another
+display: drag its title past the editor window's edge and it comes out
+under the pointer, or use the button beside its close button (VoiceOver:
+Open in Its Own Window). There it stays open while the editor is used, a
+pick in the browser turning it to what is picked, and its keys are heard
+while its window is the active one. It is over the editor, and over an
+external display's picture on the same screen, while the app is active.
+The button in its title bar puts it back in the editor. Where it is is kept
+(`Preferences.sceneSplitterWindow`), so it opens there again, or over the
+editor when that display is gone; Reset Panel Layout puts it back too.
+
+The picture takes the room, fitted inside it, and the ruler and
 strip run edge to edge along its bottom.
 
 - **The picture** plays from the file with a player of its own, so the

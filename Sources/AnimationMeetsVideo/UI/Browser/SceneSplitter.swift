@@ -107,6 +107,10 @@ final class SceneSplitter {
     @ObservationIgnored var stripWidth: CGFloat = 560
     /// The editor window it is drawn in, whose keys it takes while open.
     @ObservationIgnored weak var window: NSWindow?
+    /// The window it has to itself, while it is in one
+    /// (`SceneSplitterWindow`): the keys it takes are that one's then.
+    weak var ownWindow: NSWindow?
+    var isInOwnWindow: Bool { ownWindow != nil }
     @ObservationIgnored private var keyMonitor: EventMonitor?
 
     private static let skimItem = AnyHashable("sceneSplitter")
@@ -209,6 +213,12 @@ final class SceneSplitter {
         draftSensitivity = nil
         skimming = nil
         skim.end()
+    }
+
+    /// Closes it where it is over the editor, which a click in the browser
+    /// goes back to; in a window of its own it is in nobody's way.
+    func putAway() {
+        if !isInOwnWindow { close() }
     }
 
     /// Shows `focus` as if open, without taking keys, for a picture of the
@@ -597,7 +607,7 @@ final class SceneSplitter {
     private func watchKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = EventMonitor(.keyDown) { [weak self] event in
-            guard let self, isOpen, let window = self.window, event.window === window,
+            guard let self, isOpen, let window = ownWindow ?? self.window, event.window === window,
                   window.attachedSheet == nil, !(window.firstResponder is NSText), pendingEdit == nil
             else { return false }
             return handle(event)
