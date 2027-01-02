@@ -11,8 +11,9 @@ import SwiftUI
 /// frame of its drawing, and the scene is made again with it.
 ///
 /// It paints only while the effect's View shows the matte (Matte, or
-/// Matte Over Picture): on Result what a stroke changes can't be seen, so
-/// the chip offers to show it instead. A circle the brush's size, with a
+/// Matte Over Picture), or for a part in the Mask Designer, the designer's:
+/// on Result what a stroke changes can't be seen, so the chip offers to
+/// show it instead. A circle the brush's size, with a
 /// plus or a minus, follows the pointer; [ and ] change the size while the
 /// viewer is the active panel (the timeline's loop takes them otherwise).
 struct SubjectBrushOverlay: View {
@@ -49,9 +50,12 @@ struct SubjectBrushOverlay: View {
         /// The footage's matte here is made, which says where its pixels
         /// are: until it is, nothing can be painted.
         var isReady: Bool
-        /// The effect's View shows the matte, so what a stroke changes can
-        /// be seen; on Result nothing is painted.
+        /// The viewer shows the matte, so what a stroke changes can be
+        /// seen; on Result nothing is painted.
         var showsMatte: Bool
+        /// The Mask Designer, where the mask is a part of the one in it:
+        /// its view is what shows, and a part's own View nothing.
+        var design: MaskDesign?
 
         var canPaint: Bool { !isLocked && isReady && showsMatte }
     }
@@ -134,10 +138,11 @@ struct SubjectBrushOverlay: View {
         let ready = SubjectFixAiming.aim(
             of: found.clip, in: source.timelineID, at: time, project: project, follows: effect.subjectFollows
         ) != nil
+        let design = source.state.designing.brushesMask ? source.state.designing.design : nil
         return Target(
             clip: found.clip, effectID: effectID,
             isLocked: projectState?.lockedClipIDs.contains(found.clip.id) ?? false, isReady: ready,
-            showsMatte: effect.subjectView != .result
+            showsMatte: (design?.view ?? effect.subjectView) != .result, design: design
         )
     }
 
@@ -152,7 +157,11 @@ struct SubjectBrushOverlay: View {
                     .foregroundStyle(Design.textPrimary)
                 Button(Self.showMatteName) { showMatte(on: target) }
                     .controlSize(.small)
-                    .help("Set the Subject Mask's View to Matte Over Picture, which tints red what it cuts, so painting shows. Set it back to Result when done.")
+                    .help(
+                        target.design == nil
+                            ? "Set the Subject Mask's View to Matte Over Picture, which tints red what it cuts, so painting shows. Set it back to Result when done."
+                            : "Set the Mask Designer to Over Picture, which tints red what the mask cuts, so painting shows"
+                    )
             }
             .padding(.horizontal, Design.Space.step)
             .padding(.vertical, Design.Space.tight)
@@ -204,8 +213,13 @@ struct SubjectBrushOverlay: View {
         add(fix, to: target)
     }
 
-    /// Sets the effect's View to Matte Over Picture, so painting shows.
+    /// Sets the effect's View to Matte Over Picture, or the Mask Designer's
+    /// to Over Picture, so painting shows.
     private func showMatte(on target: Target) {
+        if let design = target.design {
+            design.view = .overlay
+            return
+        }
         let effectID = target.effectID
         source.project.wrappedValue.editClip(target.clip.id, in: source.timelineID) { clip in
             guard let index = clip.effects.index(of: effectID) else { return }

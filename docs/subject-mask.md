@@ -340,6 +340,12 @@ Matte Over Picture**, which sets the View (an edit, undone like any).
 Since the View renders and exports as shown, it isn't changed without
 that click: set it back to Result when done.
 
+In the Mask Designer a part's own View shows nothing; the designer's
+does, and is never saved (`MaskDesign.view`). So it is the one the brush
+goes by there, and **Paint in Viewer** sets it to Over Picture at once
+(`ViewerCanvasState.paintWithBrush`), as the chip does where the brush
+was picked some other way.
+
 Click to fix with the arrow goes the same way: a click adds, an
 Option-click removes. ⊕ and ⊖ are the brush's alone.
 

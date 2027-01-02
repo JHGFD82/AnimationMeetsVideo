@@ -208,9 +208,12 @@ final class ViewerCanvasState {
         }
     }
 
-    /// Picks the brush to paint the fixes of the Subject Mask `effectID`.
+    /// Picks the brush to paint the fixes of the Subject Mask selected. In
+    /// the Mask Designer its matte shows over the picture from then on, so
+    /// what is painted is seen.
     func paintWithBrush() {
         pick(.brush)
+        if tool == .brush, designing.brushesMask { designing.design?.view = .overlay }
     }
 
     /// Reads the sizes of those of `pictures` not looked for yet.
@@ -330,6 +333,8 @@ struct ViewerDesigning: Equatable {
     var mask: PenTool.DesignedMask?
     /// Whether a Subject Mask in it is picked, which the brush paints.
     var brushesMask = false
+    /// The Mask Designer's own settings of what the viewer shows.
+    var design: MaskDesign?
     /// Whether a designer that works by the handles is open, which shows
     /// them whatever Show Handles says.
     var needsHandles = false
@@ -342,7 +347,7 @@ struct ViewerDesigning: Equatable {
     var pattern: PatternDesignController?
 
     static func == (a: Self, b: Self) -> Bool {
-        a.mask == b.mask && a.brushesMask == b.brushesMask && a.needsHandles == b.needsHandles && a.picksShapes == b.picksShapes && a.pattern === b.pattern
+        a.mask == b.mask && a.brushesMask == b.brushesMask && a.design === b.design && a.needsHandles == b.needsHandles && a.picksShapes == b.picksShapes && a.pattern === b.pattern
     }
 }
 

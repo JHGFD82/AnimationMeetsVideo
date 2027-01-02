@@ -410,6 +410,7 @@ struct MaskDesignerMenuTests {
         // designer closes.
         let mask = try #require(graphs.maskDesign?.maskID)
         #expect(canvas.designing.mask == PenTool.DesignedMask(clipID: clipID, maskID: mask))
+        #expect(canvas.designing.design === graphs.maskDesign)
         graphs.closeAll()
         try await harness.settle(300)
         #expect(canvas.designing.mask == nil)

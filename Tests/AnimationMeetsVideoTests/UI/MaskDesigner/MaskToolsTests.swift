@@ -28,6 +28,22 @@ struct MaskToolsTests {
         #expect(canvas.tool == .arrow)
     }
 
+    /// Painting shows what it changes: the designer goes to Over Picture,
+    /// which is never the project's.
+    @Test func paintingShowsTheMatteOverThePicture() {
+        let canvas = ViewerCanvasState(), design = MaskDesign(clipID: UUID(), maskID: UUID())
+        canvas.designing = ViewerDesigning(mask: PenTool.DesignedMask(clipID: design.clipID, maskID: design.maskID), design: design)
+        canvas.paintWithBrush()
+        #expect(canvas.tool == .arrow && design.view == .result, "no Subject Mask is picked")
+        canvas.designing.brushesMask = true
+        for view in SubjectMaskView.allCases {
+            canvas.pick(.arrow)
+            design.view = view
+            canvas.paintWithBrush()
+            #expect(canvas.tool == .brush && design.view == .overlay)
+        }
+    }
+
     @Test func drawingAddsUntilTheDesignerCloses() {
         let canvas = ViewerCanvasState()
         #expect(canvas.maskJoin == nil && canvas.pen.mode == .shape)
