@@ -85,6 +85,11 @@ field needs its own. A value (`NumericField`) also sees for itself that it
 has the keyboard and is all selected once it has opened
 (`OpenedFieldFocus`), and only one is open at a time (`OpenValueField`):
 one the keyboard never went to had no focus to lose, and stayed open.
+The I-beam goes with the field: one closing under the pointer left it over
+the whole window, as the system keeps a cursor until another is set, so a
+second monitor (`StrayCursor`) puts the arrow back wherever an I-beam is
+over no text. A view with a cursor of its own uses `hoverCursor`, which
+does the same as the view goes away, rather than setting one in `onHover`.
 
 A drawn view that takes keys itself while focused (a tone graph's
 arrows, Tab, Delete and +; Levels' sliders; an EQ graph's arrows and Tab) claims them

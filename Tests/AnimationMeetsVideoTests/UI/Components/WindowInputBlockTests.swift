@@ -13,9 +13,10 @@ struct WindowInputBlockTests {
     private typealias Monitor = EventMonitorView
 
     /// A window 200 by 100 with an editor's monitor filling it and the
-    /// card's along its bottom 60 points, where the card is.
-    private func window() -> (window: NSWindow, editor: NSView, card: NSView) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+    /// card's along its bottom 60 points, where the card is. Only one not
+    /// deferred is known to the system, and so found from an event.
+    private func window(deferred: Bool = true) -> (window: NSWindow, editor: NSView, card: NSView) {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: deferred)
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
         let editor = Monitor(frame: content.bounds)
         let card = Monitor(frame: Self.card)
@@ -140,6 +141,32 @@ struct WindowInputBlockTests {
             ))
             #expect(!block.takes(left))
         }
+    }
+
+    /// The window isn't asked for its cursor where the block keeps the
+    /// pointer, so one of the card's stayed over it.
+    @Test func aCursorOfTheCardsEndsOffIt() throws {
+        let (window, _, _) = window(deferred: false)
+        let block = block(window)
+        defer {
+            block.end()
+            NSCursor.arrow.set()
+        }
+        func move(to at: NSPoint) throws {
+            NSApp.sendEvent(try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+            )))
+        }
+        _ = NSApplication.shared
+        try move(to: onCard)
+        NSCursor.iBeam.set()
+        try move(to: onCard)
+        #expect(NSCursor.current == .iBeam)
+        // The first move off the card is the window's, the next is kept.
+        try move(to: aboveCard)
+        try move(to: aboveCard)
+        #expect(NSCursor.current == .arrow)
     }
 
     @Test func nothingIsKeptOnceItEnds() {

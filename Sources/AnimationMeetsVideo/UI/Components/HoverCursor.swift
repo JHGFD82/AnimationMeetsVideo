@@ -29,7 +29,7 @@ final class CursorHover {
 }
 
 private struct HoverCursor: ViewModifier {
-    let cursor: (CGPoint) -> NSCursor
+    let cursor: (CGPoint) -> NSCursor?
     let onHover: (CGPoint?) -> Void
     /// A box, so that a hover beginning draws nothing again.
     @State private var hover = CursorHover()
@@ -39,7 +39,7 @@ private struct HoverCursor: ViewModifier {
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let location):
-                    hover.moved(over: cursor(location))
+                    if let cursor = cursor(location) { hover.moved(over: cursor) } else { hover.leave() }
                     onHover(location)
                 case .ended:
                     hover.leave()
@@ -63,8 +63,9 @@ extension View {
     }
 
     /// As `hoverCursor(_:onHover:)`, with the cursor chosen by where the
-    /// pointer is in the view, for one that draws several things to press.
-    func hoverCursor(_ cursor: @escaping (CGPoint) -> NSCursor) -> some View {
+    /// pointer is in the view, for one that draws several things to press;
+    /// nil where it has none of its own.
+    func hoverCursor(_ cursor: @escaping (CGPoint) -> NSCursor?) -> some View {
         modifier(HoverCursor(cursor: cursor, onHover: { _ in }))
     }
 }

@@ -145,7 +145,7 @@ struct GuidesOverlay: View {
                 .contentShape(Rectangle())
                 .frame(width: rect.width, height: rect.height)
                 .gesture(drag(axis: axis) { TimelineGuide(axis: axis, position: 0) })
-                .onHover { inside in (inside ? Self.cursor(axis) : .arrow).set() }
+                .hoverCursor { _ in Self.cursor(axis) }
                 .offset(x: rect.minX, y: rect.minY)
                 // The View menu makes one without a pointer.
                 .accessibilityHidden(true)
@@ -162,7 +162,7 @@ struct GuidesOverlay: View {
             .contentShape(Rectangle())
             .frame(width: rect.width, height: rect.height)
             .gesture(drag(axis: guide.axis) { guide }, isEnabled: isArrow)
-            .onHover { inside in if isArrow { (inside ? Self.cursor(guide.axis) : .arrow).set() } }
+            .hoverCursor { _ in isArrow ? Self.cursor(guide.axis) : nil }
             .allowsHitTesting(isArrow)
             .focusable()
             .focusEffectDisabled()

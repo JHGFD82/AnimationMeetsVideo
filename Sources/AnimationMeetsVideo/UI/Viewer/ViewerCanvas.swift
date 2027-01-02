@@ -199,9 +199,9 @@ struct ViewerCanvas: View {
                         if isHandHeld { HandleCursors.cursor(for: .hand).set() }
                     }
             )
-            .onContinuousHover { _ in
-                HandleCursors.cursor(for: handDrag == nil ? .hand : .closedHand).set()
-            }
+            // Not as a hover ends: that is heard after Space came up, which
+            // put the arrow back, and the hand stayed over the window.
+            .hoverCursor { _ in HandleCursors.cursor(for: handDrag == nil ? .hand : .closedHand) }
             .accessibilityHidden(true)
     }
 

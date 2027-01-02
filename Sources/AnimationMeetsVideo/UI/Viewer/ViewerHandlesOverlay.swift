@@ -615,9 +615,7 @@ struct ViewerHandlesOverlay: View {
             .beveledChip(fill: Design.Surface.overlay.color, radius: Design.Radius.control, strong: true)
             .opacity(refusal(for: .opacity, shown) == nil ? 1 : 0.5)
             .contentShape(Rectangle())
-            .onHover { inside in
-                if inside { HandleCursors.cursor(for: refusal(for: .opacity, shown) == nil ? .slide : .notAllowed).set() }
-            }
+            .hoverCursor { _ in HandleCursors.cursor(for: refusal(for: .opacity, shown) == nil ? .slide : .notAllowed) }
             .highPriorityGesture(dragGesture(shown, forcing: .opacity))
             .help("Drag left or right to fade the clip; Shift for ten at a time, Option for a tenth")
             .accessibilityHidden(true)

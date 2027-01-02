@@ -96,7 +96,11 @@ struct FilmstripMouseView: NSViewRepresentable {
 
         override func viewWillMove(toWindow new: NSWindow?) {
             super.viewWillMove(toWindow: new)
-            if new == nil { StripPointer.shared.remove(self) }
+            if new == nil {
+                StripPointer.shared.remove(self)
+                // It went from under the pointer, which now never leaves it.
+                endHandleCursor()
+            }
         }
 
         override func viewDidMoveToWindow() {

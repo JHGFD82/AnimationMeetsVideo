@@ -159,6 +159,9 @@ final class WindowInputBlock {
     private func handle(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, takes(event) else { return false }
         if Self.presses.contains(event.type) { onClick() }
+        // What is under the pointer isn't asked for its cursor either, so
+        // one of the card's, such as a field's, would go on with it.
+        if [.mouseMoved, .cursorUpdate].contains(event.type), NSCursor.current != .arrow { NSCursor.arrow.set() }
         return true
     }
 
