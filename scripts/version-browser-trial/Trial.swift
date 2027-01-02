@@ -269,9 +269,9 @@ final class Session: ObservableObject {
             self.borrowedWindow = nil
         }
         document.close()
-        fact(1, TrialDocument.sawBackup
-            ? "YES: see the version named below."
-            : "Not in a browse that opened \(TrialDocument.labelsRead.count) past versions: \(TrialDocument.labelsRead.sorted().joined(separator: ", ")).")
+        if !TrialDocument.sawBackup {
+            fact(1, "Not among the past versions looked at so far: \(TrialDocument.labelsRead.sorted().joined(separator: ", ")).")
+        }
         fact(5, "At most \(TrialDocument.mostAtOnce) documents at once.")
         note("Closed. On disk: \u{201C}\(onDisk)\u{201D}; here: \u{201C}\(edit.label)\u{201D}; editor window still there: \(editorWindow?.isVisible ?? false).")
     }
@@ -735,9 +735,15 @@ struct TrialApp: App {
 @MainActor
 enum Automatic {
     static func run(in folder: URL) {
-        // A browser that hangs takes the main thread with it.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 120) {
-            note("Stopped: not done after 120 seconds.")
+        // A browser that hangs takes the main thread with it: says where.
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 150)
+            note("Stopped: not done after 150 seconds.")
+            let sample = Process()
+            sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+            sample.arguments = ["\(getpid())", "2", "-file", folder.appending(path: "hang.txt").path]
+            try? sample.run()
+            sample.waitUntilExit()
             exit(3)
         }
         Task {
@@ -749,39 +755,69 @@ enum Automatic {
             await Session.shared.makeLocalSnapshot()
             Session.shared.keepVersions()
             NSApp.activate()
-            try? await Task.sleep(for: .seconds(2))
-            for ownWindow in [false, true] {
-                let name = ownWindow ? "own-window" : "window-over-it"
-                Session.shared.browse(inOwnWindow: ownWindow)
-                try? await Task.sleep(for: .seconds(6))
-                describeWindows()
-                await picture("\(name).png", in: folder)
-                press("c")
-                try? await Task.sleep(for: .seconds(1))
-                if let restore = buttons.first(where: { $0.title == "Restore" && $0.isEnabled }) {
-                    note("Pressing Restore.")
-                    restore.performClick(nil)
-                    try? await Task.sleep(for: .seconds(4))
-                    await picture("\(name)-restored.png", in: folder)
-                }
-                if Session.shared.isBrowsing {
-                    await Session.shared.stopBrowsing()
-                    try? await Task.sleep(for: .seconds(3))
-                }
-                Session.shared.finishBrowsing()
-                try? await Task.sleep(for: .seconds(1))
+            await pause(2)
+            // Twice over the editor's window, so that a failure in the
+            // editor's own isn't taken for one of browsing again.
+            for (name, ownWindow) in [("first", false), ("again", false), ("own-window", true)] {
+                await browse(name, inOwnWindow: ownWindow, in: folder)
             }
             note("Done.")
             exit(0)
         }
     }
 
-    private static func press(_ key: String) {
+    private static func browse(_ name: String, inOwnWindow ownWindow: Bool, in folder: URL) async {
+        Session.shared.browse(inOwnWindow: ownWindow)
+        await pause(6)
+        describeWindows()
+        await picture("\(name).png", in: folder)
+        for _ in 0..<6 {
+            guard let older = button("Previous Version") else { break }
+            older.performClick(nil)
+            await pause(2)
+        }
+        await picture("\(name)-oldest.png", in: folder)
+
+        // Copy in the past version, paste into the project, undo.
+        let sides = NSApp.windows.filter { $0.isVisible && $0.windowController is TrialWindowController }
+        let current = sides.first { ($0.windowController as? TrialWindowController)?.actions.past == nil }
+        for past in sides where past !== current {
+            past.makeKey()
+            note("The past version can take the keys: \(past.isKeyWindow).")
+            await press("c", code: 8)
+        }
+        current?.makeKey()
+        let before = Session.shared.edit
+        await press("v", code: 9)
+        fact(6, "\u{2318}V \(Session.shared.edit == before ? "pasted nothing" : "pasted into the project").")
+        await press("z", code: 6)
+        fact(6, "\u{2318}Z \(Session.shared.edit == before ? "took the paste back" : "did nothing").")
+
+        if let restore = button("Restore") {
+            note("Pressing Restore.")
+            restore.performClick(nil)
+            await pause(4)
+            await picture("\(name)-restored.png", in: folder)
+        }
+        if Session.shared.isBrowsing {
+            await Session.shared.stopBrowsing()
+            await pause(3)
+        }
+        Session.shared.finishBrowsing()
+        await pause(1)
+    }
+
+    private static func pause(_ seconds: Int) async { try? await Task.sleep(for: .seconds(seconds)) }
+
+    private static func button(_ title: String) -> NSButton? { buttons.first { $0.title == title && $0.isEnabled } }
+
+    private static func press(_ key: String, code: UInt16) async {
         guard let window = NSApp.keyWindow, let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 8
+            windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code
         ) else { return note("No key window to press \u{2318}\(key) in.") }
         NSApp.sendEvent(event)
+        await pause(1)
     }
 
     private static var buttons: [NSButton] {
