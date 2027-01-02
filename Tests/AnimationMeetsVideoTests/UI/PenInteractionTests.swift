@@ -241,6 +241,33 @@ struct PenInteractionTests {
         #expect(abs(points[1].y) <= 2)
     }
 
+    /// Scrolled while a point's handles are being pulled, the picture goes
+    /// by under the pointer, and the handle's end stays at the pointer.
+    @Test func aScrollDuringADragKeepsTheHandleAtThePointer() async throws {
+        let rig = try Rig()
+        rig.canvas.isButtonDown = { true }
+        let harness = rig.harness()
+        try await harness.settle(200)
+        rig.framing.apply(rig.mapping.zoomed(to: 1, about: CGPoint(x: Self.well.width / 2, y: Self.well.height / 2)))
+        try await harness.settle(100)
+        // Away from the frame's middle, which a point catches on.
+        let start = CGPoint(x: 400, y: 220), end = CGPoint(x: 480, y: 240)
+        let placed = rig.mapping.toFrame(start)
+        try await harness.press(at: start, dragTo: end)
+        let before = rig.mapping.toView(.zero)
+        harness.scroll(by: CGVector(dx: 60, dy: 30), at: end)
+        try await harness.settle(150)
+        let after = rig.mapping.toView(.zero)
+        #expect(abs(after.x - before.x - 60) <= 1 && abs(after.y - before.y - 30) <= 1)
+        harness.mouse(.leftMouseUp, at: end)
+        try await harness.settle(200)
+        let point = try #require(rig.path?.vertices.first), under = rig.mapping.toFrame(end)
+        let middle = CGPoint(x: rig.frameSize.width / 2, y: rig.frameSize.height / 2)
+        #expect(abs(point.point.x + middle.x - placed.x) <= 1 && abs(point.point.y + middle.y - placed.y) <= 1)
+        #expect(abs(point.outHandle.x + middle.x - under.x) <= 1 && abs(point.outHandle.y + middle.y - under.y) <= 1)
+        #expect(rig.path?.vertices.count == 1)
+    }
+
     @Test func commandAPicksEveryPointAndTheArrowsMoveThem() async throws {
         let rig = try Rig()
         let harness = rig.harness()

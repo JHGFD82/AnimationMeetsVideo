@@ -35,9 +35,9 @@ struct ViewerCanvas: View {
     @State private var handMoved = false
 
     /// A pinch or a scroll during a drag is ignored: the drag works in the
-    /// frame's pixels as they were mapped when it began. So is one during
-    /// a press of the pen.
-    private var isDragging: Bool { handles?.state.isPressed ?? false }
+    /// frame's pixels as they were mapped when it began. The pen's presses
+    /// and Trace's follow the picture instead.
+    private var holdsPicture: Bool { handles?.state.holdsPicture ?? false }
 
     var body: some View {
         GeometryReader { proxy in
@@ -119,11 +119,11 @@ struct ViewerCanvas: View {
             // Two fingers zoom about where they began: the spot of the
             // picture there stays there.
             .background(PinchMonitor { factor, start in
-                guard !isDragging else { return }
+                guard !holdsPicture else { return }
                 framing.apply((framing.current ?? mapping).zoomed(by: factor, about: start))
             })
             .background(ScrollWheelMonitor.bothAxes { delta, _ in
-                guard !isDragging else { return true }
+                guard !holdsPicture else { return true }
                 // From the framing as it is now: a scroll's events can
                 // come faster than this view is drawn again.
                 framing.apply((framing.current ?? mapping).scrolled(by: delta))
@@ -148,7 +148,7 @@ struct ViewerCanvas: View {
     private func spaceDown(overPicture: Bool) -> ViewerSpaceKey.Take {
         guard let onPlay else { return .pass }
         if handles?.state.isPenPressed == true { return .pass }
-        if overPicture, playback?.isPlaying != true, !showsOtherPicture, !isDragging {
+        if overPicture, playback?.isPlaying != true, !showsOtherPicture, handles?.state.isPressed != true {
             setHand(true)
             return .hold
         }

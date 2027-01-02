@@ -164,9 +164,15 @@ it was; nothing is placed.
 Pinch and two-finger scroll **work while the pen is picked and while a
 path is being drawn**, as do ⌘+, ⌘−, ⌘0 and ⇧⌘0. The path is kept in
 the timeline's pixels, so it stays on the picture; its points, handles
-and lines keep their size on screen at any zoom. As for every drag on
-the canvas, a pinch or a scroll **during** a press and drag is ignored;
-between presses it is always live.
+and lines keep their size on screen at any zoom.
+
+What ends at the pointer stays at it as the picture goes by under it: the
+preview of the next stretch, and **during** a press the handle being
+pulled or the point being moved (`PenOverlay.pictureMoved`). The pointer
+hasn't moved, so nothing tells of it: each change of the mapping asks the
+window where it is. Trace's line goes on to what is under the pointer
+the same way. For the other drags on the canvas a pinch or a scroll is
+ignored (`ViewerCanvasState.holdsPicture`).
 
 ### The path color
 

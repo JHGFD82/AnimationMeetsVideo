@@ -298,6 +298,31 @@ struct TraceInteractionTests {
         }
     }
 
+    /// Scrolled between clicks, the picture goes by under a pointer that
+    /// doesn't move, and the line goes on to what is under it now.
+    @Test func theLineFollowsAScrolledPicture() async throws {
+        try await withReach {
+            let rig = try await Rig()
+            defer { rig.fixture.cleanUp() }
+            let harness = rig.harness()
+            try await harness.settle(200)
+            let first = round[0], rest = rig.view(round[6])
+            try await click(first, rig, harness)
+            try await move([round[3], round[6]], rig, harness)
+            let before = rig.view(.zero)
+            harness.scroll(by: CGVector(dx: -50, dy: 20), at: rest)
+            try await harness.settle(150)
+            let after = rig.view(.zero)
+            #expect(abs(after.x - before.x + 50) <= 1 && abs(after.y - before.y - 20) <= 1)
+            let clicking = try #require(rig.canvas.trace.clicking)
+            let last = rig.view(try #require(clicking.moved.last)), start = rig.view(try #require(clicking.points.first))
+            #expect(TraceTool.distance(last, rest) <= 1.5)
+            // The point clicked went with the picture.
+            let wanted = rig.view(first)
+            #expect(TraceTool.distance(start, wanted) < 12)
+        }
+    }
+
     /// Past the viewer's edge, the line follows the pointer along the
     /// frame's edge, as near it as it can be.
     @Test func pastTheViewerTheLineRunsToTheFramesEdge() async throws {

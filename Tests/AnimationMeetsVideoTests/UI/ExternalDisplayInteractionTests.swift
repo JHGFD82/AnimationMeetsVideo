@@ -156,9 +156,10 @@ struct ExternalDisplayInteractionTests {
         let before = try #require(rig.framing.current).pictureRect
         harness.scroll(by: CGVector(dx: 30, dy: 0), at: CGPoint(x: 600, y: 300))
         #expect(abs(try #require(rig.framing.current).pictureRect.minX - before.minX - 30) < 1)
-        // With the button held it does: the press works by the picture's
+        // With the button held a lasso's does: it works by the picture's
         // place as it began.
         rig.canvas.isButtonDown = { true }
+        rig.canvas.isMaskPressed = true
         harness.scroll(by: CGVector(dx: 30, dy: 0), at: CGPoint(x: 600, y: 300))
         #expect(abs(try #require(rig.framing.current).pictureRect.minX - before.minX - 30) < 1)
         harness.mouse(.leftMouseUp, at: Self.places[0])

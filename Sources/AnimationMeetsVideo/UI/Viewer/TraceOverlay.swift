@@ -33,6 +33,7 @@ struct TraceOverlay: View {
     /// traced again in its place.
     @State private var carriedFrom: CMTime?
     @State private var pointer: CGPoint?
+    @State private var place = PointerPlace()
     /// The brush's reach where the pointer is, in the picture's pixels,
     /// and where in the picture that is: smaller near other lines and
     /// turns (`InkTrace.reach(at:heading:most:)`).
@@ -77,26 +78,26 @@ struct TraceOverlay: View {
     private var proposal: TraceModel.Proposal? { model.proposal.flatMap { $0.time == time ? $0 : nil } }
 
     /// What the picture that is traced depends on.
-    private struct Place: Equatable {
+    private struct Subject: Equatable {
         var time: CMTime
         var isLive: Bool
         var clipID: UUID?
         var effectID: UUID?
     }
 
-    private var place: Place {
-        Place(time: time, isLive: isLive, clipID: source.selection?.timelineClipID, effectID: source.effectsState.selectedEffectID)
+    private var subject: Subject {
+        Subject(time: time, isLive: isLive, clipID: source.selection?.timelineClipID, effectID: source.effectsState.selectedEffectID)
     }
 
     /// What the lines shown over the picture depend on; nil shows none.
     private struct Lines: Equatable {
-        var place: Place
+        var subject: Subject
         var tuning: InkTrace.Tuning
     }
 
     private var lines: Lines? {
         guard isLive, model.showsLines || model.isTuning else { return nil }
-        return Lines(place: place, tuning: InkTrace.Tuning(lineWidth: lineWidth, sensitivity: sensitivity))
+        return Lines(subject: subject, tuning: InkTrace.Tuning(lineWidth: lineWidth, sensitivity: sensitivity))
     }
 
     var body: some View {
@@ -127,6 +128,12 @@ struct TraceOverlay: View {
         .onContinuousHover { phase in
             if case .active(let location) = phase { pointerMoved(to: location) } else if model.clicking == nil { pointer = nil }
         }
+        // Scrolled or zoomed, the picture goes by under a pointer that isn't
+        // told to have moved: the line goes on to what is under it now.
+        .background(PointerPlaceView(place: place))
+        .onChange(of: mapping) { _, _ in
+            if pointer != nil, let at = place.pointer { pointerMoved(to: at) }
+        }
         // Past the viewer's edge, where hover isn't seen.
         .background(WindowPointerMonitor(
             isActive: live, followsMoves: model.clicking != nil, onMove: { pointerMoved(to: $0) }, onPress: { pressCount = $0 }
@@ -147,7 +154,7 @@ struct TraceOverlay: View {
             undoTitle: { model.canUndo(at: time) ? "Undo Trace Click" : nil }, redoTitle: { model.canRedo(at: time) ? "Redo Trace Click" : nil }
         ))
         // The picture and its lines are ready by the time a click needs them.
-        .task(id: place) {
+        .task(id: subject) {
             // real time: the playhead rests before its frame is read.
             guard live, (try? await Task.sleep(for: .milliseconds(120))) != nil, let aim = self.aim else { return }
             await model.prepare(aim, timelineID: source.timelineID, at: time)

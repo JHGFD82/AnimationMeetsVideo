@@ -22,14 +22,14 @@ final class ViewerCanvasState {
     /// pairing another leaves be.
     var showsMatches = false
     @ObservationIgnored var matchPins: (effectID: UUID, time: CMTime, points: Set<UUID>)?
-    /// A press of the pen is under way, which a pinch or a scroll leaves
-    /// alone, as it does a handle's drag.
+    /// A press of the pen is under way, which goes on as a pinch or a
+    /// scroll moves the picture under it.
     var isPenPressed = false
     /// A stroke of the brush is under way, which a pinch or a scroll
-    /// leaves alone too.
+    /// leaves alone, as it does a handle's drag.
     var isBrushPressed = false
-    /// What the Trace tool has found, and whether a drag of it is under
-    /// way, which a pinch or a scroll leaves alone too.
+    /// What the Trace tool has found, and whether a press of it is under
+    /// way, which goes on as the picture moves, as the pen's does.
     let trace = TraceModel()
     /// The ProRes copies as they are now, which pictures measured or traced
     /// here are read from.
@@ -60,6 +60,9 @@ final class ViewerCanvasState {
     var isPressed: Bool {
         (drag != nil || isPenPressed || isBrushPressed || isTracePressed || isMaskPressed || isShapePressed) && isButtonDown()
     }
+    /// Whether the picture stays where it is for such a press: for all but
+    /// the pen's and Trace's, which follow it (`PenOverlay.pictureMoved`).
+    var holdsPicture: Bool { (drag != nil || isBrushPressed || isMaskPressed || isShapePressed) && isButtonDown() }
     /// Whether the mouse's button is down, which a test says for itself.
     @ObservationIgnored var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     /// What the brush's strokes do, picked with the ⊕ and ⊖ under the

@@ -110,6 +110,7 @@ struct PenOverlay: View {
             Button("Pick All Points") { pickAllPoints() }
             if source.state.pen.mode == .mask { Button("Snap Mask to Lines") { source.state.snapRequest = .shown } }
         }
+        .onChange(of: mapping) { _, _ in pictureMoved() }
         .onChange(of: live) { _, isLive in
             if !isLive {
                 finishPress()
@@ -449,26 +450,44 @@ struct PenOverlay: View {
             isFocused = true
             pressBegan(at: value.startLocation)
         }
+        pressMoved(to: value.location)
+    }
+
+    /// The picture was scrolled or zoomed under the pointer, which didn't
+    /// move and so isn't told of: what follows the pointer, the stretch to
+    /// it or the drag of a press, goes on from what is under it now.
+    private func pictureMoved() {
+        guard let at = place.pointer else { return }
+        if book.isPressed {
+            // A press not yet dragged stays a click where it was.
+            if matchDrag != nil || book.arrowBegan || book.stroke?.dragged == true { pressMoved(to: at) }
+        } else if pointer != nil {
+            pointer = at
+            setCursor(at: at)
+        }
+    }
+
+    private func pressMoved(to location: CGPoint) {
         guard !book.isDead else { return }
         if matchDrag != nil {
-            matchMoved(to: value.location)
+            matchMoved(to: location)
             return
         }
         if book.arrow != nil {
-            arrowMoved(to: value.location)
+            arrowMoved(to: location)
             return
         }
         guard var stroke = book.stroke, let begun = book.begun else { return }
         if !stroke.dragged {
-            let moved = hypot(value.location.x - book.startView.x, value.location.y - book.startView.y)
+            let moved = hypot(location.x - book.startView.x, location.y - book.startView.y)
             guard Double(moved) >= Self.slop else { return }
             stroke.dragged = true
             if stroke.option { stroke.setOption(true) }
         }
-        guard let spot = begun.located.toPath(mapping.toFrame(value.location)) else { return }
+        guard let spot = begun.located.toPath(mapping.toFrame(location)) else { return }
         stroke.move(to: spot)
         book.stroke = stroke
-        pointer = value.location
+        pointer = location
         step()
     }
 

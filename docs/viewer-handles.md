@@ -148,7 +148,8 @@ panel shows them. Releasing saves it as one undo step. **Escape** puts
 everything back, a Transform effect the drag added included. Modifiers
 are read as they change, so pressing or releasing Shift or Option
 mid-drag takes effect at once, with the pointer still. A pinch or a
-scroll during a drag is ignored.
+scroll during a drag is ignored, but for the pen's, which goes on with
+the picture ([pen-tool.md](pen-tool.md#zoom-and-scroll)).
 
 | Drag | Does | Shift | Option | Readout |
 | --- | --- | --- | --- | --- |
@@ -993,7 +994,7 @@ The first click on it after working in the editor's window counts, as it
 is part of the same work (`DisplayHostingView`). A tool's press that the
 system takes away instead of ending is ended by the tool (`viewerPress`),
 and a press left up with no button down no longer keeps the picture from
-scrolling (`ViewerCanvasState.isPressed`): it did on both displays, since
+scrolling (`ViewerCanvasState.holdsPicture`): it did on both displays, since
 they share the state.
 
 Edits land in the one project through the

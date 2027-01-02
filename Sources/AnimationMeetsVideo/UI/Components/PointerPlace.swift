@@ -10,6 +10,13 @@ import SwiftUI
 final class PointerPlace {
     fileprivate(set) weak var view: EventMonitorView?
 
+    /// Where the pointer is now, from the view's top left, over it or not;
+    /// nil with the view in no window.
+    var pointer: CGPoint? {
+        guard let view, let window = view.window else { return nil }
+        return view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+    }
+
     /// Not while a card, a sheet or a popover has the pointer there.
     var isPointerOver: Bool {
         guard let view, let window = view.window, !view.isHiddenOrHasHiddenAncestor else { return false }
