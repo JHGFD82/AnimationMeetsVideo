@@ -80,6 +80,17 @@ final class SubjectMaskMaker {
         }
     }
 
+    /// The two parts of making a stretch, half of its progress each.
+    enum Phase: Int, CaseIterable {
+        /// Every frame is looked at, to tell the subject from what is
+        /// behind it.
+        case finding = 1
+        /// Every frame again, to cut the subject out along its lines.
+        case cutting
+
+        init(at progress: Double) { self = progress < 0.5 ? .finding : .cutting }
+    }
+
     /// Bumped when a stretch is made, so the viewer builds again.
     private(set) var version = 0
     /// The file being worked on and how far along, 0...1.

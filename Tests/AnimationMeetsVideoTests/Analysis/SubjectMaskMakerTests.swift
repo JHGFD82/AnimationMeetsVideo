@@ -10,6 +10,12 @@ import Testing
         SubjectMaskStore(root: FileManager.default.temporaryDirectory.appending(path: "amv-subject-store-\(UUID().uuidString)"))
     }
 
+    /// What the card over the viewer goes by.
+    @Test func itsProgressIsInTwoHalves() {
+        #expect([0, 0.25, 0.49].allSatisfy { SubjectMaskMaker.Phase(at: $0) == .finding })
+        #expect([0.5, 0.75, 1].allSatisfy { SubjectMaskMaker.Phase(at: $0) == .cutting })
+    }
+
     @Test func wantsTheFootageOfClipsWithTheEffectOnly() async throws {
         var fixture = try DrawingFixture()
         defer { fixture.cleanUp() }

@@ -237,9 +237,14 @@ starts while playing.
 Until a frame's matte is made, the effect cuts nothing. Each frame's
 render key says which matte it cuts with and when it was written (0
 while it isn't), so a background render drawn before it was made, or
-before a fix made it again, is drawn again; while they are made, a chip
-over the viewer's bottom right corner (`SubjectMaskProgress`) names the
-file, how far its scene is, and how many more scenes there are;
+before a fix made it again, is drawn again; while they are made, a card
+over the middle of the viewer (`SubjectMaskProgress`) says in a few words
+which of a scene's two parts is under way ("Studying the scene…", then
+"Tracing every edge…"; `SubjectMaskMaker.Phase`), and names the file, how
+far its scene is, and how many more scenes there are. The picture isn't
+dimmed and the pointer goes through the card, so the timeline can be
+scrubbed and the picture worked on meanwhile. The notice of a clip still
+being copied, in the same place, has it to itself;
 background renders wait until all whose copies are made are made, the
 viewer is built again as each scene is, and an export makes those
 missing first, after the viewer copies. Mattes are kept and looked up

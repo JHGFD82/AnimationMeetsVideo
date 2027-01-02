@@ -53,16 +53,9 @@ struct ProcessingNoticeCard: View {
     var body: some View {
         ZStack {
             VStack(spacing: Design.Space.close) {
-                // Drawn, not a ProgressView, whose ring stays dark on black.
                 Group {
                     if let progress {
-                        ZStack {
-                            Circle().stroke(Color.white.opacity(0.25), lineWidth: 3)
-                            Circle()
-                                .trim(from: 0, to: min(max(progress, 0), 1))
-                                .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                        }
+                        ProgressRing(progress: progress)
                     } else {
                         Image(systemName: "hourglass")
                             .font(.system(size: 16))
@@ -70,7 +63,7 @@ struct ProcessingNoticeCard: View {
                     }
                 }
                 .frame(width: 20, height: 20)
-                Text("Still processing \(SubjectMaskProgressChip.shortened(name, to: 40))")
+                Text("Still processing \(SubjectMaskProgressCard.shortened(name, to: 40))")
                     .font(Design.Typeface.bodyEmphasis)
                     .foregroundStyle(Color.white)
                 Text(detail)

@@ -68,7 +68,7 @@ struct ViewerPanel: View {
                 // playhead is still being copied, not its stale frame.
                 ProcessingNotice(playback: playback)
                 ViewerFramingChips(framing: framing)
-                SubjectMaskProgress()
+                SubjectMaskProgress(playback: playback)
                 // A pattern being designed starts black, with its cell drawn.
                 if !hasContent, handles?.design == nil {
                     ZStack {

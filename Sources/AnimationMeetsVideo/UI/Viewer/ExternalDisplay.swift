@@ -290,7 +290,7 @@ struct ExternalViewerContent: View {
             ProcessingNotice(playback: sharedPlayback)
             if let splitter { SplitterPicture(splitter: splitter, playback: sharedPlayback) }
             ViewerFramingChips(framing: framing)
-            SubjectMaskProgress()
+            SubjectMaskProgress(playback: sharedPlayback)
         }
         .clipped()
         .ignoresSafeArea()

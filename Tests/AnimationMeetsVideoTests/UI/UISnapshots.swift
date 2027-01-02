@@ -5848,18 +5848,18 @@ struct UISnapshots {
         try SnapshotSupport.render(view, "subject-mask-section", size: CGSize(width: 340, height: 420))
     }
 
-    /// The chip over the viewer's corner while mattes are made: one scene
-    /// left, then a long file name with more after it.
-    @Test func subjectMaskProgressChip() throws {
-        let view = VStack(alignment: .trailing, spacing: 12) {
-            SubjectMaskProgressChip(name: "E12.mkv", progress: 0.4, scenesLeft: 1)
-            SubjectMaskProgressChip(name: "Shampoo commercial final cut v3 (2).mov", progress: 0.07, scenesLeft: 4)
+    /// The card over the middle of the viewer while mattes are made: a scene
+    /// in each of its two parts, the second of a long file name with more
+    /// after it.
+    @Test func subjectMaskProgressCard() throws {
+        let view = VStack(spacing: 12) {
+            SubjectMaskProgressCard(name: "E12.mkv", progress: 0.21, scenesLeft: 1)
+            SubjectMaskProgressCard(name: "Shampoo commercial final cut v3 (2).mov", progress: 0.74, scenesLeft: 4)
         }
-        .padding(12)
-        .frame(width: 420, alignment: .trailing)
-        .background(Design.viewerSurround)
+        .frame(width: 480, height: 220)
+        .background(LinearGradient(colors: [.orange, .teal], startPoint: .topLeading, endPoint: .bottomTrailing))
         .preferredColorScheme(.dark)
-        try SnapshotSupport.render(view, "subject-mask-progress", size: CGSize(width: 420, height: 100))
+        try SnapshotSupport.render(view, "subject-mask-progress", size: CGSize(width: 480, height: 220))
     }
 
     /// The viewer's notice while a clip's ProRes copy is made, and while
