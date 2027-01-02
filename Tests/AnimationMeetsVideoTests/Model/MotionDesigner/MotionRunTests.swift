@@ -50,10 +50,92 @@ private struct Layout {
         #expect(MotionRun.opening([], in: layout.timelineID, of: layout.project) == .failure(.nothingSelected))
     }
 
-    @Test func refusesClipsThatPlayBackwards() {
-        var layout = Layout(starts: [0])
-        layout.project.editClip(layout.shots[0], in: layout.timelineID) { $0.time.setReversed(true) }
-        #expect(MotionRun.opening(Set(layout.shots), in: layout.timelineID, of: layout.project) == .failure(.reversed))
+    /// Speeds a clip playing backwards may have: steady, stepping, ramped,
+    /// and both, over its footage from 2 s to 6 s.
+    static let backwardSpeeds: [AnimatedValue<Double>] = [
+        AnimatedValue(-100),
+        AnimatedValue(-50, keyframes: [
+            Keyframe(time: seconds(2), value: -50, hold: true), Keyframe(time: seconds(4), value: -200),
+        ]),
+        AnimatedValue(-50, keyframes: [
+            Keyframe(time: seconds(3), value: -50), Keyframe(time: seconds(5), value: -200),
+        ]),
+        AnimatedValue(-50, keyframes: [
+            Keyframe(time: seconds(2), value: -80), Keyframe(time: seconds(3), value: -50, hold: true),
+            Keyframe(time: seconds(4), value: -200), Keyframe(time: seconds(5), value: -100),
+        ]),
+    ]
+
+    /// The footage a clip shows at moments along it, in seconds.
+    private func played(_ clip: TimelineClip) -> [Double] {
+        stride(from: 0.05, to: clip.placedDuration.seconds - 0.05, by: 0.1).map {
+            clip.sourceTime(atTimelineTime: clip.startOffset + seconds($0)).seconds
+        }
+    }
+
+    @Test(arguments: backwardSpeeds) func turnedRoundAClipPlaysTheSameFootageForwards(_ speed: AnimatedValue<Double>) {
+        var layout = Layout(starts: [1])
+        layout.project.editClip(layout.shots[0], in: layout.timelineID) { $0.time.speed = speed }
+        let clip = layout.clip(layout.shots[0])
+        let sum = clip.trimStart + clip.trimEnd
+        let turned = clip.turnedRound(about: sum)
+        #expect(!turned.isReversed)
+        #expect(abs(turned.placedDuration.seconds - clip.placedDuration.seconds) < 1e-3)
+        let forwards = played(turned), backwards = played(clip)
+        let apart = zip(forwards, backwards).map { abs(sum.seconds - $0 - $1) }.max() ?? 1
+        #expect(apart < 2e-3)
+        // And back again.
+        let back = played(turned.turnedRound(about: sum))
+        let off = zip(back, backwards).map { abs($0 - $1) }.max() ?? 1
+        #expect(off < 2e-3)
+    }
+
+    @Test func aClipPlayingBackwardsIsDesignedAsAnyOther() throws {
+        var layout = Layout(starts: [1])
+        let id = layout.shots[0]
+        layout.project.editClip(id, in: layout.timelineID) { $0.time.setReversed(true) }
+        let before = layout.project
+        var run = try layout.run([id])
+        // Opened and left alone, it is written as it was.
+        run.write(into: &layout.project)
+        #expect(layout.project == before)
+
+        // The frame 1 s in is the footage's 5 s, played half a second later.
+        let opened = run.pieces[0]
+        let source = try #require(opened.map.source(atTime: seconds(2)))
+        #expect(abs(opened.frame(at: source, lasting: .zero).seconds - 5) < 1e-3)
+        let added = run.addMarker(toPiece: id, atSource: source)
+        let marker = try #require(added)
+        run.movePoint(marker, to: seconds(2.5))
+        run.setLocked(true, ofPoint: marker)
+        run.write(into: &layout.project)
+        let clip = layout.clip(id)
+        #expect(clip.isReversed)
+        #expect(clip.startOffset == seconds(1))
+        #expect(abs(clip.sourceTime(atTimelineTime: seconds(2.5)).seconds - 5) < 0.02)
+        #expect(abs(clip.endOffset.seconds - 5) < 0.05)
+
+        // It opens again on its marker, lock and all.
+        let again = try layout.run([id]).pieces[0].map.points
+        #expect(again.count == 3)
+        #expect(again[1].locked)
+        #expect(abs(again[1].time.seconds - 2.5) < 0.02)
+    }
+
+    @Test func trimmingTheStartOfAClipPlayingBackwardsAsksForLaterFootage() throws {
+        var layout = Layout(starts: [3])
+        let id = layout.shots[0]
+        layout.project.editClip(id, in: layout.timelineID) { $0.time.setReversed(true) }
+        var run = try layout.run([id])
+        run.trim(id, edge: .start, to: seconds(2))
+        run.trim(id, edge: .end, to: seconds(20))
+        run.write(into: &layout.project)
+        let clip = layout.clip(id)
+        #expect(abs(clip.trimEnd.seconds - 7) < 1e-3)
+        #expect(clip.startOffset == seconds(2))
+        // The file's first frame is the last it can play.
+        #expect(abs(clip.trimStart.seconds) < 1e-3)
+        #expect(abs(clip.endOffset.seconds - 9) < 0.05)
     }
 
     @Test func refusesLoopedClips() {

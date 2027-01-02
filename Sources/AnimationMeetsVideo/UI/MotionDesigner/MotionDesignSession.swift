@@ -573,13 +573,37 @@ final class MotionDesignSession: SecondsViewport {
     /// A piece as it plays in the draft, kept until its map or start
     /// changes, since an eased map is solved to write it.
     func drafted(_ piece: MotionRun.Piece) -> TimelineClip {
-        if let kept = draftCache[piece.id], kept.map == piece.map { return kept.clip }
-        let clip = piece.drafted
-        draftCache[piece.id] = (piece.map, clip)
-        return clip
+        draft(of: piece).drafted
     }
 
-    @ObservationIgnored private var draftCache: [UUID: (map: ClipTimeMap, clip: TimelineClip)] = [:]
+    /// The same as the project has it: for one that plays backwards, the
+    /// footage it plays rather than that turned round
+    /// (`TimelineClip.turnedRound`).
+    func played(_ piece: MotionRun.Piece) -> TimelineClip {
+        draft(of: piece).played
+    }
+
+    private func draft(of piece: MotionRun.Piece) -> Draft {
+        if let kept = draftCache[piece.id], kept.map == piece.map { return kept }
+        let clip = piece.drafted
+        let draft = Draft(map: piece.map, drafted: clip, played: piece.played(clip))
+        draftCache[piece.id] = draft
+        return draft
+    }
+
+    private struct Draft {
+        var map: ClipTimeMap
+        var drafted: TimelineClip
+        var played: TimelineClip
+    }
+
+    @ObservationIgnored private var draftCache: [UUID: Draft] = [:]
+
+    /// The timecode of the footage a point holds.
+    func frameTimecode(of point: TimePoint) -> String {
+        let piece = run.piece(holdingPoint: point.id).map { run.pieces[$0.piece] }
+        return timecode(piece?.frame(at: point.source, lasting: run.frameDuration) ?? point.source)
+    }
 
     // MARK: Snapping
 
@@ -587,7 +611,7 @@ final class MotionDesignSession: SecondsViewport {
     /// (`TimelineMarker`; not the points of a time graph), in timeline
     /// seconds. The clips' go along with the draft as it retimes them.
     var markerSeconds: [Double] {
-        settledMarkers + run.pieces.flatMap { drafted($0).placedMarkers(frame: run.frameDuration) }.map(\.time.seconds)
+        settledMarkers + run.pieces.flatMap { played($0).placedMarkers(frame: run.frameDuration) }.map(\.time.seconds)
     }
 
     /// The ones no edit here moves, so what a drag snaps to.

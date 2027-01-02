@@ -6,7 +6,7 @@ import SwiftUI
 struct DesignTargets: Equatable {
     var timelineID: UUID
     /// The clips for the Motion Designer: those picked together, on one
-    /// layer, or the selected one. Not songs, nor clips playing backwards.
+    /// layer, or the selected one. Not songs.
     var motion: Set<UUID> = []
     var keyframes: Keyframes?
     /// The clip for the Mask Designer.
@@ -55,7 +55,7 @@ struct DesignTargets: Equatable {
         let layers = timeline.layers.filter { layer in layer.clips.contains { ids.contains($0.id) } }
         guard layers.count == 1, let layer = layers.first else { return targets }
         let clips = layer.clips.filter { ids.contains($0.id) }
-        if layer.kind != .music, clips.allSatisfy({ !$0.isReversed }) { targets.motion = Set(clips.map(\.id)) }
+        if layer.kind != .music { targets.motion = Set(clips.map(\.id)) }
         // The rest work on one clip.
         guard clips.count == 1, let clip = clips.first else { return targets }
         if project.hasEffectStack(clip) {

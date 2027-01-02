@@ -752,7 +752,7 @@ struct MotionDesignLanes: View {
         let speed = session.run.pieces[index].map.index(of: point.id).map { session.run.pieces[index].map.speed(after: $0) }
         return Rectangle()
             .accessibilityLabel("\(kind), \(point.locked ? "locked" : "unlocked"), at \(session.timecode(point.time))")
-            .accessibilityValue("Frame \(session.timecode(point.source))\(speed.map { ", then \(Self.speedText($0))" } ?? ""), \(easeText(point, piece: index))")
+            .accessibilityValue("Frame \(session.frameTimecode(of: point))\(speed.map { ", then \(Self.speedText($0))" } ?? ""), \(easeText(point, piece: index))")
             .accessibilityAddTraits(session.pickedPoints.contains(point.id) ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { session.select(point: point.id) }
             .accessibilityAdjustableAction { direction in

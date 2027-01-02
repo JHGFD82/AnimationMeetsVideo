@@ -95,7 +95,7 @@ struct MotionDesignSidebar: View {
         VStack(alignment: .leading, spacing: Design.Space.step) {
             heading(session.selectedPlace?.index == 0 ? "First frame" : session.selectedPlace.map { $0.index == $0.map.points.count - 1 } == true ? "Last frame" : "Marker")
             reading("Plays at", session.timecode(point.time))
-            reading("Frame", session.timecode(point.source))
+            reading("Frame", session.frameTimecode(of: point))
             Toggle("Locked", isOn: Binding(get: { point.locked }, set: { session.setLocked($0, ofPoint: point.id) }))
                 .toggleStyle(.checkbox)
                 .help("Hold this frame at this moment (L)")

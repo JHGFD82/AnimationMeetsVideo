@@ -125,10 +125,6 @@ final class MotionDesignController {
             alert.messageText = "Songs can't be retimed here"
             alert.informativeText = "The motion designer retimes footage to the music. Select clips on a video or sound layer."
             alert.addButton(withTitle: "OK")
-        case .reversed:
-            alert.messageText = "A clip plays backwards"
-            alert.informativeText = "The motion designer works on clips that play forwards. Turn off Reverse in the clip's Time settings to design it."
-            alert.addButton(withTitle: "OK")
         case .looped:
             alert.messageText = "A clip is looped"
             alert.informativeText = "The motion designer works on clips that play their footage once. Choose Break Apart Loop in the clip's menu to design its iterations."

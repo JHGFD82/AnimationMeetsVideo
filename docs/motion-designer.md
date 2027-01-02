@@ -98,8 +98,14 @@ else around it, by dragging frames along a time graph.
   line is a steady speed.
 - It opens on one clip or several selected clips (**Motion Designer…**
   in the clip's menu or the Design menu, or **Motion Designer for
-  Selection…** on clips picked together). Songs, and clips that play backwards or are
-  looped, are refused with the reason.
+  Selection…** on clips picked together). Songs and looped
+  clips are refused with the reason.
+- **Clips that play backwards** open as any other. The line of a clip only
+  goes up, which everything here counts on, so such a clip's footage is
+  turned round while it is open (`TimelineClip.turnedRound`): its line goes
+  up too, from the frame it starts on, and the frames in the strip and the
+  timecodes are the footage's own. It is turned back as it is written, its
+  speeds negative, its points and eases mirrored.
 
 ## The panel
 
@@ -279,7 +285,7 @@ editor's do, and they work the same way:
   turned back on brings them into line again.
 - A handle dragged onto its point goes, leaving that side linear.
 - Handles are held inside their stretch, so the footage never stops
-  for longer than an instant or runs backwards.
+  for longer than an instant or changes direction.
 - Points dropped on the line keep their handles in line as the stretches
   around them change speed, at the speed the two share by their reach.
 

@@ -15,9 +15,7 @@ struct MotionRun: Equatable {
         case severalLayers
         /// Songs are the music, which the designer retimes footage to.
         case musicLayer
-        /// Clips that play backwards can't be designed.
-        case reversed
-        /// Nor can looped ones: a run's map of a clip has one moment of the
+        /// Looped clips can't be designed: a run's map of a clip has one moment of the
         /// source for each of the timeline, going one way.
         case looped
     }
@@ -26,8 +24,14 @@ struct MotionRun: Equatable {
 
     /// One clip of the run.
     struct Piece: Identifiable, Equatable {
-        /// The clip as it was when the designer opened.
+        /// The clip as it was when the designer opened, turned round if it
+        /// plays backwards, as everything here is in its time.
         let clip: TimelineClip
+        /// The clip as the project had it then.
+        let opened: TimelineClip
+        /// What one that plays backwards is turned round about
+        /// (`TimelineClip.turnedRound`); nil for one that plays forwards.
+        let turn: CMTime?
         /// Its points, and the footage it plays (`trimStart` to `trimEnd`).
         var map: ClipTimeMap
         /// The footage its trim may reach, in source time: its scene (or the
@@ -56,6 +60,18 @@ struct MotionRun: Equatable {
                 drafted.startOffset = written.start
             }
             return drafted
+        }
+
+        /// `drafted` as the project has it: turned back, if it plays
+        /// backwards.
+        func played(_ drafted: TimelineClip) -> TimelineClip {
+            turn.map { drafted.turnedRound(about: $0) } ?? drafted
+        }
+
+        /// The frame of the footage shown from where `source` plays on.
+        func frame(at source: CMTime, lasting frame: CMTime) -> CMTime {
+            guard let turn else { return source }
+            return CMTimeMaximum(CMTimeSubtract(turn, map.trimEnd), CMTimeSubtract(CMTimeSubtract(turn, source), frame))
         }
 
         /// Where it plays on the timeline.
@@ -91,7 +107,6 @@ struct MotionRun: Equatable {
         guard layers.count == 1 else { return .failure(.severalLayers) }
         guard layer.kind != .music else { return .failure(.musicLayer) }
         let picked = layer.clips.filter { ids.contains($0.id) }.sorted { $0.startOffset < $1.startOffset }
-        guard !picked.contains(where: \.isReversed) else { return .failure(.reversed) }
         guard !picked.contains(where: { $0.loop != nil }) else { return .failure(.looped) }
         let frame = timeline.frameDuration
         return .success(MotionRun(
@@ -100,9 +115,14 @@ struct MotionRun: Equatable {
                 let trim = CMTimeRange(start: clip.trimStart, end: clip.trimEnd)
                 let end = project.sourceDuration(of: clip) ?? clip.trimEnd
                 let file = CMTimeRange(start: project.sourceFold(of: clip) == nil ? .zero : CMTimeSubtract(.zero, end), end: end)
+                let reach = (footage(clip) ?? file).union(trim)
+                guard clip.isReversed else {
+                    return Piece(clip: clip, opened: clip, turn: nil, map: ClipTimeMap(reading: clip, frameDuration: frame), footage: reach)
+                }
+                let turn = CMTimeAdd(clip.trimStart, clip.trimEnd), turned = clip.turnedRound(about: turn)
                 return Piece(
-                    clip: clip, map: ClipTimeMap(reading: clip, frameDuration: frame),
-                    footage: (footage(clip) ?? file).union(trim)
+                    clip: turned, opened: clip, turn: turn, map: ClipTimeMap(reading: turned, frameDuration: frame),
+                    footage: CMTimeRange(start: CMTimeSubtract(turn, reach.end), end: CMTimeSubtract(turn, reach.start))
                 )
             },
             others: layer.clips.filter { !ids.contains($0.id) }.map { CMTimeRange(start: $0.startOffset, end: $0.endOffset) }
@@ -312,13 +332,16 @@ struct MotionRun: Equatable {
             } else {
                 guard piece.isEdited else { continue }
             }
-            var clip = piece.isEdited ? piece.drafted : piece.clip
+            var clip = piece.isEdited ? piece.played(piece.drafted) : piece.opened
             if piece.isEdited, project.isFrameLocked(clip) {
                 var start = timeline.frameAligned(clip.startOffset, .nearest)
-                // Rounding earlier mustn't ask for footage before its own.
-                if clip.sourceTime(atTimelineTime: start) < piece.footage.start { start = timeline.frameAligned(clip.startOffset, .up) }
+                // Rounding earlier mustn't ask for footage before its own,
+                // or past it when it plays from there backwards.
+                let first = piece.turn.map { CMTimeSubtract($0, piece.footage.start) } ?? piece.footage.start
+                let asked = clip.sourceTime(atTimelineTime: start)
+                if piece.turn == nil ? asked < first : asked > first { start = timeline.frameAligned(clip.startOffset, .up) }
                 let source = clip.sourceTime(atTimelineTime: start)
-                clip.trimStart = source
+                if piece.turn == nil { clip.trimStart = source } else { clip.trimEnd = source }
                 clip.startOffset = start
                 clip = project.coveringWholeFrames(clip, in: timeline)
             }

@@ -653,10 +653,10 @@ struct LayerClipRow: View {
         )
     }
 
-    /// Songs and clips that play backwards don't open in the motion designer,
-    /// nor do those of a pattern of one frame.
+    /// Songs don't open in the motion designer, nor do the clips of a
+    /// pattern of one frame.
     private func offersMotionDesign(for clip: TimelineClip) -> Bool {
-        layer.kind != .music && !clip.isReversed && !isOnePicture
+        layer.kind != .music && !isOnePicture
     }
 
     private var isInPattern: Bool { project.timeline(id: timelineID)?.isPattern == true }

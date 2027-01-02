@@ -116,8 +116,9 @@ struct RetimedFilmstrip: View {
                 RoundedRectangle(cornerRadius: Design.Radius.chip)
                     .fill(tone.opacity(0.22))
                 if case .media(let media) = info, let url = media.url {
-                    ForEach(tiles(of: drafted, x0: x0), id: \.index) { tile in
-                        if let time = drafted.fileTime(in: media, forSourceTime: tile.source) {
+                    let played = session.played(piece)
+                    ForEach(piece.turn == nil ? tiles(of: drafted, x0: x0) : neighbourTiles(of: played, x0: x0, x1: x1), id: \.index) { tile in
+                        if let time = played.fileTime(in: media, forSourceTime: tile.source) {
                             FilmstripTile(url: url, time: time, height: tileHeight)
                                 .frame(width: tile.width, height: tileHeight, alignment: .leading)
                                 .clipped()
@@ -230,7 +231,7 @@ struct RetimedFilmstrip: View {
             .stroke(Design.textPrimary, lineWidth: 2)
             .frame(width: 5, height: height)
             .padding(.horizontal, 1)
-            .help(edge == .start ? "The start of this clip's scene" : "The end of this clip's scene")
+            .help((edge == .start) == (piece.turn == nil) ? "The start of this clip's scene" : "The end of this clip's scene")
             .allowsHitTesting(false)
         }
     }
