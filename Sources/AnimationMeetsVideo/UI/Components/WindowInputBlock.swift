@@ -164,8 +164,12 @@ final class WindowInputBlock {
 
     /// Whether the block takes `event`, aimed at its window, before the
     /// window sees it.
-    private func takes(_ event: NSEvent) -> Bool {
+    func takes(_ event: NSEvent) -> Bool {
         let type = event.type
+        // Leaving only ends things: taken as the pointer went from the card
+        // straight to another display, it left a graph's skim on, and with
+        // it the picture took no drawing on either.
+        if type == .mouseExited { return false }
         if Self.presses.contains(type) {
             isPressInCard = contains(event.locationInWindow)
             return !isPressInCard
@@ -178,7 +182,7 @@ final class WindowInputBlock {
         if Self.lookingEvents.contains(NSEvent.EventTypeMask(type: type)) { return false }
         if isPressInCard { return false }
         let onCard = contains(event.locationInWindow)
-        defer { if [.mouseMoved, .mouseEntered, .mouseExited].contains(type) { wasOnCard = onCard } }
+        defer { if [.mouseMoved, .mouseEntered].contains(type) { wasOnCard = onCard } }
         // The first move off the card is heard, so its hovering ends.
         if type == .mouseMoved, wasOnCard { return false }
         return !onCard

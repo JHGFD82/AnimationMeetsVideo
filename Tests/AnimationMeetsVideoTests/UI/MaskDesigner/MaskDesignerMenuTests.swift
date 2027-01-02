@@ -415,6 +415,100 @@ struct MaskDesignerMenuTests {
         #expect(canvas.designing.mask == nil)
     }
 
+    /// The picture on the external display takes each of the designer's
+    /// drawing tools, the first press from the editor's window included.
+    @Test(arguments: [ViewerTool.pen, .lasso, .marquee, .trace])
+    func itDrawsOnTheExternalDisplay(with tool: ViewerTool) async throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        let added = project.addShapeLayer(.solid, to: main)
+        let clipID = try #require(added).clipID
+        let state = ProjectState(project)
+        let history = ProjectHistory(project: project)
+        history.current = { state.value }
+        history.restore = { state.value = $0 }
+        let graphs = KeyframeGraphHUDs(), canvas = ViewerCanvasState(), shown = Shown(timelineID: main), playback = PlaybackModel()
+        let size = CGSize(width: 1300, height: 900)
+        let harness = EventHarness(
+            SurfaceHost(state: state, history: history, graphs: graphs, shown: shown, canvas: canvas, playback: playback), size: size
+        )
+        try await harness.settle(400)
+        let display = ExternalDisplayController()
+        display.start(
+            on: try #require(NSScreen.main), part: CGRect(x: 300, y: 100, width: 960, height: 540),
+            project: Binding(get: { state.value }, set: { value in
+                state.value = value
+                history.projectDidChange(value)
+            }), projectState: state,
+            primaryTimelineID: Bindable(shown).timelineID, primarySelection: Bindable(shown).selection, sharedPlayback: playback, canvasState: canvas,
+            musicUses: MusicUses(), renderer: RenderScheduler(), tapeScrubber: nil, analysis: AssetAnalysis(), history: history,
+            undoManager: harness.window.undoManager
+        )
+        defer { display.stop() }
+        let second = EventHarness(window: try #require(display.window))
+        harness.window.makeKeyAndOrderFront(nil)
+        try await harness.settle(300)
+        let found = try await openFromMenu("Mask Designer…", harness, size)
+        #expect(found, "no clip menu with the item opened")
+        let mask = try #require(graphs.maskDesign?.maskID)
+        func parts() -> [Effect] { state.value.clipAndLayer(clipID, in: main)?.clip.effects.everyMaskPart(of: mask) ?? [] }
+        canvas.pick(tool)
+        try await harness.settle(200)
+        // The pointer left for the display from a graph it was skimming.
+        playback.skim(to: CMTime(value: 1, timescale: 2))
+        #expect(playback.skimTime != nil)
+        try await second.settle(100)
+        second.mouse(.mouseMoved, at: CGPoint(x: 290, y: 190))
+        try await second.settle(100)
+        #expect(playback.skimTime == nil)
+        if tool == .pen {
+            for at in [CGPoint(x: 300, y: 200), CGPoint(x: 600, y: 210), CGPoint(x: 500, y: 400)] { try await second.click(at: at) }
+            try await second.settle(200)
+            #expect(parts().first?.control(.path)?.freePath(at: .zero).vertices.count == 3)
+        } else if tool == .trace {
+            var points = 0
+            for at in [CGPoint(x: 300, y: 200), CGPoint(x: 600, y: 210), CGPoint(x: 500, y: 400)] {
+                second.mouse(.mouseMoved, at: at)
+                try await second.click(at: at)
+                points += 1
+                try await waitUntil("the click to be taken") { canvas.trace.clicking?.points.count == points }
+            }
+            try await second.click(at: CGPoint(x: 300, y: 200))
+            try await waitUntil("the outline to be taken") { !parts().isEmpty }
+        } else {
+            try await second.press(at: CGPoint(x: 300, y: 150), dragTo: CGPoint(x: 600, y: 180))
+            for at in [CGPoint(x: 620, y: 300), CGPoint(x: 450, y: 380), CGPoint(x: 320, y: 300)] {
+                second.mouse(.leftMouseDragged, at: at)
+                try await second.settle(30)
+            }
+            second.mouse(.leftMouseUp, at: CGPoint(x: 320, y: 300))
+            try await second.settle(300)
+        }
+        #expect(parts().count == 1)
+        guard tool != .trace else { return }
+        // Space over the card, or anywhere, doesn't play while it is drawn
+        // with the pen.
+        if tool == .pen {
+            harness.window.makeKeyAndOrderFront(nil)
+            harness.mouse(.mouseMoved, at: CGPoint(x: 600, y: 850))
+            harness.key(code: 49, characters: " ")
+            harness.key(code: 49, characters: " ", type: .keyUp)
+            try await harness.settle(200)
+            #expect(!playback.isPlaying)
+        }
+        // Undone there, it is the designer's last step that goes.
+        display.window?.makeKeyAndOrderFront(nil)
+        let count = parts().first?.control(.path)?.freePath(at: .zero).vertices.count
+        second.key(code: 6, characters: "z", flags: .command)
+        try await second.settle(200)
+        #expect(graphs.maskDesign != nil)
+        if tool == .pen {
+            #expect(parts().first?.control(.path)?.freePath(at: .zero).vertices.count == count.map { $0 - 1 })
+        } else {
+            #expect(parts().isEmpty)
+        }
+    }
+
     @MainActor @Observable
     final class Shown {
         var timelineID: UUID
@@ -428,7 +522,7 @@ struct MaskDesignerMenuTests {
         let graphs: KeyframeGraphHUDs
         @Bindable var shown: Shown
         let canvas: ViewerCanvasState
-        @State private var playback = PlaybackModel()
+        @State var playback = PlaybackModel()
         @State private var renderer = RenderScheduler()
         @State private var imports = MediaImports()
         @State private var beatMatch = BeatMatchController()

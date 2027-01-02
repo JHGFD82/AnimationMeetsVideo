@@ -198,13 +198,17 @@ final class DraftCard {
         // rather than the window behind it. ⌘Z and ⇧⌘Z are the draft's
         // whatever has the focus, even with nothing to undo: what the
         // window undoes is the project behind the card.
+        // So are they in the external display, which undoes what the
+        // window does, and is drawn on as the card's picture is.
         keyMonitor = EventMonitor(.keyDown) { [weak self] event in
-            guard let self, let window = self.window, event.window === window, window.attachedSheet == nil, isTopmost else { return false }
+            guard let self, let window = self.window, let heard = event.window, window.attachedSheet == nil, isTopmost else { return false }
+            let isOwn = heard === window
+            guard isOwn || heard.sharesUndo(with: window) else { return false }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
-            case ("w", .command): onClose()
-            case ("z", .command): performUndo()
-            case ("z", [.command, .shift]): performUndo(redoing: true)
+            case ("w", .command) where isOwn: onClose()
+            case ("z", .command): performUndo(in: heard)
+            case ("z", [.command, .shift]): performUndo(redoing: true, in: heard)
             default: return false
             }
             return true
@@ -225,10 +229,10 @@ final class DraftCard {
     /// in is left first, which enters what was typed, as a click elsewhere
     /// does, and makes that the step undone. SwiftUI tells the field it was
     /// left in a turn of its own.
-    private func performUndo(redoing: Bool = false) {
+    private func performUndo(redoing: Bool = false, in window: NSWindow) {
         // A click of an outline being traced on the card's picture first.
         if let trace = TraceUndoResponder.inChain(of: window), trace.takes(redoing: redoing) { return trace.perform(redoing: redoing) }
-        guard let window, window.firstResponder is NSText else { return undoNow(redoing: redoing) }
+        guard window.firstResponder is NSText else { return undoNow(redoing: redoing) }
         window.makeFirstResponder(window.contentView)
         DispatchQueue.main.async { [weak self] in
             DispatchQueue.main.async { [weak self] in self?.undoNow(redoing: redoing) }
@@ -365,6 +369,14 @@ final class DraftCard {
     func end() {
         Self.open.removeAll { $0 === self }
         detach()
+    }
+}
+
+extension NSWindow {
+    /// Whether this is the external display of `editor`'s window, which
+    /// undoes with its undo manager.
+    fileprivate func sharesUndo(with editor: NSWindow) -> Bool {
+        undoManager.map { $0 === editor.undoManager } ?? false
     }
 }
 

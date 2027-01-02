@@ -971,7 +971,11 @@ place of `AnnotationOverlay`, with the primary's timeline and selection
 have the viewer do (`ViewerDesigning`: the Mask Designer's mask, handles
 shown whatever Show Handles says, shapes picked by a click, the Pattern
 Designer's cell) is on the shared state, so every tool works there as it
-does in the viewer; Space plays, or is the hand over the picture.
+does in the viewer; Space plays, or is the hand over the picture. A skim
+left on in the editor's window, whose pointer went straight to this
+display, ends as the pointer gets here (`WindowPointerMonitor`): while one
+is on no tool draws. And ⌘Z here undoes an open designer's last step
+(`DraftCard`), not the project's behind it.
 
 Its bar has **Sync with primary**, the viewer's controls and **Close**. It
 shows for four seconds as the display is turned on, then slides past the

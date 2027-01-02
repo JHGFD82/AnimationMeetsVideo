@@ -205,6 +205,11 @@ struct ExternalViewerContent: View {
         .overlay(alignment: barEdge == .top ? .top : .bottom) { bar }
         .clipped()
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        // The pointer is here, so it skims nothing in the editor's window: a
+        // skim left on there would keep every tool off the picture.
+        .background(WindowPointerMonitor(
+            isActive: isSynced, followsMoves: true, onMove: { _ in sharedPlayback.endSkim() }, onPress: { _ in sharedPlayback.endSkim() }
+        ))
         .onContinuousHover { phase in
             var next = reveal
             switch phase {

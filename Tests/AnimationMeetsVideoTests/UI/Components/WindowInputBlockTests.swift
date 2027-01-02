@@ -127,6 +127,21 @@ struct WindowInputBlockTests {
         return nil
     }
 
+    /// The pointer gone from the card straight to another display is heard
+    /// to have left, which ends what it was skimming.
+    @Test func thePointerLeavingIsAlwaysHeard() throws {
+        let (window, _, _) = window()
+        let block = block(window)
+        defer { block.end() }
+        for at in [onCard, aboveCard, NSPoint(x: 260, y: 30)] {
+            let left = try #require(NSEvent.enterExitEvent(
+                with: .mouseExited, location: at, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil
+            ))
+            #expect(!block.takes(left))
+        }
+    }
+
     @Test func nothingIsKeptOnceItEnds() {
         let (window, editor, _) = window()
         let block = block(window)
