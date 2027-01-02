@@ -176,7 +176,10 @@ struct ClipsTab: View {
     @Environment(BeatMatchController.self) private var beatMatch: BeatMatchController?
     /// Files on their way in, listed after the clips.
     @Environment(MediaImports.self) private var imports: MediaImports?
-    /// Scrolls the timeline to a layer made for media added to it.
+    /// The editor's playhead, where clips are added; read as one is, not as
+    /// the list draws.
+    @Environment(PlayheadState.self) private var playhead: PlayheadState?
+    /// Scrolls the timeline to the layer clips were added on.
     @Environment(NewObjects.self) private var newObjects: NewObjects?
     @Environment(\.stillReimport) private var stillReimport
     /// Find All's panel; absent where there is no editor (previews, tests).
@@ -199,6 +202,8 @@ struct ClipsTab: View {
     /// Where the window keeps the range last picked of each clip, so it
     /// outlasts the tab; absent where nothing is kept (previews, tests).
     @Environment(\.timelineViewMemory) private var viewMemory
+    /// Shows what is added flying to its clip.
+    @Environment(\.motionStage) private var motionStage
 
     private enum PickedObject: Hashable {
         case shape(PlacedShape.ID), pattern(UUID)
@@ -695,7 +700,7 @@ struct ClipsTab: View {
         case .design:
             design(entry)
         case .addToTimeline:
-            addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
+            addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked), from: entry.id)
         case .addToClipBin:
             addToClipBin(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: drawnSnapshot, picked: interaction.picked))
         case .skimForward:
@@ -945,7 +950,7 @@ struct ClipsTab: View {
         .contextMenu {
             DeferredMenu {
                 Button("Add Whole Clip to Timeline") {
-                    addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.sourceEnd)])
+                    addWhole(clip)
                 }
                 Button(isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
                 findAllButton([findQuery(for: clip)])
@@ -963,7 +968,7 @@ struct ClipsTab: View {
         .accessibilityAction(named: "Split Scenes") { splitScenes(of: clip) }
         .accessibilityAction(named: isOpen ? "Hide Scenes" : "Show Scenes") { toggleScenes(of: clip.id) }
         .accessibilityAction(named: "Add Whole Clip to Timeline") {
-            addToTimeline([MediaPiece(assetID: clip.id, start: .zero, end: clip.sourceEnd)])
+            addWhole(clip)
         }
         .accessibilityAction(named: "Rename") { renamingAsset = clip.id }
         .accessibilityAction(named: "Edit Info") { editInfo(of: clip.id) }
@@ -982,7 +987,7 @@ struct ClipsTab: View {
         let isOpen = !collapsed.contains(line)
         let isSelected = picked.range == nil && block.entries.allSatisfy { picked.contains($0.id) }
         let source = block.source.info.label ?? block.source.name
-        let addWhole = { addToTimeline(block.pieces) }
+        let addWhole = { addToTimeline(block.pieces, from: block.entries.first?.id) }
         let kind = sequence.kind.name
         let pick = { (flags: NSEvent.ModifierFlags) in
             interaction.pick(line, flags: flags, snapshot: drawnSnapshot)
@@ -1438,7 +1443,7 @@ struct ClipsTab: View {
             case .skim(let entry, let seconds): skim(entry, at: seconds)
             case .step(let frames): skim?.step(frames: frames)
             case .endSkim: skim?.end()
-            case .addToTimeline(let pieces): addToTimeline(pieces)
+            case .addToTimeline(let pieces, let item): addToTimeline(pieces, from: item)
             case .rename(let assetID): renamingAsset = assetID
             case .removeSelection: if !removeSelection(snapshot) { refuseRemovingScenes() }
             case .show(let stop, let down): pendingKeyScroll = ClipsTabModel.lineID(of: stop, goingDown: down, room: height, in: lines)
@@ -1456,7 +1461,7 @@ struct ClipsTab: View {
         let ids = picked.dragged(from: entry.id, in: snapshot.order)
         let hasRange = ClipsTabModel.rangePart(of: entry, picked: picked, snapshot: snapshot) != nil
         Button(hasRange ? "Add Range to Timeline" : ids.count > 1 ? "Add \(ids.count) Clips to Timeline" : "Add to Timeline") {
-            addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked))
+            addToTimeline(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked), from: entry.id)
         }
         Button(hasRange ? "Add Range to Clip Bin" : ids.count > 1 ? "Add \(ids.count) Clips to Clip Bin" : "Add to Clip Bin") {
             addToClipBin(ClipsTabModel.piecesToAdd(from: entry.id, snapshot: snapshot, picked: interaction.picked))
@@ -1771,13 +1776,42 @@ struct ClipsTab: View {
 
     // MARK: - Editing
 
-    private func addToTimeline(_ pieces: [MediaPiece]) {
-        let before = project.timeline(id: activeTimelineID)
-        guard let result = project.addPieces(pieces, intoTimeline: activeTimelineID, mutingSound: mutesAddedSound),
-              let clipID = result.clipIDs.first
-        else { return RefusalNotice.shared.tellIfSound(pieces, refusedBy: activeTimelineID, in: project) }
-        newObjects?.showMediaLayer(result.layerID, newTo: before)
-        selection = TimelineSelection(timelineID: activeTimelineID, layerID: result.layerID, timelineClipID: clipID)
+    /// Adds `pieces` at the playhead (`EditingProject.addAtPlayhead`),
+    /// `item`, the one they were added from, flying there.
+    private func addToTimeline(_ pieces: [MediaPiece], from item: BrowserItemID?) {
+        let time = playhead?.actionTime ?? .zero
+        let layerID = project.bottomLayer(for: pieces, in: activeTimelineID)
+        let kind = pieces.first.map { project.defaultLayerKind(for: $0) } ?? .video
+        BrowserFlight.fly(
+            flightPicture(of: pieces), from: item.map(AnyHashable.init), on: motionStage,
+            toward: { $0.startPlace?(time, layerID, kind)?.landing }
+        ) {
+            let before = project.timeline(id: activeTimelineID)
+            guard let added = project.addAtPlayhead(pieces, in: activeTimelineID, at: time, mutingSound: mutesAddedSound) else {
+                RefusalNotice.shared.tellIfSound(pieces, refusedBy: activeTimelineID, in: project)
+                return nil
+            }
+            selection = TimelineSelection(timelineID: activeTimelineID, layerID: added.layerID, timelineClipID: added.clipID)
+            newObjects?.show(layerAddedTo: added.layerID, newTo: before)
+            return added.clipID
+        }
+    }
+
+    /// The thumbnail nearest where the first of `pieces` starts.
+    private func flightPicture(of pieces: [MediaPiece]) -> FlightPicture {
+        guard let first = pieces.first, let clip = project.mediaClip(id: first.assetID) else { return FlightPicture(tone: Design.accent) }
+        let kept = clip.kind.hasPictures ? clip.url.flatMap {
+            FrameThumbnails.nearestKept(url: $0, time: clip.fileTime(forSourceTime: first.start))?.image
+        } : nil
+        return FlightPicture(
+            image: kept?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+            tone: Design.ClipTone.of(.media(clip), streams: .videoAndAudio).color
+        )
+    }
+
+    /// Adds all of `clip`, listed by its scenes, from the first of them.
+    private func addWhole(_ clip: MediaClip) {
+        addToTimeline([wholePiece(of: clip)], from: drawnSnapshot.order.first { drawnSnapshot.byID[$0]?.clip.id == clip.id })
     }
 
     /// Puts pieces in the clip bin, whether its drawer is open or not.

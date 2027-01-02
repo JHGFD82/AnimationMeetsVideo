@@ -69,6 +69,15 @@ final class StripPointer {
         strip.pointerLeft()
     }
 
+    /// Where `item`'s strip shows in `stage`'s window, its first row in view
+    /// when it has several; nil with none in view.
+    func frame(of item: AnyHashable, on stage: MotionStage) -> CGRect? {
+        strips.allObjects
+            .filter { ($0 as? FilmstripMouseView.MouseView)?.configuration?.item == item }
+            .compactMap { stage.shownFrame(of: $0) }
+            .min { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+    }
+
     /// The strip a click at `event` would go to; none where something else
     /// is drawn over it, or while the window is kept from the pointer.
     private func strip(under event: NSEvent) -> (any Hearing)? {

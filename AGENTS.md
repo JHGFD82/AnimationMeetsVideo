@@ -167,6 +167,9 @@ Follow Google's change-description conventions for every commit.
   `PAGE_TURN=1` for `PageTurnProbe` times how long the main thread is held
   as the timeline turns a page while an episode plays (about a minute;
   takes the focus).
+  `UI_EVENTS=1 PANEL_TURN=1` for `PanelTurnProbe` times a click on the
+  browser's tabs, with their turn and without, and the turn's pictures, in
+  the project at `AMV_PROJECT` if set (half a minute; takes the focus).
   `INTERFACE_SCALE=all` for `InterfaceScaleBenchmark` times the keyframe
   graph, the browser's filmstrips and waveforms at an episode's size, and
   takes the focus too. `INTERFACE_SCALE_PACE=8` starts steps at least 8 ms

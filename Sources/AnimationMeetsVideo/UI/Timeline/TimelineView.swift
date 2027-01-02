@@ -97,6 +97,8 @@ struct TimelineView: View {
     @AppStorage(Preferences.timelineNamesWidth) var savedNamesWidth = Double(NamesColumnWidths.defaultNames)
     @AppStorage(Preferences.timelineRowNamesWidth) var savedRowNamesWidth = Double(NamesColumnWidths.defaultRows)
     @State var geometryStore = TimelineGeometryStore()
+    /// Asks this timeline where its clips are, to move things to them.
+    @Environment(\.motionStage) private var motionStage
     /// The editor's active panel; Delete goes to the effects panel only
     /// while it is the active one.
     @Environment(ActivePanel.self) var activePanel: ActivePanel?
@@ -291,7 +293,27 @@ struct TimelineView: View {
         return lead.map { EffectsPanelState.PickedClips(timelineID: timelineID, ids: groupSelection, lead: $0) }
     }
 
+    /// Tells the stage where clips are, and where one about to be added
+    /// will be, as this redraw has them, holding on to nothing of the
+    /// editor, which holds the stage.
+    private func placeClips(on stage: MotionStage) {
+        let viewport = { [viewportModel, timeline] in
+            viewportModel.viewport(
+                durationSeconds: timeline.duration.seconds, frameRate: timeline.frameRate, width: viewportModel.trackAreaWidth,
+                isOnePicture: timeline.isOnePicture
+            )
+        }
+        stage.clipPlace = { [geometryStore, timeline] in
+            geometryStore.place(ofClip: $0, in: timeline, pixelsPerSecond: viewport().pixelsPerSecond)
+        }
+        stage.startPlace = { [geometryStore] time, layerID, kind in
+            geometryStore.place(at: viewport().x(atSeconds: time.seconds), onLayer: layerID, of: kind)
+        }
+        stage.tracks = { [geometryStore] in geometryStore.tracks(of: $0) }
+    }
+
     var body: some View {
+        let _ = motionStage.map { placeClips(on: $0) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Design.Space.step) {
                 Text("Timeline")

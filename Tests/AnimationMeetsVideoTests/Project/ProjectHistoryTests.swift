@@ -63,6 +63,31 @@ private final class Harness {
 
 @MainActor
 @Suite struct ProjectHistoryTests {
+    /// Clips added at the playhead from the clip bin, pushing others along
+    /// and leaving the bin: one Undo puts all of it back.
+    @Test func addingAtThePlayheadIsOneStep() throws {
+        func frames(_ count: Int64) -> CMTime { CMTime(value: count, timescale: 24) }
+        let shot = MediaClip(
+            name: "Shot", kind: .video, url: nil, duration: frames(240), frameRate: 24, colorSpace: .rec709, codecName: "ProRes 422"
+        )
+        let h = Harness()
+        h.edit { project in
+            project.clips = [shot]
+            _ = project.addPieces([MediaPiece(assetID: shot.id, start: .zero, end: frames(48))], intoTimeline: project.rootTimelineID)
+            _ = project.stow([12, 24].map { MediaPiece(assetID: shot.id, start: .zero, end: frames($0)) })
+        }
+        let before = h.project
+        let binned = before.clipBin.map(\.id)
+        h.edit { _ = $0.addAtPlayhead($0.binPieces(binned), in: $0.rootTimelineID, at: frames(6), takingFromBin: binned) }
+        let after = h.project
+        #expect(after.timelines[0].layers.map { $0.clips.map(\.startOffset) } == [[frames(0), frames(12), frames(36)]])
+        #expect(after.clipBin.isEmpty)
+        h.undo()
+        #expect(h.project == before)
+        h.redo()
+        #expect(h.project == after)
+    }
+
     @Test func aGestureIsOneStepHoweverLongItTakes() {
         let h = Harness()
         h.edit { $0.name = "Before" }

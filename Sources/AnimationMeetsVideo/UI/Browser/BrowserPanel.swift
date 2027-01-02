@@ -94,6 +94,10 @@ struct BrowserPanel: View {
     @AppStorage(Preferences.browserSkimAudio) private var skimAudio = true
     @AppStorage(Preferences.browserMutesAddedSound) private var mutesAddedSound = false
 
+    /// Turns the browser to the tab picked.
+    @State private var turn = PanelTurn()
+    /// Where moves of the browser, and from it, are shown.
+    @Environment(\.motionStage) private var motionStage
     @Environment(PatternDesignController.self) private var patternDesign: PatternDesignController?
     /// The designers of the timeline beside the browser.
     @Environment(KeyframeGraphHUDs.self) private var graphs: KeyframeGraphHUDs?
@@ -111,8 +115,10 @@ struct BrowserPanel: View {
     private var shownTab: BrowserTab { offeredTabs.contains(tab) ? tab : offeredTabs[0] }
 
     private var tabSelection: Binding<BrowserTab> {
-        let shown = shownTab
-        return Binding(get: { shown }, set: { tab = $0 })
+        let shown = shownTab, tabs = offeredTabs
+        return Binding(get: { shown }, set: { picked in
+            turn.go(from: shownTab, to: picked, among: tabs, on: motionStage) { tab = picked }
+        })
     }
 
     /// What a double-click on a shape does; nothing while a pattern is
@@ -213,6 +219,7 @@ struct BrowserPanel: View {
             // Made again as the Shape Designer gives the browser back: laid
             // out while it was out of sight, the tabs came back tiny.
             .id(designsShapes)
+            .tabBar(of: turn)
             switch shownTab {
             case .clips:
                 if project.clips.isEmpty && imports?.items.isEmpty != false && !hasObjects {
@@ -236,6 +243,7 @@ struct BrowserPanel: View {
             case .generators: generatorsList
             }
         }
+        .turned(by: turn)
     }
 
     /// What the menus' Import and New Pattern work on: the timeline shown,
@@ -462,7 +470,7 @@ struct BrowserPanel: View {
 
     /// Puts timelines (or, with `range`, that stretch of the one timeline)
     /// on one new layer of the active one, back to back in the order given,
-    /// as clips added together go, and selects the first clip it makes.
+    /// from its start, and selects the first clip it makes.
     /// Nothing goes in when any of them can't (`canEmbed`).
     private func embed(_ timelineIDs: [UUID], range: CMTimeRange?) {
         let pieces = timelineIDs.compactMap { id -> MediaPiece? in
@@ -471,7 +479,14 @@ struct BrowserPanel: View {
             let played = range.map { $0.intersection(whole) } ?? whole
             return played.duration > .zero ? .timeline(id, from: played.start, to: played.end) : nil
         }
-        embed(pieces, into: activeTimelineID)
+        let tone = timelineIDs.first.flatMap { project.resolvedInfo(for: .timeline($0)) }
+            .map { Design.ClipTone.of($0, streams: .videoAndAudio).color }
+        BrowserFlight.fly(
+            FlightPicture(tone: tone ?? Design.accent), from: timelineIDs.first.map { AnyHashable(TimelineStripID(timelineID: $0)) },
+            on: motionStage, toward: { $0.tracks?(.video).map { BrowserFlight.newLayer(in: $0) } }
+        ) {
+            place(pieces, into: activeTimelineID)
+        }
     }
 
     /// Puts a pattern on the active timeline; a note where it can't go.
@@ -488,10 +503,14 @@ struct BrowserPanel: View {
     /// selected when that is the timeline being edited. Those that were
     /// clips of the clip bin leave it, in the same step. False when any of
     /// them can't go in.
-    @discardableResult
     private func embed(_ pieces: [MediaPiece], into timelineID: UUID, takingFromBin binClipIDs: [UUID] = []) -> Bool {
+        place(pieces, into: timelineID, takingFromBin: binClipIDs) != nil
+    }
+
+    /// Does what `embed` says, and gives the first new clip.
+    private func place(_ pieces: [MediaPiece], into timelineID: UUID, takingFromBin binClipIDs: [UUID] = []) -> UUID? {
         var edited = project
-        guard let result = edited.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return false }
+        guard let result = edited.addPieces(pieces, intoTimeline: timelineID), let clipID = result.clipIDs.first else { return nil }
         edited.takeFromBin(binClipIDs)
         let before = project.timeline(id: timelineID)
         project = edited
@@ -499,7 +518,7 @@ struct BrowserPanel: View {
             newObjects?.showMediaLayer(result.layerID, newTo: before)
             selection = TimelineSelection(timelineID: timelineID, layerID: result.layerID, timelineClipID: clipID)
         }
-        return true
+        return clipID
     }
 
     /// Imported files go into the library only; they reach a timeline when

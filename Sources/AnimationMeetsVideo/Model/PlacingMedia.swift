@@ -242,4 +242,30 @@ extension EditingProject {
         if first != nil { takeFromBin(binClipIDs) }
         return first
     }
+
+    /// Puts pieces on the timeline without a drag (Add to Timeline, E), at
+    /// the playhead: as a drop there on the bottom layer of their area that
+    /// takes them, or where that has no room, a new layer under it. Pieces
+    /// of two areas go as one run on new bottom layers, one for each, as
+    /// they do dropped together. Otherwise as `placePieces`.
+    mutating func addAtPlayhead(
+        _ pieces: [MediaPiece], in timelineID: UUID, at playhead: CMTime, mutingSound: Bool = false, takingFromBin binClipIDs: [UUID] = []
+    ) -> (layerID: UUID, clipID: UUID)? {
+        guard let timeline = timeline(id: timelineID) else { return nil }
+        // On the frame the playhead is drawn at, for sound too, which could
+        // start between two.
+        return placePieces(
+            pieces, in: timelineID, onLayer: bottomLayer(for: pieces, in: timelineID), at: timeline.snappedToFrame(playhead),
+            end: .bottom, mutingSound: mutingSound, takingFromBin: binClipIDs
+        )
+    }
+
+    /// The bottom layer of the area the pieces go in by themselves, past
+    /// adjustment layers, which take no footage; nil where the area has
+    /// none, and for pieces of two areas, which no one layer takes.
+    func bottomLayer(for pieces: [MediaPiece], in timelineID: UUID) -> UUID? {
+        let kinds = Set(pieces.map { defaultLayerKind(for: $0) })
+        guard kinds.count == 1 else { return nil }
+        return timeline(id: timelineID)?.layers.last { kinds.contains($0.kind) && !$0.isAdjustment }?.id
+    }
 }

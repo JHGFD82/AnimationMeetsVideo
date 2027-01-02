@@ -47,10 +47,20 @@ struct EffectsLibrary: View {
     /// A preset the Trash couldn't take, to delete for good once confirmed.
     @State private var permanentDeletion: EffectPreset?
     @Environment(\.undoManager) private var undoManager
+    /// Turns the library to the tab picked.
+    @State private var turn = PanelTurn()
+    @Environment(\.motionStage) private var motionStage
+
+    private var tabSelection: Binding<EffectsLibraryTab> {
+        Binding(get: { tab }, set: { picked in
+            turn.go(from: tab, to: picked, among: EffectsLibraryTab.allCases, on: motionStage) { tab = picked }
+        })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelTabBar(tabs: EffectsLibraryTab.allCases, selection: $tab, title: \.title, symbol: \.symbol, onClose: onClose, closeHelp: "Hide the Effects Library") { EmptyView() }
+            PanelTabBar(tabs: EffectsLibraryTab.allCases, selection: tabSelection, title: \.title, symbol: \.symbol, onClose: onClose, closeHelp: "Hide the Effects Library") { EmptyView() }
+                .tabBar(of: turn)
             switch tab {
             case .effects:
                 EffectsListPanel(project: $project, timelineID: timelineID, selection: selection, state: state)
@@ -61,6 +71,7 @@ struct EffectsLibrary: View {
             }
         }
         .panelSurface(.base)
+        .turned(by: turn)
         .alert("Rename Preset", isPresented: $renaming.isPresent) {
             TextField("Name", text: $draftName)
             Button("Rename", action: commitRename)

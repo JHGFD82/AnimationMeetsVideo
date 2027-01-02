@@ -50,17 +50,46 @@ extension TimelineView {
         return AreaWindow(top: offset, height: height)
     }
 
-    func showNewLayer(_ id: UUID?, among blocks: [LayerBlock], in scroller: ScrollViewProxy) {
+    /// Scrolls an area to a layer of it: up to one made for a new object at
+    /// the top, gliding. To one clips were added on, which is mostly the
+    /// lowest, it goes at once (`scrollArea`): the scroll view's own
+    /// `scrollTo` never went down to a layer, tested with room and without.
+    func showNewLayer(_ shown: NewObjects.Shown, _ block: LayerBlock, in scroller: ScrollViewProxy) {
         // Once each: an undo and redo bring the layer back by themselves.
-        guard let id, id != shownNewLayerID else { return }
-        shownNewLayerID = id
-        if let shown = newLayerToShow(among: blocks), shown.isLit, let block = blocks.first(where: { $0.id == shown.layerID }),
-           areaWindow(block.layer.kind)?.end(hiding: block.top, height: block.clipRowHeight) != nil {
-            litNewLayerID = id
+        guard shown.id != shownNewLayerID else { return }
+        shownNewLayerID = shown.id
+        // As it is scrolled now, before it goes there.
+        if shown.isLit, areaWindow(block.layer.kind)?.end(hiding: block.top, height: block.clipRowHeight) != nil {
+            litNewLayerID = shown.id
+        }
+        guard shown.glides else {
+            return scrollArea(block.layer.kind, toShow: block.top...(block.top + block.clipRowHeight))
         }
         // Once the mark is laid out to scroll to.
         Task {
-            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(id) }
+            withAnimation(Design.Motion.respecting(Design.Motion.glide)) { scroller.scrollTo(shown.id) }
+        }
+    }
+
+    /// Scrolls an area no farther than it takes to show `span`, down its
+    /// layers, within half a second. Measured again each frame until it has
+    /// stayed there for a few: a new layer has yet to be laid out, and a
+    /// clip that makes the timeline longer can bring up the scrollbar under
+    /// the areas, which leaves them less room.
+    private func scrollArea(_ kind: LayerKind, toShow span: ClosedRange<CGFloat>) {
+        let scroller = areaScroller(kind), shown = viewportModel.shown
+        viewportModel.restoringAreaOffsets[kind] = nil
+        Task { @MainActor [viewportModel] in
+            var settled = 0
+            for _ in 0..<30 where settled < 4 {
+                try? await Task.sleep(for: .milliseconds(16))
+                guard viewportModel.shown == shown else { return }
+                guard let offset = scroller.offset, let room = scroller.room else { continue }
+                let wanted = EdgeAutoScroll.offset(showing: span, in: room, from: offset)
+                let isThere = abs(wanted - offset) < 0.5
+                settled = isThere ? settled + 1 : 0
+                if !isThere { scroller.scroll(toOffset: wanted) }
+            }
         }
     }
 }

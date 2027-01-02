@@ -274,7 +274,10 @@ extension TimelineView {
                 guard let id else { return }
                 Task { scroller.scrollTo(id, anchor: .center) }
             }
-            .onChange(of: newLayer?.id) { _, id in showNewLayer(id, among: blocks, in: scroller) }
+            .onChange(of: newLayer?.id) { _, _ in
+                guard let newLayer, let block = blocks.first(where: { $0.id == newLayer.layerID }) else { return }
+                showNewLayer(newLayer, block, in: scroller)
+            }
         }
         .frame(height: height)
         // A vertical pinch past the layer heights stretches this area.

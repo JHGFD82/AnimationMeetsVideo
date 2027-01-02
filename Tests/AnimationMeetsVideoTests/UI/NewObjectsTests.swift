@@ -52,6 +52,21 @@ struct NewObjectsTests {
         #expect(objects.toShow?.layerID == top.id && objects.toShow?.isLit == true)
     }
 
+    /// Clips added at the playhead are scrolled to on any layer, which is
+    /// lit up only if it was made for them.
+    @Test func aLayerClipsAreAddedOnIsLitOnlyIfNew() throws {
+        var project = EditingProject.empty
+        let main = project.rootTimelineID
+        project.addShapeLayer(.rectangle, to: main)
+        let before = try #require(project.timeline(id: main)), old = try #require(before.layers.first).id
+        let objects = NewObjects()
+        objects.show(layerAddedTo: old, newTo: before)
+        #expect(objects.toShow?.layerID == old && objects.toShow?.isLit == false && objects.toShow?.glides == false)
+        let made = UUID()
+        objects.show(layerAddedTo: made, newTo: before)
+        #expect(objects.toShow?.layerID == made && objects.toShow?.isLit == true && objects.toShow?.glides == false)
+    }
+
     @Test func aRowIsOutOfViewOnceLessThanHalfOfItShows() {
         let window = AreaWindow(top: 100, height: 120)
         #expect(window.end(hiding: 0, height: 56) == .top)
@@ -62,6 +77,18 @@ struct NewObjectsTests {
         // Taller than the area, and filling it.
         #expect(window.end(hiding: 50, height: 400) == nil)
         #expect(AreaWindow(top: 0, height: 0).end(hiding: 0, height: 56) == nil)
+    }
+
+    @Test func anAreaScrollsNoFartherThanItTakes() {
+        func offset(_ top: CGFloat, _ bottom: CGFloat, from offset: CGFloat) -> CGFloat {
+            EdgeAutoScroll.offset(showing: top...bottom, in: 100, from: offset)
+        }
+        #expect(offset(40, 90, from: 20) == 20)
+        #expect(offset(200, 250, from: 20) == 150)
+        #expect(offset(10, 60, from: 20) == 10)
+        // Taller than there is room for, its top is shown.
+        #expect(offset(200, 350, from: 20) == 200)
+        #expect(offset(200, 350, from: 260) == 200)
     }
 }
 
@@ -159,6 +186,11 @@ struct NewObjectLayerEventTests {
         objects.showMediaLayer(try #require(another).layerID, newTo: before)
         try await waitUntil("the area to scroll up to the media's layer") { area.contentView.bounds.minY < 20 }
         harness.keepPicture("timeline-media-layer-lit")
+
+        // And down to one at the bottom, where clips are added.
+        let bottom = try #require(state.value.timelines[0].layers.last).id
+        objects.show(layerAddedTo: bottom)
+        try await waitUntil("the area to scroll down to the bottom layer") { area.contentView.bounds.minY > down - 20 }
     }
 }
 }

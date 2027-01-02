@@ -139,6 +139,20 @@ final class ClipDragBook {
         escape = nil
     }
 
+    private var stillness: Timer?
+
+    /// Runs `work` once the pointer has rested for `seconds`, in place of
+    /// what was to run before; nil for nothing.
+    func whenStill(after seconds: TimeInterval?, _ work: @escaping @MainActor () -> Void) {
+        stillness?.invalidate()
+        stillness = nil
+        guard let seconds else { return }
+        let timer = Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated { work() } }
+        // A drag's events run the loop in a mode of their own.
+        RunLoop.main.add(timer, forMode: .common)
+        stillness = timer
+    }
+
     /// The button came up.
     func finish() {
         kind = nil

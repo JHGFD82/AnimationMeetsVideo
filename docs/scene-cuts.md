@@ -313,8 +313,9 @@ Implemented:
   marker.
 - Scenes can be multi-selected. **Add to Timeline** (context menu, or double
   click) places the selected scenes of an asset back to back, in source order
-  with no gaps, on one new layer at the top, starting at time zero (the same
-  placement as importing a whole file). Dragging selected scenes onto the
+  with no gaps, at the playhead on the bottom video layer, by the rules for
+  any clip added from the browser ([browser.md](browser.md#dragging)).
+  Dragging selected scenes onto the
   timeline places them back to back too, from the drop time: dropped on a
   layer of the right kind they go onto it, and the clips after them move
   right to make room; dropped elsewhere they go on a new layer at the top.
@@ -508,7 +509,8 @@ don't yet.
   can't reach into the next scene by accident (trimming already stops
   there, and clips follow splits and merges).
 - The original whole file as a separate item next to its scenes. For
-  now the video's heading has **Add Whole Clip to Timeline** in its menu.
+  now the video's heading has **Add Whole Clip to Timeline** in its menu,
+  which adds it at the playhead as the scenes are added.
 - A screen for the project default sensitivity.
 - Dense reference frames near the ranges the project uses.
 

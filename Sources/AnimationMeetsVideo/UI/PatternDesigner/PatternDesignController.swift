@@ -53,6 +53,10 @@ final class PatternDesignController {
     /// doesn't have, for the browser to show where it is, which then
     /// clears this.
     var toReveal: UUID?
+    /// Shows the window going back from a pattern to the timeline it was
+    /// opened over, by the change it is given, which it always makes; set by
+    /// the editor surface.
+    @ObservationIgnored var goBack: ((_ pattern: UUID, _ outer: Timeline, _ change: () -> Void) -> Void)?
     /// A measure under way for Fit Cell to Art or New Pattern from Clips.
     @ObservationIgnored private(set) var fitting: Task<Void, Never>?
 
@@ -310,8 +314,16 @@ final class PatternDesignController {
         let current = editor.project.read(), elsewhere = session.withoutChanges(current)
         // The mode ends first, so the window may show another timeline.
         let back = cameFrom.flatMap { elsewhere.timeline(id: $0) == nil ? nil : $0 } ?? elsewhere.rootTimelineID
-        end()
-        editor.show(back)
+        let pattern = session.timelineID
+        if let goBack, let outer = elsewhere.timeline(id: back) {
+            goBack(pattern, outer) {
+                end()
+                editor.show(back)
+            }
+        } else {
+            end()
+            editor.show(back)
+        }
         if keeping, !current.embeddedTimelines(in: back).contains(session.timelineID) { toReveal = session.timelineID }
         if !keeping, elsewhere != current { editor.project.write(elsewhere) }
         do {

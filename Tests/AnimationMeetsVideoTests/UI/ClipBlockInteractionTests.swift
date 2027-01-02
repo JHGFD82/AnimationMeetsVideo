@@ -250,6 +250,77 @@ struct ClipBlockInteractionTests {
         #expect(!DragEscape.isActive)
     }
 
+    /// Dragged, it leans the way it goes, and stands upright once the
+    /// pointer rests and once the move is dropped, having gone as far as it
+    /// would without.
+    @Test func aDraggedClipLeansAndEndsUpright() async throws {
+        let isOn = ClipLean.isOn
+        ClipLean.isOn = { true }
+        defer { ClipLean.isOn = isOn }
+        let calls = Calls()
+        let harness = harness(Tool(.arrow), calls)
+        func picture() throws -> NSBitmapImageRep {
+            let host = try #require(harness.window.contentView)
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return rep
+        }
+        /// How far the clip's right edge is ahead near the top of where it
+        /// is near the foot, in points.
+        func lead() throws -> Double {
+            let rep = try picture(), scale = Double(rep.pixelsWide) / 400
+            func edge(_ y: Double) throws -> Double {
+                func brightness(_ x: Int) throws -> Double {
+                    let color = try #require(rep.colorAt(x: x, y: Int(y * scale))?.usingColorSpace(.sRGB))
+                    return color.redComponent + color.greenComponent + color.blueComponent
+                }
+                let empty = try brightness(rep.pixelsWide - 2)
+                let end = try stride(from: rep.pixelsWide - 2, through: 0, by: -1).first { try abs(brightness($0) - empty) > 0.25 }
+                return Double(end ?? 0) / scale
+            }
+            return try edge(8) - edge(30)
+        }
+        func data() throws -> Data { try #require(picture().representation(using: .png, properties: [:])) }
+        /// The farthest it leaned on the way there, `step` points a turn.
+        func drag(from start: CGFloat, to end: CGFloat, by step: CGFloat) async throws -> Double {
+            var most = 0.0
+            for x in stride(from: start, through: end, by: step) {
+                harness.mouse(.leftMouseDragged, at: CGPoint(x: x, y: 20))
+                try await harness.settle(16)
+                let lead = try lead()
+                if abs(lead) > abs(most) {
+                    most = lead
+                    if abs(lead) >= 2 { harness.keepPicture(step > 0 ? "clip-leaning" : "clip-leaning-back") }
+                }
+            }
+            return most
+        }
+        try await harness.settle(300)
+        let before = try data()
+        #expect(abs(try lead()) < 0.6)
+        harness.mouse(.leftMouseDown, at: middle)
+        try await harness.settle()
+        // Over 22 of its 40 points, 400 points a second is four.
+        var right = 0.0, left = 0.0
+        for _ in 0..<5 where right < 2 || left > -2 {
+            right = max(right, try await drag(from: 110, to: 250, by: 10))
+            left = min(left, try await drag(from: 250, to: 110, by: -10))
+        }
+        #expect(right >= 2, "leaned \(right) going right")
+        #expect(left <= -2, "leaned \(left) going left")
+        try await waitUntil("the clip to stand up as the pointer rests", limit: .seconds(30)) { abs(try lead()) < 0.6 }
+        harness.escape()
+        try await waitUntil("the clip to be where it was", limit: .seconds(30)) { try data() == before }
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 110, y: 20))
+        try await harness.settle(250)
+        #expect(calls.moves.isEmpty)
+
+        try await harness.press(at: middle, dragTo: CGPoint(x: 150, y: 20))
+        harness.mouse(.leftMouseUp, at: CGPoint(x: 150, y: 20))
+        try await waitUntil("the clip to be moved") { calls.moves.count == 1 }
+        #expect(abs((calls.moves.first?.seconds ?? 0) - 1) < 0.05)
+    }
+
     /// While moving, the box over the pointer shows where the clip will
     /// start and how far that is; Escape takes it away.
     @Test func aMoveShowsItsTimecodeOverThePointer() async throws {

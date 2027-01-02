@@ -341,4 +341,20 @@ private struct Edit {
             if edit.project.timelines[0].layers.count > 6 { edit.project = before }
         }
     }
+
+    /// Added at the playhead among clips tied to the music, a clip fits in
+    /// beside them or goes on a new layer under theirs.
+    @Test func aClipAddedAtThePlayheadLeavesThemWhereTheyAre() {
+        var edit = Edit()
+        let t = edit.timelineID, layer = edit.bottom
+        for start in [0.0, 4, 11] { edit.add(start, start + 4, to: layer) }
+        let short = edit.piece(3), long = edit.piece(10)
+        edit.apply { _ = $0.addAtPlayhead([short], in: t, at: seconds(7)) }
+        #expect(edit.spans(layer) == ["0-4", "4-8", "8-11", "11-15"])
+        edit.apply { _ = $0.addAtPlayhead([long], in: t, at: seconds(1)) }
+        #expect(edit.spans(layer) == ["0-4", "4-8", "8-11", "11-15"])
+        let video = edit.project.timelines[0].layers.filter { $0.kind == .video }.map(\.id)
+        #expect(video.count == 3 && Array(video.prefix(2)) == [edit.top, layer])
+        #expect(edit.spans(video[2]) == ["1-11"])
+    }
 }

@@ -45,7 +45,7 @@ struct ClipsTabInteraction {
         case skim(BrowserEntry, at: Double)
         case step(frames: Int)
         case endSkim
-        case addToTimeline([MediaPiece])
+        case addToTimeline([MediaPiece], from: BrowserItemID)
         /// Edit the name of this media in place.
         case rename(UUID)
         /// Take the media wholly selected out of the project, or beep.
@@ -293,7 +293,7 @@ struct ClipsTabInteraction {
             guard modifiers.isDisjoint(with: [.command, .option, .control, .shift]),
                   let first = picked.range?.item ?? picked.ordered(in: snapshot.order).first
             else { return .unhandled }
-            return .handled([.addToTimeline(ClipsTabModel.piecesToAdd(from: first, snapshot: snapshot, picked: picked))])
+            return .handled([.addToTimeline(ClipsTabModel.piecesToAdd(from: first, snapshot: snapshot, picked: picked), from: first)])
         case .delete, .deleteForward:
             // Command-Delete removes too, as in the Finder.
             guard modifiers.isDisjoint(with: [.control, .option, .shift]), !picked.items.isEmpty else { return .unhandled }

@@ -429,6 +429,7 @@ private struct ScriptingSettings: View {
 
 private struct LayoutSettings: View {
     @State private var isCustom = Preferences.hasCustomLayout()
+    @AppStorage(Preferences.interfaceMoves) private var showsMoves = true
 
     var body: some View {
         SettingsPane {
@@ -442,6 +443,12 @@ private struct LayoutSettings: View {
                     .help("Put every panel back to its first size and place")
                 }
                 SheetNote("Puts every panel back to its first-launch size and place: the browser, inspector, effects and timeline, which are open, and the timeline's areas and layer heights. Projects are untouched. Also in the View menu.")
+            }
+            SheetSection("Movement") {
+                SheetRow("Moves") {
+                    Toggle("Show where things go", isOn: $showsMoves)
+                }
+                SheetNote("A short move shows what a change did to the window. Off, or with Reduce Motion on in System Settings, the change is there at once.")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in

@@ -71,14 +71,18 @@ or on a layer of the wrong kind, it gets new layers of its own default
 kinds, one per kind, so sound and pictures dragged together land as one
 run across two layers (`addPieces(_:intoTimeline:at:kind:end:)`). Other
 than below the layers, new ones go at the top of their area. **Add
-to Timeline** always makes a new layer.
+to Timeline** acts as a drop at the playhead on the bottom layer of the
+clip's area, and makes its new layers at the bottom (`addAtPlayhead`; see
+[browser.md](browser.md#dragging)).
 
 A layer made for media is scrolled to, down its area, and if it was out
 of view its whole row is lit up for a moment (`NewObjects.showMediaLayer`):
 a still that fit no gap went on a layer over all the others, above what was
 scrolled to, and hid the edit under it with nothing to say so. The
 timeline stays where it is sideways. Out of view is less than half of the
-row showing (`AreaWindow`).
+row showing (`AreaWindow`). Clips added at the playhead are scrolled to on
+any layer, old or new, and a new one is lit up by the same rule
+(`NewObjects.show(layerAddedTo:newTo:)`).
 
 ### Clips out of view
 

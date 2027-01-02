@@ -69,6 +69,8 @@ struct EditorView: View {
     @State private var musicUses = MusicUses()
     /// The project as the browser reads and edits it (see `browserProject`).
     @State private var browserAccess = ProjectAccess()
+    /// Where this window's moves are shown (docs/interface-motion.md).
+    @State private var motionStage = MotionStage()
 
     /// `selection` is the clip selected to begin with: none in the app,
     /// one for a benchmark hosting the editor with its effects showing.
@@ -182,6 +184,8 @@ struct EditorView: View {
             .environment(sceneSplitter)
             .environment(usesFinder)
             .environment(\.timelineViewMemory, viewMemory)
+            // Under the designers' cards, which come next.
+            .motionStage(motionStage)
         }
         // While a song is beat matched, or clips are in the motion
         // designer, its card stands along the bottom of the window and the
