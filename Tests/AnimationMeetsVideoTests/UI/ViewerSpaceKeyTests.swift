@@ -130,6 +130,25 @@ struct ViewerSpaceKeyTests {
         }
     }
 
+    /// Drawing with the pen or Trace, neither a tap over the picture nor
+    /// Space anywhere else plays the timeline; the other tools leave it be.
+    @Test(arguments: [ViewerTool.pen, .trace, .lasso])
+    func itNeverPlaysWhileDrawingWithThePenOrTrace(_ tool: ViewerTool) async throws {
+        let rig = Rig()
+        rig.canvas.pick(tool)
+        let harness = EventHarness(rig.view, size: Self.size)
+        try await harness.settle(200)
+        for place in [CGPoint(x: 100, y: 300), inWell(300, 250)] {
+            harness.mouse(.mouseMoved, at: place)
+            try await harness.settle()
+            space(harness, down: true)
+            space(harness, down: false)
+            try await harness.settle()
+        }
+        #expect(rig.plays == (tool == .lasso ? 2 : 0))
+        #expect(!rig.canvas.isHandHeld)
+    }
+
     @Test func heldStillPastATapItDoesNotPlay() async throws {
         let rig = Rig()
         let harness = EventHarness(rig.view, size: Self.size)

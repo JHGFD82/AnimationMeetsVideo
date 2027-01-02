@@ -32,6 +32,9 @@ final class KeyframeGraphHUDs {
     @ObservationIgnored var onEdit: ((inout EditingProject) -> Void) -> Void = { _ in }
     @ObservationIgnored var onSeek: (CMTime) -> Void = { _ in }
     @ObservationIgnored var onTogglePlayback: () -> Void = {}
+    /// Whether a tool picked in the viewer keeps Space from playing
+    /// (`ViewerCanvasState.keepsSpaceFromPlaying`).
+    @ObservationIgnored var keepsSpaceFromPlaying: () -> Bool = { false }
     /// Whether moving the pointer over a graph shows the frame under it in
     /// the viewer, without moving the playhead, as the timeline's skimming
     /// does. Shared by every graph, kept between launches; on unless
@@ -656,6 +659,10 @@ final class KeyframeGraphHUDs {
             else { return false }
             switch key {
             case .space:
+                if keepsSpaceFromPlaying(), playback?.isPlaying != true {
+                    // The card's window has the viewer, whose hand it is.
+                    return panels[subject] != nil
+                }
                 onTogglePlayback()
             case .loop:
                 guard let found = loopLimits(of: subject) else { return false }

@@ -150,9 +150,10 @@ rules as a two-finger scroll (48 points of the frame always stay in the
 well). Letting go of Space gives the pen back with the draw exactly as
 it was; nothing is placed.
 
-- **A tap of Space plays**, with the pen picked as with any tool, and
-  Space with the pointer elsewhere in the window plays at once. Only a
-  hold over the picture, or one that dragged, doesn't.
+- **Space never plays the timeline with the pen picked**, tapped over the
+  picture or pressed anywhere else, and the same goes for Trace
+  ([viewer-handles.md](viewer-handles.md#space)). It pauses while
+  playing; L and the play button play.
 - Space going down **during** a point's drag moves that point instead
   (the table above); the hand is for when the button is up.
 - If the window stops being the key window while Space is down, the
@@ -448,9 +449,8 @@ turned on) and Cancel Path.
   text is typed or another view has claimed the key, as
   `KeyPressMonitor` does (`EventMonitorView.mayTakeKey`). `ViewerCanvas`
   uses it for Space during a point's drag, and lets it go otherwise:
-  Space is then `ViewerCanvas`'s (`ViewerSpaceKey`), which plays or is
-  the hand for every tool. (The pen first had a hand of its own and
-  Space never played with it picked; the canvas's replaced it.)
+  Space is then `ViewerCanvas`'s (`ViewerSpaceKey`), which is the hand
+  for every tool, and plays with all but this one and Trace.
   `ViewerCanvas` already owns the pinch and the scroll; the hand's drag
   goes through the same `framing.apply(mapping.scrolled(by:))`.
 - **`ViewerToolPicker`** (`UI/Viewer/`) in `ViewerPanel`'s rail and the
@@ -536,7 +536,7 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   Show Handles off; one undo step a point, and undo after closing
   reopening; Escape mid-drag, mid-draw and with nothing drawn; Space
   held over the picture and dragged scrolling it, placing nothing and
-  not playing; a tap of Space there playing; a scroll
+  not playing; a tap of Space there not playing either; a scroll
   and a pinch between two points leaving both on the picture; P; no
   presses taken while playing.
 - `UISnapshots`: `penDrawing` (a path half drawn with its preview, over
@@ -551,9 +551,9 @@ Following [accessibility.md](accessibility.md#rules-for-new-ui):
   is a preference, not a color per path.
 - **Escape cancels the whole draw** and Return ends it, where
   Illustrator's Escape ends it. The cancel is itself undoable.
-- **Space plays with the pen picked, unless held over the picture**,
-  where it is the hand. (First decided as never playing with the pen
-  picked; changed so Space plays from anywhere in the window.)
+- **Space never plays with the pen or Trace picked**: it is the hand over
+  the picture and nothing elsewhere. (For a while it played unless held,
+  so a tap too short for the hand started the timeline mid-draw.)
 - **The path is in the project from its first point**, not a draft.
   That is what makes each point an undo step and lets undo after
   closing reopen the path. The cost is that an unfinished path is

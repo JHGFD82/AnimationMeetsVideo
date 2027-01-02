@@ -148,6 +148,11 @@ final class ViewerCanvasState {
         var time: CMTime
     }
 
+    /// The pen and Trace draw over many clicks, between which a hand rests on
+    /// Space for the hand that moves the picture: while either is picked
+    /// Space never plays the timeline, only stops it.
+    var keepsSpaceFromPlaying: Bool { tool == .pen || tool == .trace }
+
     /// Whether `tool` does anything now. With the Mask Designer open, only
     /// those that make a part of its mask or change one do: the brush is
     /// for a Subject Mask, with one picked.

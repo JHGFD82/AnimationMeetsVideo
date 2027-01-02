@@ -531,6 +531,14 @@ clip while one is skimmed, else the timeline. It is left alone:
 - during a press of the pen, which moves the point being placed with it
   ([pen-tool.md](pen-tool.md)).
 
+**With the pen or Trace picked Space never plays the timeline**
+(`ViewerCanvasState.keepsSpaceFromPlaying`), in the Mask Designer or out
+of it, wherever the pointer is: both draw over many clicks, with a thumb
+on Space for the hand between them, and a tap meant for that played. It
+is the hand over the picture and nothing elsewhere, still pauses while
+playing, and still plays a clip skimmed in the browser. L and the play
+button play; so does Space once the tool is put down.
+
 **Held with the pointer over the picture, Space is the hand**, whatever
 the tool (arrow, pen or brush): the pointer is an open hand, and a drag
 moves the picture in the well as a two-finger scroll does (a closed

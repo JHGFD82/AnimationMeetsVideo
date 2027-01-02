@@ -7,7 +7,8 @@ import SwiftUI
 /// and the scroll that zoom and move the picture, playing or not, and,
 /// given `onPlay`, Space (`ViewerSpaceKey`): it plays from anywhere in the
 /// window, and held with the pointer over the picture while paused it is
-/// the hand, whatever the tool, which drags the picture in the well.
+/// the hand, whatever the tool, which drags the picture in the well. With
+/// the pen or Trace picked it is only the hand.
 struct ViewerCanvas: View {
     let framing: ViewerFraming
     let frameSize: CGSize
@@ -142,7 +143,8 @@ struct ViewerCanvas: View {
 
     /// Space held over the picture is the hand while the timeline's picture
     /// is paused there and no press is under way; otherwise it plays at
-    /// once. A press of the pen keeps it, to move its point.
+    /// once, but never the timeline with the pen or Trace picked. A press
+    /// of the pen keeps it, to move its point.
     private func spaceDown(overPicture: Bool) -> ViewerSpaceKey.Take {
         guard let onPlay else { return .pass }
         if handles?.state.isPenPressed == true { return .pass }
@@ -150,13 +152,20 @@ struct ViewerCanvas: View {
             setHand(true)
             return .hold
         }
+        // Taken all the same, so nothing else plays by it.
+        if isKeptFromPlaying { return .took }
         return onPlay() ? .took : .pass
+    }
+
+    /// A clip skimmed in the browser still plays, and the timeline stops.
+    private var isKeptFromPlaying: Bool {
+        handles?.state.keepsSpaceFromPlaying == true && playback?.isPlaying != true && !showsOtherPicture
     }
 
     /// The hand ends; a tap that moved nothing plays, as Space anywhere
     /// else does.
     private func spaceUp(wasTap: Bool) {
-        let plays = wasTap && !handMoved
+        let plays = wasTap && !handMoved && !isKeptFromPlaying
         setHand(false)
         if plays { _ = onPlay?() }
     }

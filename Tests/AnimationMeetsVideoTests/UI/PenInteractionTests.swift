@@ -192,7 +192,7 @@ struct PenInteractionTests {
         #expect(rig.canvas.tool == .arrow)
     }
 
-    @Test func spaceHeldOverThePictureIsTheHandAndATapPlays() async throws {
+    @Test func spaceHeldOverThePictureIsTheHandAndATapDoesNothing() async throws {
         let rig = try Rig()
         let harness = rig.harness()
         try await harness.settle(200)
@@ -212,12 +212,11 @@ struct PenInteractionTests {
         #expect(abs(after.x - before.x - 60) <= 1 && abs(after.y - before.y - 30) <= 1)
         #expect(rig.layerCount == 0)
         #expect(rig.plays == 0)
-        // A tap plays, with the pen picked as with any tool, and places
-        // nothing.
+        // A tap neither plays, with the pen picked, nor places anything.
         space(harness, down: true)
         space(harness, down: false)
         try await harness.settle(200)
-        #expect(rig.plays == 1)
+        #expect(rig.plays == 0)
         #expect(rig.layerCount == 0)
     }
 

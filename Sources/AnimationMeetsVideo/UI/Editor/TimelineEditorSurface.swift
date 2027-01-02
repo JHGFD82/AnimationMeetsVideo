@@ -561,6 +561,7 @@ struct TimelineEditorSurface<Library: View>: View {
             canvas.copies = { [copies = renderer?.viewerCopies] in copies?.index }
             canvas.newObjects = newObjects
             newObjects.goInDesigns(of: graphs, canvas: canvas, effects: effectsState, activePanel: activePanel)
+            graphs.keepsSpaceFromPlaying = { [weak canvas = canvas] in canvas?.keepsSpaceFromPlaying ?? false }
             canvas.follow(playhead: playhead, effects: effectsState, select: { selection.wrappedValue = $0 })
             effectsState.paintWithBrush = { [weak canvas = canvas, weak effectsState = effectsState] _, effectID in
                 effectsState?.select(effect: effectID)
