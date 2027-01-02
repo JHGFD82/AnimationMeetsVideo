@@ -9,7 +9,8 @@ extension CompositionExporter {
     /// Splits the timeline where any picture starts or ends, and each
     /// stretch draws the clips whose pictures cover all of it (top first).
     /// Stretches that need rendering are cut into pieces of at most
-    /// `RenderSegment.maxFrames` frames.
+    /// `RenderSegment.maxFrames` frames. One with no render of its own in
+    /// `renders` is cut again where another's has some of its frames.
     static func planRanges(
         tree: [DrawClip],
         overallDuration: CMTime,
@@ -19,7 +20,8 @@ extension CompositionExporter {
         colorSpace: ProjectColorSpace,
         canvasMargin: Double,
         dithers: Bool = false,
-        mattes: MatteMapSet = MatteMapSet()
+        mattes: MatteMapSet = MatteMapSet(),
+        renders: RenderCache? = nil
     ) throws -> [PlannedRange] {
         var breakpoints: [CMTime] = [.zero]
         // Wherever a picture, a nested timeline or an adjustment starts or
@@ -154,7 +156,7 @@ extension CompositionExporter {
         // (Task locals don't reach the threads the keys are worked out on.)
         let skipsStillFrames = keysSkipStillFrames
         let pieces = unkeyed
-        var keys = [String](repeating: "", count: pieces.count)
+        var keys = [RenderKey](repeating: RenderKey(), count: pieces.count)
         keys.withUnsafeMutableBufferPointer { buffer in
             // Each iteration writes only its own slot, so sharing the
             // buffer across threads is safe.
@@ -169,9 +171,59 @@ extension CompositionExporter {
             }
         }
         for (index, key) in zip(unkeyed, keys) {
-            plan[index].segment.key = key
+            plan[index].segment.key = key.key
+            plan[index].segment.frames = key.frames
         }
-        return plan
+        return renders.map { Self.played(plan, from: $0, frame: frame) } ?? plan
+    }
+
+    /// `plan` with each piece that has no render in `cache`, but some of
+    /// whose frames another piece's has, cut into the parts to play from
+    /// those and the parts left to render.
+    ///
+    /// Pieces are counted from where their stretch starts, and a render is
+    /// named for all it shows, so a clip laid over the middle of a rendered
+    /// one, or a clip under others made longer, left every piece from there
+    /// on without a render though most of its frames were in one.
+    private static func played(_ plan: [PlannedRange], from cache: RenderCache, frame: CMTime) -> [PlannedRange] {
+        guard plan.contains(where: \.segment.needsRender) else { return plan }
+        let finished = cache.finishedKeys()
+        guard !finished.isEmpty else { return plan }
+        let renders = RenderFrames.of(cache.folder)
+        renders.update(finished: finished, in: cache)
+        for planned in plan where finished.contains(planned.segment.key) && !planned.segment.frames.isEmpty {
+            renders.note(planned.segment.frames, of: planned.segment.key, in: cache)
+        }
+        return plan.flatMap { planned -> [PlannedRange] in
+            let segment = planned.segment
+            guard segment.needsRender, !segment.frames.isEmpty, !finished.contains(segment.key),
+                  let runs = renders.runs(of: segment.frames) else { return [planned] }
+            return runs.map { run in
+                let start = CMTimeAdd(segment.range.start, CMTimeMultiply(frame, multiplier: Int32(run.frames.lowerBound)))
+                let end = run.frames.upperBound == segment.frames.count
+                    ? segment.range.end : CMTimeAdd(segment.range.start, CMTimeMultiply(frame, multiplier: Int32(run.frames.upperBound)))
+                var part = planned
+                part.range = CMTimeRange(start: start, end: end)
+                part.segment.range = part.range
+                part.segment.frames = Array(segment.frames[run.frames])
+                part.segment.part = run.part
+                part.segment.key = Self.key(ofFrames: part.segment.frames)
+                return part
+            }
+        }
+    }
+
+    /// The name of a render of these frames, where they aren't a whole
+    /// piece of a stretch.
+    private static func key(ofFrames frames: [FrameKey]) -> String {
+        SHA256.hash(data: FrameKey.data(frames)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// What a piece's render is named, and what each of its frames shows.
+    struct RenderKey: Sendable {
+        var key = ""
+        /// Empty where a frame draws on more moments than are followed.
+        var frames: [FrameKey] = []
     }
 
     /// A hash of everything that decides a stretch's frames: each picture's
@@ -179,6 +231,11 @@ extension CompositionExporter {
     /// is done to it on every frame, in the structure the clips are nested
     /// in. Where the stretch sits in the timeline is left out, so moving it
     /// keeps its render.
+    ///
+    /// Each frame is keyed as well, by the same things as they are at that
+    /// frame: what the piece's frames share, and the frame's own file times
+    /// and resolved steps, at the other moments it draws on too (the
+    /// shutter's, and those of trails, echoes and looks back).
     static func renderKey(
         for range: CMTimeRange,
         clips: [DrawClip],
@@ -190,23 +247,55 @@ extension CompositionExporter {
         dithers: Bool = false,
         reusingStillFrames: Bool = true,
         mattes: MatteMapSet = MatteMapSet()
-    ) -> String {
+    ) -> RenderKey {
         func number(_ value: Double) -> String { String(format: "%.5f", value) }
         func matrix(_ t: CGAffineTransform) -> String { [t.a, t.b, t.c, t.d, t.tx, t.ty].map(number).joined(separator: " ") }
         let frames = Int((range.duration.seconds / frame.seconds).rounded(.up))
         var text = "v\(RenderSegment.formatVersion) \(number(frameSize.width))x\(number(frameSize.height)) \(number(frameRate)) \(colorSpace.rawValue) \(number(canvasMargin)) \(frames)\n"
         // Only where it does, so other timelines keep their renders.
         if dithers { text += "dithers\n" }
+        // `text` with what only this piece's times decide left out, and what
+        // each whole frame has of that.
+        var shared = "frames \(RenderSegment.formatVersion) \(number(frameSize.width))x\(number(frameSize.height)) \(number(frameRate)) \(colorSpace.rawValue) \(number(canvasMargin)) \(dithers)\n"
+        var own = [String](repeating: "", count: max(1, Int((range.duration.seconds / frame.seconds - 1e-6).rounded(.up))))
+        /// The clips being described that the one at hand is drawn inside,
+        /// whose other moments are its own too.
+        var around: [DrawClip] = []
+        /// Whether every moment the frames draw on is followed.
+        var isFollowed = true
+
+        func write(_ line: String) {
+            text += line
+            shared += line
+        }
+        func time(of index: Int) -> CMTime { CMTimeAdd(range.start, CMTimeMultiply(frame, multiplier: Int32(index))) }
+        /// A time as frames are keyed by it: to the nearest tick, since the
+        /// same frame's comes out of different sums.
+        func tick(_ seconds: Double) -> String { seconds.isFinite ? String(Int64((seconds * 240_000).rounded())) : "-" }
+
+        /// The moments `clip` is drawn at for the frame at `time`, that one
+        /// first.
+        func moments(of clip: DrawClip, at time: CMTime) -> [CMTime] {
+            var moments = [time]
+            for outer in around + [clip] {
+                moments += moments.flatMap { outer.otherMoments(at: $0) }
+                guard moments.count <= 64 else {
+                    isFollowed = false
+                    return [time]
+                }
+            }
+            return moments
+        }
 
         func describe(_ clip: DrawClip) {
             if case .masked(let masked) = clip.content {
                 // Its clips, then what cuts them; what its adjustments
                 // reach is in theirs.
-                text += "M \(masked.mode.rawValue)\n(\n"
+                write("M \(masked.mode.rawValue)\n(\n")
                 masked.clips.forEach(describe)
-                text += ")\n(\n"
+                write(")\n(\n")
                 masked.mask.forEach(describe)
-                text += ")\n"
+                write(")\n")
                 return
             }
             switch clip.content {
@@ -215,53 +304,62 @@ extension CompositionExporter {
                 // keeps its render.
                 let stamp = FileStamp(url: media.url)
                 let page = media.still.map { $0.page == 1 ? "" : " page:\($0.page)" } ?? ""
-                text += "I \(media.url.path)\(page) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(matrix(media.base))"
-                text += " trails:" + media.trails.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",") + "\n"
+                write("I \(media.url.path)\(page) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(matrix(media.base))")
+                write(" trails:" + media.trails.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",") + "\n")
             case .media(let media):
                 let stamp = FileStamp(url: media.url)
                 let fileStart = CMTimeAdd(media.sourceStart, CMTimeSubtract(range.start, media.segmentStart))
-                text += "L \(media.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0)) \(number(fileStart.seconds)) \(matrix(media.base))"
+                write("L \(media.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0))")
+                text += " \(number(fileStart.seconds))"
+                write(" \(matrix(media.base))")
                 // Drawn from ProRes copies, the frames differ from the
                 // original's by the codec's loss, so the copies read count.
-                text += media.copiesRead.isEmpty ? "\n" : " copies:" + media.copiesRead.joined(separator: ",") + "\n"
+                write(media.copiesRead.isEmpty ? "\n" : " copies:" + media.copiesRead.joined(separator: ",") + "\n")
                 if let fold = media.fold {
                     // Where its restarts fall, which the file time it
                     // starts at doesn't say.
                     let source = clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: range.start))
                     let from = fold.mode == .loop ? fold.withinRound(source) ?? source : source
-                    text += "E \(fold.mode.rawValue) \(number(from.seconds)) \(number(fold.length.seconds))"
-                    if let start = fold.loopStart { text += " loop:\(number(start.seconds))" }
-                    if let own = fold.ownEnd { text += " own:\(own.mode.rawValue),\(number(own.length.seconds))" }
-                    text += "\n"
+                    write("E \(fold.mode.rawValue)")
+                    text += " \(number(from.seconds))"
+                    write(" \(number(fold.length.seconds))")
+                    if let start = fold.loopStart { write(" loop:\(number(start.seconds))") }
+                    if let own = fold.ownEnd { write(" own:\(own.mode.rawValue),\(number(own.length.seconds))") }
+                    write("\n")
                 }
                 // What is done to the footage's time, which the picture
                 // depends on beyond the file time it starts at.
-                text += "T \(number(media.frameDuration.seconds)) \(number(media.alignmentOffset.seconds)) next:\(media.nextFrame != nil) flow:\(media.opticalFlow)"
-                text += " echo:" + media.echoes.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",")
-                text += " trails:" + media.trails.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",") + "\n"
+                write("T \(number(media.frameDuration.seconds)) \(number(media.alignmentOffset.seconds)) next:\(media.nextFrame != nil) flow:\(media.opticalFlow)")
+                write(" echo:" + media.echoes.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ","))
+                write(" trails:" + media.trails.map { "\(number($0.strength))@\(number($0.delay.seconds))" }.joined(separator: ",") + "\n")
+                // Which copies of the footage there are, and how far off.
+                shared += "m " + media.moments.map { number($0.delay.seconds) }.joined(separator: ",")
+                shared += " ahead:\(media.ahead.map { number($0.delay.seconds) } ?? "-")\n"
             case .group(let group):
-                text += "G \(number(group.frameSize.width))x\(number(group.frameSize.height)) \(matrix(group.toOuter)) \(group.passThrough ? "pass" : "closed")\n"
-                text += cutText(of: group)
+                write("G \(number(group.frameSize.width))x\(number(group.frameSize.height)) \(matrix(group.toOuter)) \(group.passThrough ? "pass" : "closed")\n")
+                write(cutText(of: group))
             case .adjustment(let adjustment):
-                text += "A \(adjustment.reachesAll ? "all" : "some")\n"
+                write("A \(adjustment.reachesAll ? "all" : "some")\n")
             case .graphic:
-                text += "S\n"
+                write("S\n")
             case .masked:
                 break
             }
             if let blur = clip.stack.shutter.motionBlur {
-                text += "B \(number(blur.angle)) \(blur.samples) \(number(clip.stack.frameDuration.seconds))\n"
+                write("B \(number(blur.angle)) \(blur.samples) \(number(clip.stack.frameDuration.seconds))\n")
             }
             text += framesText(of: clip)
+            around.append(clip)
+            defer { around.removeLast() }
             switch clip.content {
             case .group(let group):
-                text += "(\n"
+                write("(\n")
                 group.children.forEach(describe)
-                text += ")\n"
+                write(")\n")
             case .adjustment(let adjustment):
-                text += "(\n"
+                write("(\n")
                 adjustment.reached.forEach(describe)
-                text += ")\n"
+                write(")\n")
             case .media, .graphic, .masked:
                 break
             }
@@ -272,10 +370,11 @@ extension CompositionExporter {
             for (effectID, input) in clip.inputs.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
                 switch input {
                 case .track(let track, let base):
-                    text += "i \(effectID.uuidString) \(matrix(base))"
+                    write("i \(effectID.uuidString) \(matrix(base))")
                     if let source = track.source {
                         let stamp = FileStamp(url: source.url)
-                        text += " \(source.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0))"
+                        write(" \(source.url.path) \(stamp?.byteCount ?? -1) \(number(stamp?.modified ?? 0))")
+                        describeFrames(of: source, for: clip)
                         for piece in source.pieces {
                             let played = CMTimeRange(start: piece.at, duration: piece.duration)
                             guard played.intersection(range).duration > .zero else { continue }
@@ -283,12 +382,43 @@ extension CompositionExporter {
                             if piece.duration != piece.file.duration { text += "/\(number(piece.duration.seconds))" }
                         }
                     }
-                    text += "\n"
+                    write("\n")
                 case .group(let group):
-                    text += "i \(effectID.uuidString) G \(number(group.frameSize.width))x\(number(group.frameSize.height)) \(matrix(group.toOuter))\n(\n"
+                    write("i \(effectID.uuidString) G \(number(group.frameSize.width))x\(number(group.frameSize.height)) \(matrix(group.toOuter))\n(\n")
                     group.children.forEach(describe)
-                    text += ")\n"
+                    write(")\n")
                 }
+            }
+        }
+        /// Which of an input's footage each frame takes.
+        func describeFrames(of source: InputSource, for clip: DrawClip) {
+            for index in own.indices {
+                for moment in moments(of: clip, at: time(of: index)) {
+                    guard let piece = source.pieces.last(where: { $0.at <= moment }), piece.duration > .zero else {
+                        own[index] += "- "
+                        continue
+                    }
+                    let into = CMTimeSubtract(moment, piece.at).seconds * (piece.file.duration.seconds / piece.duration.seconds)
+                    own[index] += tick(piece.file.start.seconds + into) + " "
+                }
+            }
+        }
+        /// What a frame shows of `clip` at each of the moments it draws on,
+        /// `text` being how it is drawn at the first.
+        func describeFrame(_ index: Int, of clip: DrawClip, as text: String) {
+            guard own.indices.contains(index) else { return }
+            for (place, moment) in moments(of: clip, at: time(of: index)).enumerated() {
+                let source = clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: moment))
+                own[index] += "@" + tick(source.seconds)
+                if case .media(let media) = clip.content, media.still == nil {
+                    own[index] += " " + tick(CMTimeAdd(media.sourceStart, CMTimeSubtract(moment, media.segmentStart)).seconds)
+                    // Near its trim's end a frame mixes with none after it.
+                    if media.nextFrame != nil, let end = media.trimEnd {
+                        own[index] += " " + tick(min(end.seconds - source.seconds, media.frameDuration.seconds * 3))
+                    }
+                    if let fold = media.fold { own[index] += " " + tick((fold.nearest(source) ?? source).seconds) }
+                }
+                own[index] += " " + (place == 0 ? text : drawnText(of: clip, at: moment, as: frameText(clip.stack.resolve(atRoot: moment), of: clip))) + "\n"
             }
         }
         /// Each of the clip's frames as drawn. Kept out of `describe`,
@@ -304,7 +434,6 @@ extension CompositionExporter {
             // all of the time building a timeline nesting many took. The
             // key comes out the same either way.
             let changing = reusingStillFrames ? clip.stack.changingRanges : []
-            let pattern: PatternPlan? = if case .group(let group) = clip.content { group.pattern } else { nil }
             var lastResolved: (time: CMTime, text: String)?
             for index in 0..<frames {
                 let time = CMTimeAdd(range.start, CMTimeMultiply(frame, multiplier: Int32(index)))
@@ -313,31 +442,39 @@ extension CompositionExporter {
                 if clip.stack.retimed != nil || !clip.stack.nesting.isEmpty {
                     text += "s \(number(clip.stack.sourceTime(atLocal: clip.stack.localTime(atRoot: time)).seconds)) "
                 }
+                let resolvedText: String
                 if reusingStillFrames, let last = lastResolved,
                    !changing.contains(where: { $0.start <= time && $0.end >= last.time }) {
-                    text += last.text
+                    resolvedText = last.text
                 } else {
-                    let resolvedText = frameText(clip.stack.resolve(atRoot: time), of: clip)
-                    text += resolvedText
+                    resolvedText = frameText(clip.stack.resolve(atRoot: time), of: clip)
                     if reusingStillFrames { lastResolved = (time, resolvedText) }
                 }
-                // Where its instances are, and what is round them.
-                if let pattern { text += pattern.drawn(atRoot: time, in: clip.stack).keyText }
-                // Which matte it cuts with, and whether it is made yet: a
-                // render drawn before it was is drawn again once it is.
-                text += SubjectMaskFollowing.keyText(of: clip, at: time)
-                if let drawn = clip.stack.transitionFrame(atRoot: time) {
-                    text += " x \(drawn.key)"
-                    // " even": noise and ripples were drawn otherwise once
-                    // (F256).
-                    switch (drawn.kind, drawn.options.matte) {
-                    case (.matteWipe, .clip(let id)): text += " \(mattes.stamps[id] ?? "noise even")"
-                    case (.matteWipe, .noise), (.ripple, _): text += " even"
-                    default:
-                        if let source = drawn.options.fillFootage(on: drawn.kind) { text += " \(mattes.stamps[source.asset] ?? "no footage")" }
-                    }
+                let drawn = drawnText(of: clip, at: time, as: resolvedText)
+                text += drawn + "\n"
+                describeFrame(index, of: clip, as: drawn)
+            }
+            return text
+        }
+        /// `resolved`, a clip's stack at `time` as the key reads it, and what
+        /// else decides how it is drawn then.
+        func drawnText(of clip: DrawClip, at time: CMTime, as resolved: String) -> String {
+            var text = resolved
+            // Where its instances are, and what is round them.
+            if case .group(let group) = clip.content, let pattern = group.pattern { text += pattern.drawn(atRoot: time, in: clip.stack).keyText }
+            // Which matte it cuts with, and whether it is made yet: a
+            // render drawn before it was is drawn again once it is.
+            text += SubjectMaskFollowing.keyText(of: clip, at: time)
+            if let drawn = clip.stack.transitionFrame(atRoot: time) {
+                text += " x \(drawn.key)"
+                // " even": noise and ripples were drawn otherwise once
+                // (F256).
+                switch (drawn.kind, drawn.options.matte) {
+                case (.matteWipe, .clip(let id)): text += " \(mattes.stamps[id] ?? "noise even")"
+                case (.matteWipe, .noise), (.ripple, _): text += " even"
+                default:
+                    if let source = drawn.options.fillFootage(on: drawn.kind) { text += " \(mattes.stamps[source.asset] ?? "no footage")" }
                 }
-                text += "\n"
             }
             return text
         }
@@ -395,9 +532,13 @@ extension CompositionExporter {
         clips.forEach(describe)
         // Once drawn with the clip going showing through the one coming.
         // Only where there are two, so other stretches keep their renders.
-        if DrawClip.joinsPictures(clips, where: \.drawsTwoPictures) { text += "joint\n" }
-        if DrawClip.joinsPictures(clips, where: \.changesPicture) { text += "mixed joint\n" }
-        return SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        if DrawClip.joinsPictures(clips, where: \.drawsTwoPictures) { write("joint\n") }
+        if DrawClip.joinsPictures(clips, where: \.changesPicture) { write("mixed joint\n") }
+        let all = SHA256.hash(data: Data(shared.utf8))
+        return RenderKey(
+            key: SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined(),
+            frames: isFollowed ? own.map { FrameKey(shared: all, own: $0) } : []
+        )
     }
 
     /// Puts the cached render of each stretch that has one on a track of
@@ -428,11 +569,15 @@ extension CompositionExporter {
         var track: AVMutableCompositionTrack?
         for index in plan.indices where plan[index].segment.needsRender {
             let segment = plan[index].segment
-            guard let file = cache.file(for: segment.key),
+            let own = cache.file(for: segment.key)
+            let key = own == nil ? segment.part?.render ?? segment.key : segment.key
+            // Where in the render its first frame is.
+            let skipped = own == nil ? CMTimeMultiply(frame, multiplier: Int32(segment.part?.frame ?? 0)) : .zero
+            guard let file = own ?? cache.file(for: key),
                   let info = try? await MediaTrackCache.shared.info(for: file),
                   let video = info.video,
-                  info.videoRange.duration > .zero,
-                  CMTimeAdd(info.videoRange.duration, frame) > segment.range.duration
+                  info.videoRange.duration > skipped,
+                  CMTimeAdd(CMTimeSubtract(info.videoRange.duration, skipped), frame) > segment.range.duration
             else {
                 continue
             }
@@ -440,7 +585,10 @@ extension CompositionExporter {
                 track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
             }
             guard let track else { break }
-            let source = CMTimeRange(start: info.videoRange.start, duration: CMTimeMinimum(info.videoRange.duration, segment.range.duration))
+            let source = CMTimeRange(
+                start: CMTimeAdd(info.videoRange.start, skipped),
+                duration: CMTimeMinimum(CMTimeSubtract(info.videoRange.duration, skipped), segment.range.duration)
+            )
             try track.insertTimeRange(source, of: video, at: segment.range.start)
             if source.duration < segment.range.duration {
                 track.scaleTimeRange(CMTimeRange(start: segment.range.start, duration: source.duration), toDuration: segment.range.duration)
@@ -453,8 +601,8 @@ extension CompositionExporter {
                 )),
                 stack: .none, range: segment.range, owner: UUID()
             )]
-            cache.markUsed(segment.key)
-            used.insert(segment.key)
+            cache.markUsed(key)
+            used.insert(key)
         }
         if keepsFootageDecoding {
             // Back to front, so each knows what the next live stretch draws.

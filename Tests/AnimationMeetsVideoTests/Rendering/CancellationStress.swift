@@ -138,7 +138,8 @@ struct CancellationStress {
         #expect(scheduler.failed.isEmpty)
         let left = files()
         #expect(!left.contains { $0.contains("partial") }, "\(left)")
-        let kept = Set(RenderUse.of(package: sandbox.packageURL).kept.map { "\($0).mov" })
+        // Each with the file beside it that names its frames.
+        let kept = Set(RenderUse.of(package: sandbox.packageURL).kept.flatMap { ["\($0).mov", "\($0).frames"] })
         #expect(left.isSubset(of: kept), "\(left.subtracting(kept).count) renders no step uses")
 
         let drawn = try await build(project), played = try await build(project, cache: cache)

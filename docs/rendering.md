@@ -838,6 +838,22 @@ what is held before and after a critical warning.
   key can't see. Effects add their settings to the key through the resolved
   steps. An adjustment clip's key holds the clips it reaches, nested under
   it, as a nested timeline's holds its own.
+- **Part of a render is used too.** Pieces are counted from where their
+  stretch starts and a render is named for all it shows, so a clip laid
+  over the middle of a rendered nested timeline, or a clip made longer
+  under one with effects, once left every piece from there on to render
+  again. Each frame is therefore keyed as well (`FrameKey`), by the same
+  things as its piece but at that frame: its file times and resolved
+  steps, and those of the other moments it draws on (the shutter's, and
+  what its trails, echoes and looks back take; past 64 of them a piece's
+  frames aren't keyed). They are kept beside the render, in
+  `<key>.frames`. A piece with no render of its own is cut where others
+  have its frames (`RenderFrames.runs`): those runs play from that render,
+  from the frame they start at (`RenderSegment.part`), and only the rest
+  is rendered. The viewer, a ProRes 422 export and pruning all go by the
+  parts. A part whose render is gone is rendered under a name of its own.
+  Checked frame by frame at 24, 23.976, 29.97 and 59.94 fps by
+  `RenderFramesTests`.
 - **Keying is quick.** A clip is drawn the same way throughout each gap
   between the spans where a keyframed value changes
   (`ClipStack.changingRanges`, which leaves out keyframes that hold one

@@ -249,7 +249,7 @@ final class RenderScheduler {
     }
 
     private static func keys(of segments: [RenderSegment]) -> Set<String> {
-        Set(segments.filter(\.needsRender).map(\.key))
+        segments.reduce(into: Set<String>()) { $0.formUnion($1.renderKeys) }
     }
 
     /// Deletes the renders neither the project nor its last undo step
@@ -298,7 +298,7 @@ final class RenderScheduler {
         for timeline in project.timelines {
             do {
                 let composed = try await CompositionExporter.buildComposedTimeline(
-                    for: project, timelineID: timeline.id, forPreview: true, viewerCopies: copies
+                    for: project, timelineID: timeline.id, forPreview: true, viewerCopies: copies, planningWith: cache
                 )
                 use.surveyed(Self.keys(of: composed.segments), timelineID: timeline.id)
             } catch CompositionError.emptyTimeline {
@@ -340,7 +340,7 @@ final class RenderScheduler {
     private var rendersAreShortOfSpace = false
 
     /// Whether `renderNow` has anything to do.
-    var canRenderNow: Bool { packageURL != nil && segments.contains { $0.needsRender && !rendered.contains($0.key) } }
+    var canRenderNow: Bool { packageURL != nil && segments.contains { $0.needsRender && !$0.isRendered(in: rendered) } }
 
     func setPlaying(_ playing: Bool) {
         isPlaying = playing
@@ -372,7 +372,7 @@ final class RenderScheduler {
     var pending: [RenderSegment] {
         var seen: Set<String> = []
         let waiting = segments.filter { segment in
-            segment.needsRender && !rendered.contains(segment.key) && failed[segment.key] == nil
+            segment.needsRender && !segment.isRendered(in: rendered) && failed[segment.key] == nil
                 && seen.insert(segment.key).inserted
         }
         let ahead = waiting.filter { $0.range.end > playhead }
@@ -381,7 +381,7 @@ final class RenderScheduler {
 
     func state(of segment: RenderSegment) -> State? {
         guard segment.needsRender else { return nil }
-        if rendered.contains(segment.key) { return .rendered }
+        if segment.isRendered(in: rendered) { return .rendered }
         if let active, active.key == segment.key { return .rendering(active.progress) }
         if failed[segment.key] != nil { return .failed }
         return .pending
@@ -515,7 +515,7 @@ final class RenderScheduler {
                 // over; chosen and deleted here, as `prune` does.
                 let bytes = await Task.detached(priority: .utility) { cache.finishedBytes() }.value
                 if bytes > RenderCache.defaultLimit, packageURL == package {
-                    cache.evict(keeping: Set(segments.map(\.key)))
+                    cache.evict(keeping: Self.keys(of: segments))
                     lookAtFolder()
                 }
             } catch is CancellationError {

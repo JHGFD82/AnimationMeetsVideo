@@ -13,6 +13,20 @@ struct RenderSegment: Equatable, @unchecked Sendable {
     var needsRender: Bool
     /// The clips of the built timeline drawn in it.
     var clipIDs: Set<UUID>
+    /// What each of its frames shows, for other pieces to be played from
+    /// its render; empty where that can't be told frame by frame.
+    var frames: [FrameKey] = []
+    /// The render that has its frames already, made for another piece,
+    /// while it is there; `key` names one of its own, made if it goes.
+    var part: RenderPart?
+
+    /// The renders it may play from.
+    var renderKeys: Set<String> { needsRender ? Set([key] + (part.map { [$0.render] } ?? [])) : [] }
+
+    /// Whether one of them is among `finished`.
+    func isRendered(in finished: Set<String>) -> Bool {
+        finished.contains(key) || part.map { finished.contains($0.render) } == true
+    }
 
     /// The longest a rendered segment gets, so a render stopped by an edit
     /// loses little and finished parts play as soon as they're done.
@@ -60,6 +74,25 @@ struct RenderCache: Sendable {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// The file naming each frame of a render (`FrameKey`), beside it.
+    private func framesURL(for key: String) -> URL { folder.appending(path: "\(key).frames") }
+
+    /// What each frame of a finished render shows; nil for one made before
+    /// that was kept.
+    func frames(of key: String) -> [FrameKey]? {
+        (try? Data(contentsOf: framesURL(for: key))).flatMap(FrameKey.keys(in:))
+    }
+
+    func keep(_ frames: [FrameKey], of key: String) {
+        guard !frames.isEmpty, isInPackage else { return }
+        try? FrameKey.data(frames).write(to: framesURL(for: key), options: .atomic)
+    }
+
+    private func removeFile(of key: String) -> Bool {
+        try? FileManager.default.removeItem(at: framesURL(for: key))
+        return (try? FileManager.default.removeItem(at: url(for: key))) != nil
+    }
+
     /// The keys of the finished renders in the folder, from one look at it.
     func finishedKeys() -> Set<String> {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
@@ -82,7 +115,9 @@ struct RenderCache: Sendable {
         return folder.appending(path: "\(key).partial.mov")
     }
 
-    func finish(_ key: String) throws {
+    func finish(_ key: String, frames: [FrameKey] = []) throws {
+        // First, so a render is never there without them.
+        keep(frames, of: key)
         let partial = folder.appending(path: "\(key).partial.mov")
         let final = url(for: key)
         try? FileManager.default.removeItem(at: final)
@@ -111,7 +146,7 @@ struct RenderCache: Sendable {
         var total = entries.reduce(Int64(0)) { $0 + $1.size }
         for entry in entries.sorted(by: { $0.used < $1.used }) where total > limit {
             guard !keeping.contains(entry.key) else { continue }
-            if (try? fileManager.removeItem(at: entry.url)) != nil { total -= entry.size }
+            if removeFile(of: entry.key) { total -= entry.size }
         }
     }
 
@@ -125,13 +160,18 @@ struct RenderCache: Sendable {
     /// Deletes the finished renders of `keys`.
     func remove(_ keys: Set<String>) {
         guard !keys.isEmpty, isInPackage else { return }
-        for key in keys { try? FileManager.default.removeItem(at: url(for: key)) }
+        for key in keys { _ = removeFile(of: key) }
     }
 
     /// Deletes partial renders left by a render that never finished.
     func removePartials(except active: String? = nil) {
         guard isInPackage, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         for name in names where name.hasSuffix(".partial.mov") && name != active.map({ "\($0).partial.mov" }) {
+            try? FileManager.default.removeItem(at: folder.appending(path: name))
+        }
+        // And what names the frames of renders that aren't there.
+        let finished = Set(names.filter { $0.hasSuffix(".mov") }.map { $0.dropLast(".mov".count) })
+        for name in names where name.hasSuffix(".frames") && !finished.contains(name.dropLast(".frames".count)) {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
     }

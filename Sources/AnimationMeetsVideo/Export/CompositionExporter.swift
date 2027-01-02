@@ -98,6 +98,8 @@ enum CompositionExporter {
     /// stretch is drawn by the compositor, which has `meter` hear how long
     /// each frame took. Segments already rendered into `cache` play from
     /// there. `lasting` is how much of it to build, all of it for nil.
+    /// `planningWith` only has the plan name the renders there it would
+    /// play from, as `cache` does, without playing them.
     static func buildComposedTimeline(
         for project: EditingProject,
         timelineID: UUID,
@@ -107,7 +109,8 @@ enum CompositionExporter {
         cache: RenderCache? = nil,
         viewerCopies: ViewerCopyIndex? = nil,
         lasting: CMTime? = nil,
-        keepsTransparency: Bool = false
+        keepsTransparency: Bool = false,
+        planningWith planned: RenderCache? = nil
     ) async throws -> ComposedTimeline {
         // Slivers of gap between clips (a retimed clip's end can't be found
         // closer than a few microseconds) would draw black frames.
@@ -436,7 +439,8 @@ enum CompositionExporter {
         var plan = try planRanges(
             tree: tree, overallDuration: composition.duration, allowsPassthrough: !forPreview,
             frameSize: timeline.frameSize, frameRate: timeline.frameRate, colorSpace: timeline.colorSpace,
-            canvasMargin: project.canvasMargin, dithers: timeline.dithers, mattes: mattes
+            canvasMargin: project.canvasMargin, dithers: timeline.dithers, mattes: mattes,
+            renders: cache ?? planned
         )
         let canvasMargin = project.canvasMargin
         var cachedKeys: Set<String> = []

@@ -48,6 +48,6 @@ enum SegmentRenderer {
             // error under it say why (`ErrorAdvice.chain`).
             throw error
         }
-        try cache.finish(segment.key)
+        try cache.finish(segment.key, frames: segment.frames)
     }
 }
