@@ -42,6 +42,45 @@ import Testing
         #expect(LineSnapTool.better(of: []) == nil)
     }
 
+    /// Asked for from the viewer's tools, it is for the mask just drawn or
+    /// the only one there is, without that being picked first.
+    @Test func itFindsTheMaskWithoutOnePicked() throws {
+        var rig = try Rig(square)
+        let layerID = try #require(rig.project.clipAndLayer(rig.clipID, in: rig.id)).layer.id
+        func setting(_ picked: UUID?, designed: UUID? = nil, selects: Bool = true, at time: CMTime = .zero) -> PenTool.Setting {
+            PenTool.Setting(
+                timelineID: rig.id, time: time, selection: selects ? TimelineSelection(timelineID: rig.id, layerID: layerID, timelineClipID: rig.clipID) : nil,
+                selectedEffectID: picked, designedMask: designed.map { PenTool.DesignedMask(clipID: rig.clipID, maskID: $0) }
+            )
+        }
+        func aim(_ setting: PenTool.Setting, pen: UUID? = nil) -> LineSnapTool.Aim {
+            LineSnapTool.aim(in: rig.project, setting, pen: pen.map { PenTarget(clipID: rig.clipID, effectID: $0) })
+        }
+        let first = LineSnapTool.Aim.mask(PenTarget(clipID: rig.clipID, effectID: rig.mask))
+        #expect(aim(setting(nil)) == first)
+        #expect(aim(setting(nil, selects: false)) == .noMask)
+        // In the Mask Designer, with its mask picked, or nothing at all.
+        let made = rig.project.combineIntoMask([rig.mask], onClip: rig.clipID, in: rig.id)
+        let combined = try #require(made)
+        #expect(aim(setting(combined, designed: combined)) == first)
+        #expect(aim(setting(nil, designed: combined, selects: false)) == first)
+        // A second part, not drawn yet, isn't meant unless it is picked.
+        let added = rig.project.addMaskPart(.pathMask, .add, to: combined, ofClip: rig.clipID, in: rig.id)
+        let other = try #require(added)
+        #expect(aim(setting(combined, designed: combined)) == first)
+        #expect(aim(setting(other, designed: combined)) == .noOutline)
+        // With two, the one picked, else the one the pen drew last.
+        let path = square
+        rig.project.editEffect(other, ofClip: rig.clipID, in: rig.id) { $0.changeControl(.path) { $0.setPath(path, at: .zero) } }
+        let second = LineSnapTool.Aim.mask(PenTarget(clipID: rig.clipID, effectID: other))
+        #expect(aim(setting(combined, designed: combined)) == .several)
+        #expect(aim(setting(combined, designed: combined), pen: other) == second)
+        #expect(aim(setting(rig.mask, designed: combined), pen: other) == first)
+        var locked = setting(other, designed: combined)
+        locked.locked = [rig.clipID]
+        #expect(aim(locked) == .locked)
+    }
+
     @Test func aStillMaskHasOneMomentAndAnOpenPathNone() throws {
         var rig = try Rig(square)
         #expect(rig.moments().count == 1)

@@ -109,6 +109,10 @@ private struct LineSnapSettings: View {
     let state: ViewerCanvasState
     @AppStorage(Preferences.snapLinesFrom) private var source = LineSnapTool.Source.automatic
 
+    /// It can take seconds on a large picture, and a second press meanwhile
+    /// does nothing.
+    private var isWorking: Bool { state.effects?.lineSnap.isWorking ?? false }
+
     var body: some View {
         ToolSettingRow("Lines From") {
             Picker("Lines From", selection: $source) {
@@ -119,11 +123,13 @@ private struct LineSnapSettings: View {
         }
         .help("Whose drawn lines Snap Mask to Lines looks for: the clip\u{2019}s own, those of the layers below that show where it is cut away, or whichever the mask fits better")
         HStack(spacing: Design.Space.close) {
-            Button("Snap Mask to Lines") { state.snapRequest = .shown }
+            Button(isWorking ? "Finding Lines…" : "Snap Mask to Lines") { state.snapRequest = .shown }
                 .help("Clean up the mask picked: move its outline onto the drawn lines near it. What has no line near it stays as you drew it.")
             Button("Snap All Keyframes") { state.snapRequest = .everyKeyframe }
                 .help("Do that at each of the mask\u{2019}s keyframes, on the drawing there")
+            if isWorking { ProgressView().controlSize(.mini) }
         }
+        .disabled(isWorking)
         .font(Design.Typeface.label)
     }
 }

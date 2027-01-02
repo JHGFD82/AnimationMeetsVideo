@@ -272,6 +272,12 @@ Keyframes to Lines** does that to each shape the mask has, on the drawing
 there. Either is one undo step, and a note says how much of the outline is on
 lines (`LineSnapModel`).
 
+- **Which mask**, from the Tool Options: the Path Mask picked in the
+  effects panel. With something else picked there, as the Combined Mask, or
+  nothing, it is the one the pen drew last, or else the only one with a
+  closed path at the playhead, and it is picked then; with several it asks
+  for one to be picked (`LineSnapTool.aim`). While lines are looked for the
+  buttons say so and take no press.
 - **What has no line near it stays as drawn**, points and curves: an edge that
   cuts across a flat color, or lies past the frame. Trace goes round one line;
   this may go from one to another and leave them between.

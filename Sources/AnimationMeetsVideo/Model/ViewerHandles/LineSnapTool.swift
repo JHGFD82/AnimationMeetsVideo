@@ -21,6 +21,52 @@ enum LineSnapTool {
         }
     }
 
+    /// The Path Mask a tool's Snap Mask to Lines is for, or why there is
+    /// none.
+    enum Aim: Equatable {
+        case mask(PenTarget)
+        case locked, driven
+        /// No clip is selected, or it has no Path Mask.
+        case noMask
+        /// None of its Path Masks has a closed path at the playhead.
+        case noOutline
+        /// More than one has, and none of them is picked.
+        case several
+    }
+
+    /// The Path Mask picked in the effects panel; with something else picked
+    /// there, or nothing, the one the pen drew last (`pen`), or else the
+    /// only one of the clip's with a closed path at the playhead. In the
+    /// Mask Designer only its mask's parts count, whatever is selected.
+    static func aim(in project: EditingProject, _ setting: PenTool.Setting, pen: PenTarget?) -> Aim {
+        let selected = setting.selection.flatMap { $0.timelineID == setting.timelineID ? $0.timelineClipID : nil }
+        guard let clipID = setting.designedMask?.clipID ?? selected,
+              let clip = project.clipAndLayer(clipID, in: setting.timelineID)?.clip else { return .noMask }
+        let masks = clip.effects.filter { effect in
+            effect.kind == .pathMask && (setting.designedMask.map { effect.part?.mask == $0.maskID } ?? true)
+        }
+        guard !masks.isEmpty else { return .noMask }
+        guard !setting.locked.contains(clipID) else { return .locked }
+        func outlined(_ id: UUID) -> PathHandles.Located? {
+            PenTool.locate(PenTarget(clipID: clipID, effectID: id), in: project, setting).flatMap { $0.path.encloses ? $0 : nil }
+        }
+        let closed = masks.map(\.id).filter { outlined($0) != nil }
+        let aimed: UUID
+        if let picked = setting.selectedEffectID, masks.contains(where: { $0.id == picked }) {
+            aimed = picked
+        } else if let pen, pen.clipID == clipID, closed.contains(pen.effectID) {
+            aimed = pen.effectID
+        } else if closed.count > 1 {
+            return .several
+        } else if let only = closed.first {
+            aimed = only
+        } else {
+            return .noOutline
+        }
+        guard let located = outlined(aimed) else { return .noOutline }
+        return PathHandles.driver(of: located, in: clip) == nil ? .mask(PenTarget(clipID: clipID, effectID: aimed)) : .driven
+    }
+
     /// The mask's outline at one moment.
     struct Moment: Sendable {
         /// When it is looked at, of the timeline.

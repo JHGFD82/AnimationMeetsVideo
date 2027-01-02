@@ -163,7 +163,7 @@ final class LineSnapModel {
 }
 
 /// Does what a viewer tool's options ask of Snap Mask to Lines, whatever the
-/// tool: on the Path Mask picked in the effects panel, at the playhead.
+/// tool: on the Path Mask `LineSnapTool.aim` finds, at the playhead.
 struct LineSnapRequests: View {
     let source: ViewerHandlesSource
     @Environment(ProjectState.self) private var projectState: ProjectState?
@@ -186,18 +186,19 @@ struct LineSnapRequests: View {
             selectedEffectID: source.effectsState.selectedEffectID, shownUpTo: source.effectsState.showUpTo?.effectID,
             locked: projectState?.lockedClipIDs ?? [], designedMask: source.designedMask
         )
-        switch TraceTool.aim(in: project, setting) {
-        case .failure(.locked): if let projectState { projectState.onRefused(.lockedClip) } else { ClipLockRefusal.signal() }
-        case .failure(.driven): RefusalNotice.shared.tell(RefusalReason.drivenControl)
-        case .failure(.nothingToMask): RefusalNotice.shared.tell("Select a clip with a Path Mask to snap.")
-        case .success(let aim):
-            guard aim.made == nil, aim.outline != nil else {
-                return RefusalNotice.shared.tell("Pick a Path Mask with a closed path in the effects panel to snap it.")
-            }
+        switch LineSnapTool.aim(in: project, setting, pen: source.state.pen.target) {
+        case .locked: if let projectState { projectState.onRefused(.lockedClip) } else { ClipLockRefusal.signal() }
+        case .driven: RefusalNotice.shared.tell(RefusalReason.drivenControl)
+        case .noMask: RefusalNotice.shared.tell("Select a clip with a Path Mask to snap.")
+        case .noOutline: RefusalNotice.shared.tell(LineSnapModel.refusal(.noOutline))
+        case .several: RefusalNotice.shared.tell("There is more than one Path Mask here. Pick the one to snap in the effects panel.")
+        case .mask(let target):
             // A trace under way is of the outline as it was.
             source.state.trace.drop()
+            // Shown as the one picked, which it may not have been.
+            if source.effectsState.selectedEffectID != target.effectID { source.effectsState.select(effect: target.effectID) }
             source.effectsState.lineSnap.snap(
-                .init(effectID: aim.target.effectID, clipID: aim.target.clipID, timelineID: source.timelineID, time: setting.time, extent: extent),
+                .init(effectID: target.effectID, clipID: target.clipID, timelineID: source.timelineID, time: setting.time, extent: extent),
                 in: source.project, copies: source.state.copies()
             ) { history?.nameNextStep("Snap Mask to Lines") }
         }
