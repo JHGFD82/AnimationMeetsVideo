@@ -1,9 +1,9 @@
 # Time Machine and versions
 
-Status: **planned, nothing built**. Written from the code and Apple's
-documentation, on a machine without a Mac: nothing here has been tried.
-What only a Mac can answer is listed in [step 0](#step-0-try-it), which
-comes before any of the rest.
+Status: **planned, nothing built** in the app. A trial of the system's
+browser, apart from the app, has answered most of [step 0](#step-0-try-it):
+the browser works the way this plan needs. Whether it shows copies from the
+backup disk is still open, and needs a Mac with one.
 
 File > Revert To > Browse All Versions…, as in Pages and Keynote: the
 project as it is on the left, its past versions receding on the right, the
@@ -101,8 +101,9 @@ opens its window exactly over the editor's, and calls `browseVersions`. When
 the browser closes, so do that window and the document. AppKit makes one
 more document for each past version it shows.
 
-The editor's own window isn't handed over: SwiftUI owns it and its delegate,
-which `WindowCloseGuard` and `SharedUndoWindow` already sit in front of. A
+The editor's own window isn't handed over. SwiftUI owns it and its delegate,
+which `WindowCloseGuard` and `SharedUndoWindow` already sit in front of, and
+tried in the trial, the browser never opened in such a window. A
 second window on one session is proven by `TimelineWindow`.
 
 Both sides show the same compact view, `UI/Versions/VersionView.swift`, since
@@ -134,12 +135,18 @@ Three rules for past versions:
 
 ### Restore
 
-AppKit asks the document to revert to the version. The document never reads
-or writes the project itself; it passes the version to the session, which:
+AppKit puts the version in `project.json`'s place itself, and only then asks
+the document to revert, naming `project.json` and not the version (step 0,
+question 4). The document passes that on to the session, which still has the
+project as it was, and:
 
-1. keeps a version of the project as it is now;
-2. loads the version against the package;
+1. keeps a version of the project as it was;
+2. loads what `project.json` now says against the package;
 3. puts it in place as one undo step, "Restore Version", and saves.
+
+Before that, if the document counts as edited, AppKit has it write the
+project as it is to a temporary file, and keeps that as a version. So the
+document's `write(to:)` has to give the live project.
 
 Four things that would go wrong if done the obvious way:
 
@@ -148,7 +155,7 @@ Four things that would go wrong if done the obvious way:
   whose song is somewhere else than a moment ago. A restored clip could land
   where neither version had it. So `ProjectHistory` gets `restoreVersion`,
   which sets the baseline first, as undo does, and nothing follows.
-- **A false alarm.** If AppKit replaces `project.json` itself, the session
+- **A false alarm.** AppKit replaces `project.json` itself, and the session
   would take it for a change from outside and ask which version to keep. The
   watch is held during the restore and takes the new file as its baseline.
 - **Replaced media.** Replacing a file is one way
@@ -215,7 +222,9 @@ Each step ends with something that can be used or tested.
 
 ### Step 0: try it
 
-A throwaway app, on macOS 27 with a Time Machine disk, answering:
+A throwaway app, `scripts/version-browser-trial/run.sh`, works on a made-up
+project of its own and writes what it sees to a report. These are its
+questions:
 
 | # | Question | If the answer is no |
 | --- | --- | --- |
@@ -226,11 +235,35 @@ A throwaway app, on macOS 27 with a Time Machine disk, answering:
 | 5 | Which documents and windows does it make for past versions, how many at once, and at what size? | (Decides what is drawn, and the compact layout.) |
 | 6 | Do ⌘C, ⌘V and ⌘Z reach the two windows, when the Edit menu follows SwiftUI's focused values? | The Edit commands ask `VersionBrowsing` while it is open. |
 
-On 3, one [app's author reports](https://github.com/lukaskaibel/notebook/issues/106)
-that versions survived both an atomic save and a rename.
+**Questions 1 and 2 decide whether this plan stands.**
 
-**Questions 1 and 2 decide whether this plan stands.** Record the answers
-here before going on.
+What CI's Mac said (macOS 27.0.1, a 1,024 × 768 screen, 2027-01-02), from
+`VersionBrowserTrialTests`, which runs the trial with nobody there:
+
+1. **Not known yet.** That Mac has no backup disk and couldn't make a local
+   snapshot. What the way round a no needs does hold: a month-old file added
+   as a version keeps its date. To be answered by hand, with a backup disk.
+2. **Yes**, in a window of the document's own over the editor's, opened twice
+   in one run. **Not in the editor's window**, which SwiftUI made: AppKit said
+   it was entering the browser and never did, and a sample of the process
+   shows that it had swallowed an exception. The plan's way is the one that
+   works.
+3. **Yes** to all: the atomic save, `replaceItemAt`, and renaming the package.
+4. Restore writes `project.json` itself, then calls
+   `revert(toContentsOf:ofType:)` with `project.json`'s own URL. An edited
+   document is first asked to write itself to a temporary file, which becomes
+   a version. Restore a Copy hasn't been tried: it takes the Option key.
+5. One document for each version, made as it is stepped to rather than all at
+   the start, with `isInViewingMode` true. Each stays until the browser
+   closes, so looking at forty versions holds forty. AppKit asks
+   `NSDocumentController.documentClass(forType:)` which class to make, so
+   Info.plist needn't name one. Windows were offered 292 × 578 points, up to
+   912 × 648, below the window's own minimum of 420: the compact view has to
+   stand being that narrow. A larger screen will offer more.
+6. The keys arrive, and ⌘V and ⌘Z worked on the left. But SwiftUI's focused
+   values aren't to be relied on: with a past version in front they were
+   missing or another window's. So the Edit commands ask `VersionBrowsing`,
+   which goes by the key window.
 
 ### Steps 1 to 6
 
@@ -275,8 +308,9 @@ announced as read-only, with their version's date.
 - **The browser is old and thinly documented.** Apple's guide to it dates
   from 2012. Keeping the document short-lived limits what a system change
   can break to this one window.
-- **Heavy past versions.** How many AppKit opens at once isn't known. The
-  three rules for past versions are there for this; the probe checks it.
+- **Heavy past versions.** AppKit opens one for each version looked at and
+  keeps them all until the browser closes. The three rules for past versions
+  are there for this; the probe checks it.
 - **Versions aren't a backup.** They share the project's disk. The help text
   should say so.
 

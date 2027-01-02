@@ -163,7 +163,6 @@ final class Session: ObservableObject {
     var clipboard: [String] = []
 
     private var document: TrialDocument?
-    private var borrowedWindow: TrialWindowController?
     var file: URL { Package.file(in: package) }
     var isBrowsing: Bool { document != nil }
 
@@ -219,11 +218,12 @@ final class Session: ObservableObject {
 
     // MARK: Browsing
 
-    /// Opens the browser on a document that exists only meanwhile: in a
-    /// window of its own over the editor's, or in the editor's own.
-    func browse(inOwnWindow: Bool) {
+    /// Opens the browser on a document that exists only meanwhile, in a
+    /// window of its own over the editor's. In the editor's own window,
+    /// which SwiftUI made, it never opened (docs/time-machine.md, step 0).
+    func browse() {
         guard document == nil else { return note("Still browsing.") }
-        note("Browsing, in \(inOwnWindow ? "the editor\u{2019}s own window" : "a window over it").")
+        note("Browsing.")
         let document = TrialDocument()
         document.isCurrent = true
         document.fileURL = file
@@ -233,14 +233,8 @@ final class Session: ObservableObject {
         document.undoManager = undoManager
         self.document = document
         NSDocumentController.shared.addDocument(document)
-        if inOwnWindow, let editorWindow {
-            let controller = TrialWindowController(window: editorWindow)
-            borrowedWindow = controller
-            document.addWindowController(controller)
-        } else {
-            document.makeWindowControllers()
-            document.showWindows()
-        }
+        document.makeWindowControllers()
+        document.showWindows()
         let item = NSMenuItem(title: "", action: #selector(NSDocument.browseVersions(_:)), keyEquivalent: "")
         note("AppKit would enable Browse All Versions: \(document.validateUserInterfaceItem(item)).")
         document.browseVersions(nil)
@@ -248,7 +242,7 @@ final class Session: ObservableObject {
         Task {
             try? await Task.sleep(for: .seconds(15))
             guard self.document === document, !document.isBrowsingVersions, !document.hasEntered else { return }
-            fact(2, "NO: 15 seconds after browseVersions, in \(inOwnWindow ? "the editor\u{2019}s own window" : "a window over it"), nothing had opened.")
+            fact(2, "NO: 15 seconds after browseVersions, nothing had opened.")
             self.finishBrowsing()
         }
     }
@@ -256,18 +250,13 @@ final class Session: ObservableObject {
     func entered() {
         guard let document else { return }
         document.hasEntered = true
-        fact(2, "YES: it opened in \(borrowedWindow == nil ? "a window over the editor\u{2019}s" : "the editor\u{2019}s own window, made by SwiftUI").")
+        fact(2, "YES: it opened, in a window over the editor\u{2019}s.")
     }
 
     /// The browser closed: the document and its window go.
     func finishBrowsing() {
         guard let document else { return }
         self.document = nil
-        if let borrowedWindow {
-            document.removeWindowController(borrowedWindow)
-            borrowedWindow.window = nil
-            self.borrowedWindow = nil
-        }
         document.close()
         if !TrialDocument.sawBackup {
             fact(1, "Not among the past versions looked at so far: \(TrialDocument.labelsRead.sorted().joined(separator: ", ")).")
@@ -448,9 +437,12 @@ final class TrialDocument: NSDocument {
         }
         let version = try Edit.read(url)
         fact(4, "Restore calls revert(toContentsOf:) on the document made by hand, with \(url == fileURL ? "project.json itself" : "the version\u{2019}s file").")
-        fact(4, Session.shared.onDisk == version.label && Session.shared.edit.label != version.label
-            ? "AppKit has written project.json by then."
-            : "project.json is still as it was by then.")
+        // Restoring what the project already says tells nothing.
+        if Session.shared.edit.label != version.label {
+            fact(4, Session.shared.onDisk == version.label
+                ? "AppKit has written project.json by then."
+                : "project.json is still as it was by then.")
+        }
         note("revert(toContentsOf: \(url.path)), to \u{201C}\(version.label)\u{201D}; on disk \u{201C}\(Session.shared.onDisk)\u{201D}.")
         Session.shared.restore(version)
         fileModificationDate = (try? FileManager.default.attributesOfItem(atPath: Session.shared.file.path))?[.modificationDate] as? Date
@@ -609,12 +601,9 @@ struct EditorView: View {
                 }
                 step("3", "Write three newer edits, each kept as a version.") { Button("Keep Versions") { session.keepVersions() } }
                 step("4", "Browse. Go back to the oldest version: is it purple, \u{201C}Backup only\u{201D}? Press \u{2318}C in a past version, click the left side, press \u{2318}V, then \u{2318}Z. Then Restore a version. Browse again and hold Option for Restore a Copy.") {
-                    Button("Browse All Versions\u{2026}") { session.browse(inOwnWindow: false) }
+                    Button("Browse All Versions\u{2026}") { session.browse() }
                 }
-                step("5", "The same in this window itself. Is it smoother? Is this window all right afterward?") {
-                    Button("Browse in This Window\u{2026}") { session.browse(inOwnWindow: true) }
-                }
-                step("6", "If step 4 showed no purple version: look in the backups directly, then browse again. Needs Full Disk Access for this app.") {
+                step("5", "If step 4 showed no purple version: look in the backups directly, then browse again. Needs Full Disk Access for this app.") {
                     Button("Look in Backups") { Task { await session.lookInBackups() } }
                 }
                 HStack {
@@ -756,18 +745,14 @@ enum Automatic {
             Session.shared.keepVersions()
             NSApp.activate()
             await pause(2)
-            // Twice over the editor's window, so that a failure in the
-            // editor's own isn't taken for one of browsing again.
-            for (name, ownWindow) in [("first", false), ("again", false), ("own-window", true)] {
-                await browse(name, inOwnWindow: ownWindow, in: folder)
-            }
+            for name in ["first", "again"] { await browse(name, in: folder) }
             note("Done.")
             exit(0)
         }
     }
 
-    private static func browse(_ name: String, inOwnWindow ownWindow: Bool, in folder: URL) async {
-        Session.shared.browse(inOwnWindow: ownWindow)
+    private static func browse(_ name: String, in folder: URL) async {
+        Session.shared.browse()
         await pause(6)
         describeWindows()
         await picture("\(name).png", in: folder)
